@@ -1,0 +1,300 @@
+<?php
+/**
+ * Renders funnel steps.
+ *
+ * @package Checkflow
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Builds the markup for a funnel step.
+ */
+class Checkflow_Steps {
+
+	/** @var array<int,bool> */
+	protected static $viewed = array();
+
+	/**
+	 * Register hooks.
+	 *
+	 * @return void
+	 */
+	public static function boot() {
+		add_action( 'wp', array( __CLASS__, 'track_view' ), 20 );
+	}
+
+	/**
+	 * Render a step.
+	 *
+	 * @param Checkflow_Funnel $funnel Funnel.
+	 * @param Checkflow_Step   $step   Step.
+	 * @return string
+	 */
+	public static function render( $funnel, $step ) {
+		$variant  = Checkflow_Variants::for_step( $step );
+		$settings = $step->settings_for( $variant );
+		$order    = self::order_for_step( $step );
+
+		$content = '';
+		if ( Checkflow_Auth::required( $funnel ) ) {
+			$content = self::auth_screen( $funnel, $step, __( 'Sign in to continue to checkout.', 'checkflow' ) );
+		} elseif ( 'login' === $step->type ) {
+			$content = self::auth_screen( $funnel, $step, isset( $settings['body'] ) && $settings['body'] ? $settings['body'] : '' );
+		} else {
+			if ( ! empty( $settings['body'] ) ) {
+				$content .= '<div class="checkflow-step__body">' . self::render_content( $settings['body'] ) . '</div>';
+			}
+			// hide_default only hides WooCommerce components; a landing step's
+			// own form or button is its content, not a default component.
+			$commerce = in_array( $step->type, array( 'cart', 'checkout', 'thankyou', 'offer', 'login' ), true );
+			if ( empty( $settings['hide_default'] ) || ! $commerce ) {
+				$content .= self::default_content( $step, $funnel, $settings, $order );
+			}
+		}
+
+		$show_progress = (bool) $funnel->setting( 'progress', 1 ) && 'thankyou' !== $step->type && 'login' !== $step->type;
+
+		return self::template(
+			'shell.php',
+			array(
+				'funnel'   => $funnel,
+				'step'     => $step,
+				'variant'  => $variant,
+				'settings' => $settings,
+				'content'  => $content,
+				'order'    => $order,
+				'progress' => $show_progress,
+			)
+		);
+	}
+
+	/**
+	 * Default commerce component for a step type.
+	 *
+	 * @param Checkflow_Step   $step     Step.
+	 * @param Checkflow_Funnel $funnel   Funnel.
+	 * @param array            $settings Merged settings.
+	 * @param WC_Order|null    $order    Order.
+	 * @return string
+	 */
+	public static function default_content( $step, $funnel, $settings, $order = null ) {
+		if ( ! function_exists( 'WC' ) ) {
+			return '';
+		}
+
+		switch ( $step->type ) {
+			case 'cart':
+				return '<div class="checkflow-commerce checkflow-cart">' . do_shortcode( '[woocommerce_cart]' ) . '</div>';
+
+			case 'checkout':
+				if ( ! WC()->cart || WC()->cart->is_empty() ) {
+					return '<div class="checkflow-notice checkflow-notice--info"><span class="dashicons dashicons-cart" aria-hidden="true"></span><p>' . esc_html__( 'Your cart is empty.', 'checkflow' ) . '</p><a class="checkflow-btn" href="' . esc_url( wc_get_page_permalink( 'shop' ) ) . '">' . esc_html__( 'Browse products', 'checkflow' ) . '</a></div>';
+				}
+				return '<div class="checkflow-commerce checkflow-checkout">' . do_shortcode( '[woocommerce_checkout]' ) . '</div>';
+
+			case 'thankyou':
+				return self::thankyou_content( $step, $funnel, $order );
+
+			case 'offer':
+				return Checkflow_Offers::render( $step, $order );
+
+			case 'login':
+				return '';
+
+			case 'landing':
+			case 'custom':
+				return self::custom_content( $step );
+		}
+
+		return '';
+	}
+
+	/**
+	 * Content of a step that has no WooCommerce component: the configured
+	 * form, or a single button that carries data to the next step.
+	 *
+	 * @param Checkflow_Step $step Step.
+	 * @return string
+	 */
+	protected static function custom_content( $step ) {
+		if ( Checkflow_Forms::fields( $step ) ) {
+			return Checkflow_Forms::render( $step );
+		}
+		$button = Checkflow_Forms::button( $step );
+		if ( $button ) {
+			return '<div class="checkflow-actions">' . $button . '</div>';
+		}
+		return '';
+	}
+
+	/**
+	 * Thank-you content: confirmation, order details and offers.
+	 *
+	 * @param Checkflow_Step   $step   Step.
+	 * @param Checkflow_Funnel $funnel Funnel.
+	 * @param WC_Order|null    $order  Order.
+	 * @return string
+	 */
+	protected static function thankyou_content( $step, $funnel, $order ) {
+		if ( ! $order ) {
+			return '<div class="checkflow-notice checkflow-notice--warning"><p>' . esc_html__( 'We could not find that order. If you just paid, check your email for the receipt.', 'checkflow' ) . '</p></div>';
+		}
+
+		ob_start();
+		echo '<div class="checkflow-thankyou">';
+		echo '<div class="checkflow-thankyou__badge"><span class="dashicons dashicons-yes-alt" aria-hidden="true"></span></div>';
+		echo '<h2 class="checkflow-thankyou__title">' . esc_html__( 'Thank you. Your order is confirmed.', 'checkflow' ) . '</h2>';
+		echo '<p class="checkflow-thankyou__meta">' . sprintf( /* translators: %s order number */ esc_html__( 'Order #%s', 'checkflow' ), esc_html( $order->get_order_number() ) ) . '</p>';
+		wc_print_notices();
+		wc_get_template(
+			'order/order-details.php',
+			array(
+				'order_id'       => $order->get_id(),
+				'show_downloads' => true,
+			)
+		);
+		echo Checkflow_Offers::render( $step, $order ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		echo '</div>';
+		return ob_get_clean();
+	}
+
+	/**
+	 * Login / verification screen.
+	 *
+	 * @param Checkflow_Funnel $funnel  Funnel.
+	 * @param Checkflow_Step   $step    Step.
+	 * @param string           $message Message.
+	 * @return string
+	 */
+	public static function auth_screen( $funnel, $step, $message = '' ) {
+		$redirect = $step->url();
+		if ( 'login' === $step->type ) {
+			$next = $funnel->next_step( $step );
+			$redirect = $next ? $next->url() : $funnel->url();
+		}
+		return self::template(
+			'parts/login.php',
+			array(
+				'funnel'    => $funnel,
+				'step'      => $step,
+				'providers' => Checkflow_Auth::enabled_providers( $funnel ),
+				'redirect'  => $redirect,
+				'message'   => $message,
+				'mode'      => Checkflow_Auth::mode( $funnel ),
+			)
+		);
+	}
+
+	/**
+	 * Progress indicator.
+	 *
+	 * @param Checkflow_Funnel $funnel Funnel.
+	 * @param Checkflow_Step   $step   Current step.
+	 * @return string
+	 */
+	public static function progress( $funnel, $step ) {
+		if ( ! $funnel || ! $step ) {
+			return '';
+		}
+		return self::template(
+			'parts/progress.php',
+			array(
+				'funnel' => $funnel,
+				'step'   => $step,
+			)
+		);
+	}
+
+	/**
+	 * Record a view for the current step (once per request).
+	 *
+	 * @return void
+	 */
+	public static function track_view() {
+		$step = Checkflow_Resolver::step();
+		if ( ! $step ) {
+			return;
+		}
+		Checkflow_Events::record( 'view' );
+	}
+
+	/**
+	 * Resolve the order shown on a thank-you step.
+	 *
+	 * @param Checkflow_Step $step Step.
+	 * @return WC_Order|null
+	 */
+	public static function order_for_step( $step ) {
+		if ( 'thankyou' !== $step->type || ! function_exists( 'wc_get_order' ) ) {
+			return null;
+		}
+		$order_id = isset( $_GET['cf_order'] ) ? absint( $_GET['cf_order'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$key      = isset( $_GET['key'] ) ? sanitize_text_field( wp_unslash( $_GET['key'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( ! $order_id ) {
+			return null;
+		}
+		$order = wc_get_order( $order_id );
+		if ( ! $order ) {
+			return null;
+		}
+		$valid = $key && hash_equals( $order->get_order_key(), $key );
+		if ( ! $valid && ! current_user_can( 'manage_woocommerce' ) && (int) $order->get_customer_id() !== get_current_user_id() ) {
+			return null;
+		}
+		return $order;
+	}
+
+	/**
+	 * Render shortcodes/blocks inside step content.
+	 *
+	 * @param string $content Raw content.
+	 * @return string
+	 */
+	public static function render_content( $content ) {
+		$content = do_blocks( (string) $content );
+		return do_shortcode( $content );
+	}
+
+	/**
+	 * Load a template file with args.
+	 *
+	 * @param string $name Relative template path.
+	 * @param array  $args Args available as $args in the template.
+	 * @return string
+	 */
+	public static function template( $name, $args = array() ) {
+		$file = CHECKFLOW_DIR . 'templates/' . ltrim( $name, '/' );
+		if ( ! file_exists( $file ) ) {
+			return '';
+		}
+		ob_start();
+		include $file;
+		return ob_get_clean();
+	}
+
+	/**
+	 * Render the standalone page for virtual steps.
+	 *
+	 * @return void
+	 */
+	public static function render_standalone() {
+		$funnel = Checkflow_Resolver::funnel();
+		$step   = Checkflow_Resolver::step();
+		if ( ! $funnel || ! $step || ! $step->is_virtual() ) {
+			return;
+		}
+		global $wp_query;
+		$wp_query->is_404 = false;
+		status_header( 200 );
+		nocache_headers();
+
+		$args = array(
+			'html'   => self::render( $funnel, $step ),
+			'funnel' => $funnel,
+			'step'   => $step,
+		);
+		include CHECKFLOW_DIR . 'templates/standalone.php';
+		exit;
+	}
+}

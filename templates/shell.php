@@ -1,0 +1,35 @@
+<?php
+/**
+ * Step shell.
+ *
+ * @var array $args Template args.
+ * @package Checkflow
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+$funnel   = $args['funnel'];
+$step     = $args['step'];
+$content  = $args['content'];
+$progress = ! empty( $args['progress'] );
+?>
+<div class="checkflow checkflow--<?php echo esc_attr( $step->type ); ?>" data-checkflow-funnel="<?php echo esc_attr( $funnel->slug ); ?>" data-checkflow-step="<?php echo esc_attr( $step->key ); ?>">
+	<div class="checkflow__inner">
+		<?php if ( $progress ) : ?>
+			<?php echo Checkflow_Steps::progress( $funnel, $step ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+		<?php endif; ?>
+
+		<?php if ( Checkflow_Auth::satisfied( $funnel ) && in_array( $step->type, array( 'cart', 'checkout' ), true ) && function_exists( 'wc_print_notices' ) ) : ?>
+			<?php wc_print_notices(); ?>
+		<?php endif; ?>
+
+		<div class="checkflow__content">
+			<?php echo $content; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+		</div>
+
+		<p class="checkflow__secure">
+			<span class="dashicons dashicons-shield-alt" aria-hidden="true"></span>
+			<?php esc_html_e( 'Secure checkout · encrypted connection', 'checkflow' ); ?>
+		</p>
+	</div>
+</div>

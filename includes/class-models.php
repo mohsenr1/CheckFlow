@@ -1,0 +1,389 @@
+<?php
+/**
+ * Funnel, step and variant models.
+ *
+ * @package Checkflow
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * A funnel: an ordered journey of steps.
+ */
+class Checkflow_Funnel {
+
+	/** @var int */
+	public $id = 0;
+	/** @var string */
+	public $slug = '';
+	/** @var string */
+	public $name = '';
+	/** @var string */
+	public $status = 'active';
+	/** @var int */
+	public $priority = 10;
+	/** @var array */
+	public $settings = array();
+	/** @var Checkflow_Step[] */
+	public $steps = array();
+
+	/**
+	 * Hydrate from a database row.
+	 *
+	 * @param object $row Row.
+	 * @return Checkflow_Funnel
+	 */
+	public static function from_row( $row ) {
+		$funnel           = new self();
+		$funnel->id       = (int) $row->id;
+		$funnel->slug     = (string) $row->slug;
+		$funnel->name     = (string) $row->name;
+		$funnel->status   = (string) $row->status;
+		$funnel->priority = (int) $row->priority;
+		$funnel->settings = checkflow_json_decode( $row->settings );
+		return $funnel;
+	}
+
+	/**
+	 * Funnel setting.
+	 *
+	 * @param string $key     Key.
+	 * @param mixed  $default Fallback.
+	 * @return mixed
+	 */
+	public function setting( $key, $default = null ) {
+		return array_key_exists( $key, $this->settings ) ? $this->settings[ $key ] : $default;
+	}
+
+	/**
+	 * Find a step by key.
+	 *
+	 * @param string $key Step key.
+	 * @return Checkflow_Step|null
+	 */
+	public function step( $key ) {
+		foreach ( $this->steps as $step ) {
+			if ( $step->key === $key ) {
+				return $step;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * First step of a given type.
+	 *
+	 * @param string $type Step type.
+	 * @return Checkflow_Step|null
+	 */
+	public function step_of_type( $type ) {
+		foreach ( $this->steps as $step ) {
+			if ( $step->type === $type ) {
+				return $step;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Step assigned to a WordPress page.
+	 *
+	 * @param int $page_id Page id.
+	 * @return Checkflow_Step|null
+	 */
+	public function step_for_page( $page_id ) {
+		foreach ( $this->steps as $step ) {
+			if ( $step->page_id && (int) $step->page_id === (int) $page_id ) {
+				return $step;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Entry step.
+	 *
+	 * @return Checkflow_Step|null
+	 */
+	public function entry_step() {
+		$entry = (string) $this->setting( 'entry_step', '' );
+		$step  = $entry ? $this->step( $entry ) : null;
+		if ( $step ) {
+			return $step;
+		}
+		return $this->steps ? reset( $this->steps ) : null;
+	}
+
+	/**
+	 * Step following the given one in the journey.
+	 *
+	 * @param Checkflow_Step $step Step.
+	 * @return Checkflow_Step|null
+	 */
+	public function next_step( $step ) {
+		$seen    = array( $step->key => true );
+		$current = $step;
+
+		// Steps whose conditions are not met are skipped, so a journey can
+		// hide an offer or an upsell based on data captured on any step.
+		for ( $i = 0; $i < 20; $i++ ) {
+			$next = $this->configured_next_step( $current );
+			if ( ! $next ) {
+				return null;
+			}
+			if ( isset( $seen[ $next->key ] ) ) {
+				return $next;
+			}
+			$seen[ $next->key ] = true;
+			if ( Checkflow_Conditions::step_matches( $next ) ) {
+				return $next;
+			}
+			$current = $next;
+		}
+
+		return null;
+	}
+
+	/**
+	 * The step configured after the given one, ignoring visibility conditions.
+	 *
+	 * @param Checkflow_Step $step Step.
+	 * @return Checkflow_Step|null
+	 */
+	public function configured_next_step( $step ) {
+		$next = (string) $step->setting( 'next_step', '' );
+		if ( $next ) {
+			$found = $this->step( $next );
+			if ( $found ) {
+				return $found;
+			}
+		}
+		$keys = array_keys( $this->steps );
+		$pos  = array_search( $step->key, $keys, true );
+		if ( false !== $pos && isset( $keys[ $pos + 1 ] ) ) {
+			return $this->steps[ $keys[ $pos + 1 ] ];
+		}
+		return null;
+	}
+
+	/**
+	 * URL of the funnel entry (or a specific step), including query context.
+	 *
+	 * @param string $step_key Step key.
+	 * @param array  $args     Extra query args.
+	 * @return string
+	 */
+	public function url( $step_key = '', $args = array() ) {
+		$step = $step_key ? $this->step( $step_key ) : $this->entry_step();
+		if ( ! $step ) {
+			return home_url( '/' );
+		}
+		return $step->url( $args );
+	}
+
+	/**
+	 * Whether this funnel replaces the native WooCommerce page of a type.
+	 *
+	 * @param string $type Page type (`checkout` or `cart`).
+	 * @return bool
+	 */
+	public function overrides( $type = 'checkout' ) {
+		return (bool) $this->setting( 'override_' . $type, 0 );
+	}
+}
+
+/**
+ * A funnel step.
+ */
+class Checkflow_Step {
+
+	/** @var int */
+	public $id = 0;
+	/** @var int */
+	public $funnel_id = 0;
+	/** @var string */
+	public $key = '';
+	/** @var string */
+	public $type = 'custom';
+	/** @var string */
+	public $title = '';
+	/** @var int */
+	public $page_id = 0;
+	/** @var int */
+	public $position = 0;
+	/** @var array */
+	public $settings = array();
+	/** @var Checkflow_Variant[] */
+	public $variants = array();
+	/** @var Checkflow_Funnel|null */
+	public $funnel = null;
+
+	/**
+	 * Hydrate from a database row.
+	 *
+	 * @param object $row Row.
+	 * @return Checkflow_Step
+	 */
+	public static function from_row( $row ) {
+		$step           = new self();
+		$step->id       = (int) $row->id;
+		$step->funnel_id = (int) $row->funnel_id;
+		$step->key      = (string) $row->step_key;
+		$step->type     = (string) $row->type;
+		$step->title    = (string) $row->title;
+		$step->page_id  = (int) $row->page_id;
+		$step->position = (int) $row->position;
+		$step->settings = checkflow_json_decode( $row->settings );
+		return $step;
+	}
+
+	/**
+	 * Step setting.
+	 *
+	 * @param string $key     Key.
+	 * @param mixed  $default Fallback.
+	 * @return mixed
+	 */
+	public function setting( $key, $default = null ) {
+		return array_key_exists( $key, $this->settings ) ? $this->settings[ $key ] : $default;
+	}
+
+	/**
+	 * Merged settings for a variant (variant values win, recursively).
+	 *
+	 * @param Checkflow_Variant|null $variant Variant.
+	 * @return array
+	 */
+	public function settings_for( $variant = null ) {
+		if ( ! $variant || empty( $variant->settings ) ) {
+			return $this->settings;
+		}
+		return array_replace_recursive( $this->settings, $variant->settings );
+	}
+
+	/**
+	 * Variant list, or a single default variant when none are configured.
+	 *
+	 * @return Checkflow_Variant[]
+	 */
+	public function variants() {
+		if ( ! empty( $this->variants ) ) {
+			return $this->variants;
+		}
+		$fallback             = new Checkflow_Variant();
+		$fallback->id         = 0;
+		$fallback->step_id    = $this->id;
+		$fallback->label      = __( 'Control', 'checkflow' );
+		$fallback->weight     = 100;
+		$fallback->settings   = array();
+		return array( $fallback );
+	}
+
+	/**
+	 * Whether the step is rendered by the plugin instead of a page.
+	 *
+	 * @return bool
+	 */
+	public function is_virtual() {
+		return ! $this->page_id || ! get_post( $this->page_id );
+	}
+
+	/**
+	 * Base URL of the step, ignoring funnel context.
+	 *
+	 * @param array $args Extra query args.
+	 * @return string
+	 */
+	public function base_url( $args = array() ) {
+		if ( ! $this->is_virtual() ) {
+			$url = get_permalink( $this->page_id );
+			return $args ? add_query_arg( $args, $url ) : $url;
+		}
+		if ( $this->funnel ) {
+			$home = home_url( '/' );
+			if ( get_option( 'permalink_structure' ) ) {
+				$path = 'checkflow/' . rawurlencode( $this->funnel->slug ) . '/' . rawurlencode( $this->key ) . '/';
+				return add_query_arg( $args, home_url( user_trailingslashit( $path ) ) );
+			}
+		}
+		$args = $this->funnel ? array( 'cf_funnel' => $this->funnel->slug, 'cf_step' => $this->key ) + $args : $args;
+		return add_query_arg( $args, home_url( '/' ) );
+	}
+
+	/**
+	 * URL of this step with optional extra args.
+	 *
+	 * A checkout step of a funnel that replaces checkout lives at the native
+	 * WooCommerce checkout slug, so the funnel stops advertising its own slug
+	 * for that step.
+	 *
+	 * @param array $args Extra query args.
+	 * @return string
+	 */
+	public function url( $args = array() ) {
+		if ( 'checkout' === $this->type && $this->funnel && $this->funnel->overrides( 'checkout' ) && empty( $args ) ) {
+			$native = checkflow_native_page_url( 'checkout' );
+			if ( $native ) {
+				return $native;
+			}
+		}
+		if ( $this->is_virtual() && get_option( 'permalink_structure' ) ) {
+			return $this->base_url( $args );
+		}
+		$args = $args + array(
+			'cf_funnel' => $this->funnel ? $this->funnel->slug : '',
+			'cf_step'   => $this->key,
+		);
+		if ( $this->is_virtual() ) {
+			return $this->base_url( $args );
+		}
+		return add_query_arg( $args, get_permalink( $this->page_id ) );
+	}
+}
+
+/**
+ * An A/B variant of a step.
+ */
+class Checkflow_Variant {
+
+	/** @var int */
+	public $id = 0;
+	/** @var int */
+	public $step_id = 0;
+	/** @var string */
+	public $label = '';
+	/** @var int */
+	public $weight = 50;
+	/** @var int */
+	public $position = 0;
+	/** @var array */
+	public $settings = array();
+
+	/**
+	 * Hydrate from a database row.
+	 *
+	 * @param object $row Row.
+	 * @return Checkflow_Variant
+	 */
+	public static function from_row( $row ) {
+		$variant            = new self();
+		$variant->id        = (int) $row->id;
+		$variant->step_id   = (int) $row->step_id;
+		$variant->label     = (string) $row->label;
+		$variant->weight    = (int) $row->weight;
+		$variant->position  = (int) $row->position;
+		$variant->settings  = checkflow_json_decode( $row->settings );
+		return $variant;
+	}
+
+	/**
+	 * Variant setting.
+	 *
+	 * @param string $key     Key.
+	 * @param mixed  $default Fallback.
+	 * @return mixed
+	 */
+	public function setting( $key, $default = null ) {
+		return array_key_exists( $key, $this->settings ) ? $this->settings[ $key ] : $default;
+	}
+}

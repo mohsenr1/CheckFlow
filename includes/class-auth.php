@@ -1,0 +1,574 @@
+<?php
+/**
+ * Login wall, OTP, JWT and SSO authentication.
+ *
+ * @package Checkflow
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Authentication providers and the funnel login gate.
+ */
+class Checkflow_Auth {
+
+	const MODE_GUEST    = 'guest';
+	const MODE_OPTIONAL = 'optional';
+	const MODE_REQUIRED = 'required';
+
+	/**
+	 * Funnel auth configuration normalized.
+	 *
+	 * @param Checkflow_Funnel|null $funnel Funnel.
+	 * @return array
+	 */
+	public static function config( $funnel = null ) {
+		$funnel = $funnel ? $funnel : Checkflow_Resolver::funnel();
+		$config = $funnel ? $funnel->setting( 'auth', array() ) : array();
+		$config = is_array( $config ) ? $config : array();
+		return wp_parse_args(
+			$config,
+			array(
+				'mode'                   => self::MODE_GUEST,
+				'providers'              => array( 'phone_otp', 'password' ),
+				'require_verified_phone' => 0,
+				'email_policy'           => 'optional',
+				'message'                => '',
+			)
+		);
+	}
+
+	/**
+	 * Available providers.
+	 *
+	 * @return array
+	 */
+	public static function providers() {
+		$providers = array(
+			'phone_otp' => array(
+				'label' => __( 'Phone code (SMS)', 'checkflow' ),
+				'icon'  => 'dashicons-smartphone',
+				'desc'  => __( 'Send a one-time code to the customer phone.', 'checkflow' ),
+			),
+			'password'  => array(
+				'label' => __( 'Password or passkey', 'checkflow' ),
+				'icon'  => 'dashicons-lock',
+				'desc'  => __( 'Native WordPress login; email is not required.', 'checkflow' ),
+			),
+			'jwt'       => array(
+				'label' => __( 'Signed token (JWT)', 'checkflow' ),
+				'icon'  => 'dashicons-admin-network',
+				'desc'  => __( 'Verify an HS256/384/512 token from your own API.', 'checkflow' ),
+			),
+			'sso'       => array(
+				'label' => __( 'SSO / API verification', 'checkflow' ),
+				'icon'  => 'dashicons-groups',
+				'desc'  => __( 'Delegate verification to an SSO provider through a filter.', 'checkflow' ),
+			),
+		);
+
+		/**
+		 * Filter available auth providers.
+		 *
+		 * @param array $providers Providers.
+		 */
+		return apply_filters( 'checkflow_auth_providers', $providers );
+	}
+
+	/**
+	 * Providers enabled for a funnel.
+	 *
+	 * @param Checkflow_Funnel|null $funnel Funnel.
+	 * @return array
+	 */
+	public static function enabled_providers( $funnel = null ) {
+		$config    = self::config( $funnel );
+		$available = array_keys( self::providers() );
+		$enabled   = array_values( array_intersect( (array) $config['providers'], $available ) );
+		return $enabled ? $enabled : array( 'password' );
+	}
+
+	/**
+	 * Effective mode.
+	 *
+	 * @param Checkflow_Funnel|null $funnel Funnel.
+	 * @return string
+	 */
+	public static function mode( $funnel = null ) {
+		$config = self::config( $funnel );
+		return in_array( $config['mode'], array( self::MODE_GUEST, self::MODE_OPTIONAL, self::MODE_REQUIRED ), true ) ? $config['mode'] : self::MODE_GUEST;
+	}
+
+	/**
+	 * Whether the gate blocks the current visitor.
+	 *
+	 * @param Checkflow_Funnel|null $funnel Funnel.
+	 * @return bool
+	 */
+	public static function required( $funnel = null ) {
+		return self::MODE_REQUIRED === self::mode( $funnel ) && ! self::satisfied( $funnel );
+	}
+
+	/**
+	 * Whether the visitor passes the gate.
+	 *
+	 * @param Checkflow_Funnel|null $funnel Funnel.
+	 * @return bool
+	 */
+	public static function satisfied( $funnel = null ) {
+		$config = self::config( $funnel );
+		if ( ! is_user_logged_in() ) {
+			return false;
+		}
+		if ( current_user_can( 'manage_woocommerce' ) ) {
+			return true;
+		}
+		if ( ! empty( $config['require_verified_phone'] ) && ! self::phone_verified() ) {
+			return false;
+		}
+		return true;
+	}
+
+	/**
+	 * Whether the current user has a verified phone.
+	 *
+	 * @param int $user_id User id.
+	 * @return bool
+	 */
+	public static function phone_verified( $user_id = 0 ) {
+		$user_id = $user_id ? $user_id : get_current_user_id();
+		if ( ! $user_id ) {
+			return false;
+		}
+		return (bool) get_user_meta( $user_id, 'checkflow_phone_verified', true );
+	}
+
+	/**
+	 * Send a one-time code.
+	 *
+	 * @param string $phone  Raw phone.
+	 * @param string $funnel Funnel slug (context only).
+	 * @return array|WP_Error
+	 */
+	public static function send_otp( $phone, $funnel = '' ) {
+		$config  = self::config();
+		$phone   = checkflow_normalize_phone( $phone, (string) checkflow_setting( 'default_country', '' ) );
+		$digits  = preg_replace( '/[^0-9]/', '', $phone );
+		if ( strlen( $digits ) < 7 || strlen( $digits ) > 15 ) {
+			return new WP_Error( 'checkflow_phone', __( 'Enter a valid phone number.', 'checkflow' ), array( 'status' => 400 ) );
+		}
+
+		$ip_limit = self::throttle( 'ip_' . self::client_ip(), 20, 10 * MINUTE_IN_SECONDS );
+		if ( is_wp_error( $ip_limit ) ) {
+			return $ip_limit;
+		}
+		$phone_limit = self::throttle( 'phone_' . md5( $phone ), 5, 10 * MINUTE_IN_SECONDS );
+		if ( is_wp_error( $phone_limit ) ) {
+			return $phone_limit;
+		}
+
+		$length = min( 8, max( 4, (int) checkflow_setting( 'otp_length', 6 ) ) );
+		$code   = (string) wp_rand( (int) pow( 10, $length - 1 ), (int) pow( 10, $length ) - 1 );
+		$ttl    = max( 2, (int) checkflow_setting( 'otp_ttl', 10 ) ) * MINUTE_IN_SECONDS;
+
+		set_transient(
+			self::otp_key( $phone ),
+			array(
+				'hash'     => wp_hash_password( $code ),
+				'attempts' => 0,
+				'funnel'   => $funnel,
+				'created'  => time(),
+			),
+			$ttl
+		);
+
+		$message = sprintf(
+			/* translators: 1: code, 2: site name, 3: minutes */
+			__( '%1$s is your %2$s verification code. It expires in %3$d minutes.', 'checkflow' ),
+			$code,
+			wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ),
+			(int) ( $ttl / MINUTE_IN_SECONDS )
+		);
+
+		$sent = Checkflow_Sms::send( $phone, $message, array( 'code' => $code, 'funnel' => $funnel ) );
+		if ( is_wp_error( $sent ) ) {
+			return $sent;
+		}
+
+		$response = array(
+			'sent'       => true,
+			'phone'      => $phone,
+			'expires_in' => $ttl,
+		);
+
+		// Local/development environments may reveal the code for testing.
+		if ( 'local' === wp_get_environment_type() && 'log' === checkflow_setting( 'sms_gateway', 'log' ) ) {
+			$response['debug_code'] = $code;
+		}
+
+		return $response;
+	}
+
+	/**
+	 * Verify a one-time code and return (or create) the customer.
+	 *
+	 * @param string $phone Raw phone.
+	 * @param string $code  Code.
+	 * @return WP_User|WP_Error
+	 */
+	public static function verify_otp( $phone, $code ) {
+		$phone = checkflow_normalize_phone( $phone, (string) checkflow_setting( 'default_country', '' ) );
+		$key   = self::otp_key( $phone );
+		$data  = get_transient( $key );
+		if ( ! is_array( $data ) || empty( $data['hash'] ) ) {
+			return new WP_Error( 'checkflow_otp_expired', __( 'That code expired. Request a new one.', 'checkflow' ), array( 'status' => 400 ) );
+		}
+		if ( (int) $data['attempts'] >= 5 ) {
+			delete_transient( $key );
+			return new WP_Error( 'checkflow_otp_attempts', __( 'Too many attempts. Request a new code.', 'checkflow' ), array( 'status' => 429 ) );
+		}
+		$data['attempts']++;
+		set_transient( $key, $data, max( 60, (int) ( $data['created'] + ( (int) checkflow_setting( 'otp_ttl', 10 ) * MINUTE_IN_SECONDS ) - time() ) ) );
+
+		if ( ! wp_check_password( (string) $code, $data['hash'] ) ) {
+			return new WP_Error( 'checkflow_otp_invalid', __( 'That code is not correct.', 'checkflow' ), array( 'status' => 400 ) );
+		}
+		delete_transient( $key );
+
+		$user = self::user_for_phone( $phone, true );
+		if ( is_wp_error( $user ) ) {
+			return $user;
+		}
+		update_user_meta( $user->ID, 'checkflow_phone_verified', time() );
+		update_user_meta( $user->ID, 'billing_phone', $user->get( 'checkflow_phone' ) ? $user->get( 'checkflow_phone' ) : $phone );
+		return $user;
+	}
+
+	/**
+	 * Find or create a user by phone.
+	 *
+	 * @param string $phone  Normalized phone.
+	 * @param bool   $create Create when missing.
+	 * @return WP_User|WP_Error
+	 */
+	public static function user_for_phone( $phone, $create = true ) {
+		$users = get_users(
+			array(
+				'meta_key'   => 'checkflow_phone', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+				'meta_value' => $phone, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+				'number'     => 1,
+				'fields'     => 'all',
+			)
+		);
+		if ( ! empty( $users ) ) {
+			return $users[0];
+		}
+
+		if ( ! $create ) {
+			return new WP_Error( 'checkflow_user_missing', __( 'No account found for this phone number.', 'checkflow' ), array( 'status' => 404 ) );
+		}
+
+		$digits   = preg_replace( '/[^0-9]/', '', $phone );
+		$username = 'cf_' . $digits;
+		$suffix   = 1;
+		while ( username_exists( $username ) ) {
+			$username = 'cf_' . $digits . '_' . $suffix++;
+		}
+
+		$email = '';
+		if ( apply_filters( 'checkflow_require_email_on_signup', false ) ) {
+			$email = $digits . '@' . checkflow_setting( 'guest_email_domain', 'no-email.invalid' );
+		}
+
+		$user_id = wp_insert_user(
+			array(
+				'user_login'   => $username,
+				'user_pass'    => wp_generate_password( 32, true, true ),
+				'user_email'   => $email,
+				'display_name' => $phone,
+				'role'         => 'customer',
+			)
+		);
+		if ( is_wp_error( $user_id ) ) {
+			// Some hosting stacks reject empty emails; retry with a reserved domain.
+			$user_id = wp_insert_user(
+				array(
+					'user_login'   => $username,
+					'user_pass'    => wp_generate_password( 32, true, true ),
+					'user_email'   => $digits . '@' . checkflow_setting( 'guest_email_domain', 'no-email.invalid' ),
+					'display_name' => $phone,
+					'role'         => 'customer',
+				)
+			);
+		}
+		if ( is_wp_error( $user_id ) ) {
+			return $user_id;
+		}
+
+		update_user_meta( $user_id, 'checkflow_phone', $phone );
+		update_user_meta( $user_id, 'billing_phone', $phone );
+		return get_user_by( 'id', $user_id );
+	}
+
+	/**
+	 * Verify a signed JWT.
+	 *
+	 * @param string $token Token.
+	 * @return WP_User|WP_Error
+	 */
+	public static function verify_jwt( $token ) {
+		$parts = explode( '.', (string) $token );
+		if ( 3 !== count( $parts ) ) {
+			return new WP_Error( 'checkflow_jwt_format', __( 'Malformed token.', 'checkflow' ), array( 'status' => 400 ) );
+		}
+
+		$header = json_decode( (string) self::base64url_decode( $parts[0] ), true );
+		$claims = json_decode( (string) self::base64url_decode( $parts[1] ), true );
+		if ( ! is_array( $header ) || ! is_array( $claims ) ) {
+			return new WP_Error( 'checkflow_jwt_format', __( 'Malformed token payload.', 'checkflow' ), array( 'status' => 400 ) );
+		}
+
+		$alg      = isset( $header['alg'] ) ? (string) $header['alg'] : '';
+		$expected = (string) checkflow_setting( 'jwt_alg', 'HS256' );
+		$allowed  = array(
+			'HS256' => 'sha256',
+			'HS384' => 'sha384',
+			'HS512' => 'sha512',
+		);
+		if ( ! isset( $allowed[ $alg ] ) || $alg !== $expected ) {
+			return new WP_Error( 'checkflow_jwt_alg', __( 'Unsupported token algorithm.', 'checkflow' ), array( 'status' => 400 ) );
+		}
+		$secret = (string) checkflow_setting( 'jwt_secret', '' );
+		if ( '' === $secret ) {
+			return new WP_Error( 'checkflow_jwt_unconfigured', __( 'Token login is not configured.', 'checkflow' ), array( 'status' => 501 ) );
+		}
+
+		$signature = hash_hmac( $allowed[ $alg ], $parts[0] . '.' . $parts[1], $secret, true );
+		if ( ! hash_equals( $signature, (string) self::base64url_decode( $parts[2] ) ) ) {
+			return new WP_Error( 'checkflow_jwt_signature', __( 'Invalid token signature.', 'checkflow' ), array( 'status' => 401 ) );
+		}
+
+		$now = time();
+		if ( ! empty( $claims['nbf'] ) && $now < (int) $claims['nbf'] ) {
+			return new WP_Error( 'checkflow_jwt_nbf', __( 'Token is not valid yet.', 'checkflow' ), array( 'status' => 401 ) );
+		}
+		if ( isset( $claims['exp'] ) ) {
+			if ( $now >= (int) $claims['exp'] ) {
+				return new WP_Error( 'checkflow_jwt_exp', __( 'Token expired.', 'checkflow' ), array( 'status' => 401 ) );
+			}
+		} elseif ( checkflow_setting( 'jwt_require_exp', 1 ) ) {
+			return new WP_Error( 'checkflow_jwt_exp', __( 'Token has no expiry.', 'checkflow' ), array( 'status' => 401 ) );
+		}
+
+		$issuer = (string) checkflow_setting( 'jwt_issuer', '' );
+		if ( $issuer && ( ! isset( $claims['iss'] ) || $claims['iss'] !== $issuer ) ) {
+			return new WP_Error( 'checkflow_jwt_issuer', __( 'Token issuer mismatch.', 'checkflow' ), array( 'status' => 401 ) );
+		}
+		$audience = (string) checkflow_setting( 'jwt_audience', '' );
+		if ( $audience ) {
+			$aud      = isset( $claims['aud'] ) ? $claims['aud'] : '';
+			$aud_list = is_array( $aud ) ? $aud : array( $aud );
+			if ( ! in_array( $audience, $aud_list, true ) ) {
+				return new WP_Error( 'checkflow_jwt_audience', __( 'Token audience mismatch.', 'checkflow' ), array( 'status' => 401 ) );
+			}
+		}
+
+		$claim = (string) checkflow_setting( 'jwt_claim', 'sub' );
+		$sub   = isset( $claims[ $claim ] ) ? $claims[ $claim ] : '';
+		if ( '' === $sub && ! empty( $claims['sub'] ) ) {
+			$sub = $claims['sub'];
+		}
+		if ( '' === $sub ) {
+			return new WP_Error( 'checkflow_jwt_subject', __( 'Token has no subject.', 'checkflow' ), array( 'status' => 401 ) );
+		}
+
+		$user = null;
+		if ( ctype_digit( (string) $sub ) ) {
+			$user = get_user_by( 'id', (int) $sub );
+		} elseif ( false !== strpos( (string) $sub, '@' ) ) {
+			$user = get_user_by( 'email', (string) $sub );
+		} else {
+			$user = self::user_for_phone( checkflow_normalize_phone( (string) $sub, (string) checkflow_setting( 'default_country', '' ) ), (bool) checkflow_setting( 'jwt_provision_users', 0 ) );
+			if ( is_wp_error( $user ) ) {
+				return $user;
+			}
+		}
+
+		if ( ! $user ) {
+			return new WP_Error( 'checkflow_jwt_user', __( 'No matching customer account.', 'checkflow' ), array( 'status' => 404 ) );
+		}
+		return $user;
+	}
+
+	/**
+	 * Delegate verification to an SSO / external API integration.
+	 *
+	 * @param string $token Token or assertion.
+	 * @return WP_User|WP_Error
+	 */
+	public static function verify_sso( $token ) {
+		/**
+		 * Verify an external identity assertion.
+		 *
+		 * Return a WP_User on success, WP_Error on failure, or null when no
+		 * provider handled the token.
+		 *
+		 * @param WP_User|WP_Error|null $result Result.
+		 * @param string                $token  Assertion.
+		 */
+		$result = apply_filters( 'checkflow_verify_sso', null, (string) $token );
+		if ( $result instanceof WP_User ) {
+			return $result;
+		}
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		return new WP_Error( 'checkflow_sso_unconfigured', __( 'No SSO provider is connected for this store.', 'checkflow' ), array( 'status' => 501 ) );
+	}
+
+	/**
+	 * Login with username/phone and password.
+	 *
+	 * @param string $login    Username, phone or email.
+	 * @param string $password Password.
+	 * @return WP_User|WP_Error
+	 */
+	public static function password_login( $login, $password ) {
+		$login = trim( (string) $login );
+		if ( false !== strpos( $login, '@' ) || ctype_digit( preg_replace( '/[^0-9]/', '', $login ) ) && strlen( preg_replace( '/[^0-9]/', '', $login ) ) > 6 ) {
+			// Phone login: resolve the account created by the phone provider.
+			$phone = checkflow_normalize_phone( $login, (string) checkflow_setting( 'default_country', '' ) );
+			$users = get_users(
+				array(
+					'meta_key'   => 'checkflow_phone', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+					'meta_value' => $phone, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+					'number'     => 1,
+				)
+			);
+			if ( ! empty( $users ) ) {
+				$login = $users[0]->user_login;
+			}
+		}
+
+		$user = wp_signon(
+			array(
+				'user_login'    => $login,
+				'user_password' => (string) $password,
+				'remember'      => true,
+			),
+			is_ssl()
+		);
+		if ( is_wp_error( $user ) ) {
+			return new WP_Error( 'checkflow_login', __( 'Those credentials are not correct.', 'checkflow' ), array( 'status' => 401 ) );
+		}
+		return $user;
+	}
+
+	/**
+	 * Log a user in without a password challenge.
+	 *
+	 * @param WP_User $user     User.
+	 * @param bool    $remember Remember.
+	 * @return void
+	 */
+	public static function login( $user, $remember = true ) {
+		wp_set_current_user( $user->ID );
+		wp_set_auth_cookie( $user->ID, (bool) $remember, is_ssl() );
+		do_action( 'wp_login', $user->user_login, $user );
+	}
+
+	/**
+	 * Where to send the visitor after login.
+	 *
+	 * @param Checkflow_Funnel|null $funnel Funnel.
+	 * @param string                $requested Requested URL.
+	 * @return string
+	 */
+	public static function redirect_after_login( $funnel = null, $requested = '' ) {
+		if ( $requested ) {
+			return checkflow_safe_redirect( $requested );
+		}
+		$funnel = $funnel ? $funnel : Checkflow_Resolver::funnel();
+		if ( $funnel ) {
+			$step = Checkflow_Resolver::step();
+			if ( ! $step || 'login' === $step->type ) {
+				$step = $funnel->step_of_type( 'cart' );
+			}
+			if ( $step ) {
+				return $step->url();
+			}
+		}
+		return home_url( '/' );
+	}
+
+	/**
+	 * URL of the funnel login step, when present.
+	 *
+	 * @param Checkflow_Funnel|null $funnel Funnel.
+	 * @return string
+	 */
+	public static function login_url( $funnel = null ) {
+		$funnel = $funnel ? $funnel : Checkflow_Resolver::funnel();
+		if ( ! $funnel ) {
+			return wp_login_url();
+		}
+		$step = $funnel->step_of_type( 'login' );
+		if ( ! $step ) {
+			return wp_login_url( Checkflow_Auth::redirect_after_login( $funnel ) );
+		}
+		return $step->url( array( 'redirect_to' => Checkflow_Auth::redirect_after_login( $funnel ) ) );
+	}
+
+	/**
+	 * OTP transient key.
+	 *
+	 * @param string $phone Phone.
+	 * @return string
+	 */
+	protected static function otp_key( $phone ) {
+		return 'checkflow_otp_' . md5( $phone );
+	}
+
+	/**
+	 * Simple transient throttle.
+	 *
+	 * @param string $key    Key.
+	 * @param int    $limit  Max hits.
+	 * @param int    $window Window in seconds.
+	 * @return true|WP_Error
+	 */
+	protected static function throttle( $key, $limit, $window ) {
+		$name  = 'checkflow_rl_' . md5( $key );
+		$count = (int) get_transient( $name );
+		if ( $count >= $limit ) {
+			return new WP_Error( 'checkflow_throttled', __( 'Too many requests. Please wait a few minutes and try again.', 'checkflow' ), array( 'status' => 429 ) );
+		}
+		set_transient( $name, $count + 1, $window );
+		return true;
+	}
+
+	/**
+	 * Client IP (best effort, behind proxies aware).
+	 *
+	 * @return string
+	 */
+	protected static function client_ip() {
+		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+		return $ip ? $ip : 'unknown';
+	}
+
+	/**
+	 * Base64url decode.
+	 *
+	 * @param string $data Data.
+	 * @return string|false
+	 */
+	protected static function base64url_decode( $data ) {
+		$data = strtr( (string) $data, '-_', '+/' );
+		$pad  = strlen( $data ) % 4;
+		if ( $pad ) {
+			$data .= str_repeat( '=', 4 - $pad );
+		}
+		return base64_decode( $data, true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
+	}
+}

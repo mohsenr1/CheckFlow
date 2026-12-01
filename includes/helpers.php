@@ -1,0 +1,346 @@
+<?php
+/**
+ * Checkflow helpers.
+ *
+ * @package Checkflow
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Plugin settings, merged with defaults.
+ *
+ * @return array
+ */
+function checkflow_settings( $refresh = false ) {
+	static $settings = null;
+	if ( null === $settings || $refresh ) {
+		$stored   = get_option( Checkflow_Settings::OPTION, array() );
+		$settings = wp_parse_args( is_array( $stored ) ? $stored : array(), Checkflow_Settings::defaults() );
+	}
+	return $settings;
+}
+
+/**
+ * Single setting value.
+ *
+ * @param string $key     Setting key.
+ * @param mixed  $default Fallback.
+ * @return mixed
+ */
+function checkflow_setting( $key, $default = '' ) {
+	$settings = checkflow_settings();
+	return array_key_exists( $key, $settings ) ? $settings[ $key ] : $default;
+}
+
+/**
+ * Decode a JSON string coming from funnel/step settings.
+ *
+ * @param mixed $raw      Raw value (string JSON or array).
+ * @param array $fallback Fallback value.
+ * @return array
+ */
+function checkflow_json_decode( $raw, $fallback = array() ) {
+	if ( is_array( $raw ) ) {
+		return $raw;
+	}
+	if ( ! is_string( $raw ) || '' === trim( $raw ) ) {
+		return $fallback;
+	}
+	$decoded = json_decode( $raw, true );
+	return is_array( $decoded ) ? $decoded : $fallback;
+}
+
+/**
+ * Anonymous visitor id (32 hex chars), stored in a first-party cookie.
+ *
+ * @return string
+ */
+function checkflow_sid() {
+	static $sid = null;
+	if ( null !== $sid ) {
+		return $sid;
+	}
+	if ( ! empty( $_COOKIE['checkflow_sid'] ) ) {
+		$candidate = preg_replace( '/[^a-f0-9]/', '', strtolower( (string) $_COOKIE['checkflow_sid'] ) );
+		if ( 32 === strlen( $candidate ) ) {
+			$sid = $candidate;
+			return $sid;
+		}
+	}
+	$sid = bin2hex( random_bytes( 16 ) );
+	if ( ! headers_sent() ) {
+		setcookie( 'checkflow_sid', $sid, time() + ( 400 * DAY_IN_SECONDS ), COOKIEPATH ? COOKIEPATH : '/', COOKIE_DOMAIN, is_ssl(), true );
+		$_COOKIE['checkflow_sid'] = $sid;
+	}
+	return $sid;
+}
+
+/**
+ * Set a first-party cookie.
+ *
+ * @param string $name  Cookie name.
+ * @param string $value Value.
+ * @param int    $days  Lifetime in days.
+ * @return void
+ */
+function checkflow_set_cookie( $name, $value, $days = 30 ) {
+	if ( headers_sent() ) {
+		return;
+	}
+	setcookie( $name, $value, time() + ( (int) $days * DAY_IN_SECONDS ), COOKIEPATH ? COOKIEPATH : '/', COOKIE_DOMAIN, is_ssl(), true );
+	$_COOKIE[ $name ] = $value;
+}
+
+/**
+ * Whether the current request is an authenticated funnel preview.
+ *
+ * @return bool
+ */
+function checkflow_is_preview_request() {
+	if ( ! is_user_logged_in() || ! current_user_can( 'manage_woocommerce' ) ) {
+		return false;
+	}
+	return isset( $_GET['cf_preview'] ) && '1' === (string) $_GET['cf_preview']; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+}
+
+/**
+ * Normalize a phone number towards E.164. Keeps a leading "+" when present.
+ *
+ * @param string $phone   Raw phone.
+ * @param string $country Two letter default country (optional).
+ * @return string
+ */
+function checkflow_normalize_phone( $phone, $country = '' ) {
+	$phone = trim( (string) $phone );
+	$plus  = ( 0 === strpos( $phone, '+' ) );
+	$phone = preg_replace( '/[^0-9]/', '', $phone );
+
+	if ( '' === $phone ) {
+		return '';
+	}
+	if ( $plus ) {
+		return '+' . $phone;
+	}
+	$country = strtoupper( (string) $country );
+	$codes   = array(
+		'US' => '1',
+		'CA' => '1',
+		'GB' => '44',
+		'DE' => '49',
+		'FR' => '33',
+		'IR' => '98',
+		'TR' => '90',
+		'AE' => '971',
+		'AU' => '61',
+		'NL' => '31',
+		'ES' => '34',
+		'IT' => '39',
+		'IN' => '91',
+	);
+	if ( isset( $codes[ $country ] ) ) {
+		return '+' . $codes[ $country ] . ltrim( $phone, '0' );
+	}
+	return '+' . $phone;
+}
+
+/**
+ * Admin URL for a Checkflow screen.
+ *
+ * @param array $args Extra query args.
+ * @return string
+ */
+function checkflow_admin_url( $args = array() ) {
+	$args = wp_parse_args( $args, array( 'page' => 'checkflow' ) );
+	return add_query_arg( $args, admin_url( 'admin.php' ) );
+}
+
+/**
+ * Log through WooCommerce when available, error_log otherwise.
+ *
+ * @param string $message Message.
+ * @param string $level   WC log level.
+ * @return void
+ */
+function checkflow_log( $message, $level = 'info' ) {
+	if ( function_exists( 'wc_get_logger' ) ) {
+		wc_get_logger()->log( $level, $message, array( 'source' => 'checkflow' ) );
+		return;
+	}
+	error_log( '[checkflow] ' . $message ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+}
+
+/**
+ * Format money with WooCommerce when available.
+ *
+ * @param float $amount Amount.
+ * @return string
+ */
+function checkflow_price( $amount ) {
+	if ( function_exists( 'wc_price' ) ) {
+		return wc_price( $amount );
+	}
+	return number_format_i18n( (float) $amount, 2 );
+}
+
+/**
+ * Sanitize a CSS selector supplied by an administrator.
+ *
+ * Selectors are only ever handed to querySelector on the front end, so the
+ * dangerous characters are the ones that could break out of a JS or CSS
+ * context. The value never reaches HTML unslashed or unescaped.
+ *
+ * @param string $selector Raw selector.
+ * @return string
+ */
+function checkflow_sanitize_selector( $selector ) {
+	$selector = preg_replace( '/[;{}<>]/', '', (string) $selector );
+	$selector = preg_replace( '/\s+/', ' ', (string) $selector );
+	return substr( trim( (string) $selector ), 0, 200 );
+}
+
+/**
+ * Sanitize administrator CSS.
+ *
+ * Strips tags and the CSS features that can execute script or load remote
+ * behaviour, while leaving normal declarations and selectors intact.
+ *
+ * @param string $css Raw CSS.
+ * @return string
+ */
+function checkflow_sanitize_css( $css ) {
+	$css = wp_strip_all_tags( (string) $css );
+	$css = str_ireplace(
+		array( '</style', 'expression(', 'javascript:', '@import', 'behavior:', '-moz-binding' ),
+		'',
+		$css
+	);
+	return trim( $css );
+}
+
+/**
+ * Native WooCommerce page URL (cart, checkout, my-account…).
+ *
+ * @param string $page Page key.
+ * @return string
+ */
+function checkflow_native_page_url( $page ) {
+	if ( ! function_exists( 'wc_get_page_id' ) ) {
+		return '';
+	}
+	$id = wc_get_page_id( $page );
+	if ( $id <= 0 ) {
+		return '';
+	}
+	$url = get_permalink( $id );
+	return $url ? $url : '';
+}
+
+/**
+ * Store base currency (the one fixed price overrides are written in).
+ *
+ * @return string
+ */
+function checkflow_base_currency() {
+	return strtoupper( (string) get_option( 'woocommerce_currency', 'USD' ) );
+}
+
+/**
+ * Currency the shopper is being charged in right now.
+ *
+ * @return string
+ */
+function checkflow_active_currency() {
+	$currency = function_exists( 'get_woocommerce_currency' ) ? get_woocommerce_currency() : checkflow_base_currency();
+	return strtoupper( (string) $currency );
+}
+
+/**
+ * Whether a currency switcher changed the price currency for this request.
+ *
+ * @return bool
+ */
+function checkflow_is_multi_currency() {
+	return checkflow_active_currency() !== checkflow_base_currency();
+}
+
+/**
+ * Convert a fixed price override from the base currency to the active one.
+ *
+ * Fixed bump/offer prices are authored in the store's base currency. On a
+ * multi-currency store applying them unchanged charges the wrong amount, so
+ * the caller falls back to the catalogue price unless a conversion is known.
+ * Supports WooCommerce Multilingual, the Aelia currency switcher and a
+ * generic `checkflow_convert_amount` filter.
+ *
+ * @param float  $amount  Amount in the base currency.
+ * @param string $context `bump` or `offer`.
+ * @return float|null Converted amount, or null when it cannot be determined.
+ */
+function checkflow_convert_amount( $amount, $context = 'offer' ) {
+	$amount  = (float) $amount;
+	$base    = checkflow_base_currency();
+	$current = checkflow_active_currency();
+	if ( $base === $current ) {
+		return $amount;
+	}
+
+	/**
+	 * Convert a Checkflow fixed price into the shopper's currency.
+	 *
+	 * @param float|null $converted Converted amount, null when unknown.
+	 * @param float      $amount    Amount in the base currency.
+	 * @param string     $base      Base currency code.
+	 * @param string     $current   Active currency code.
+	 * @param string     $context   `bump` or `offer`.
+	 */
+	$converted = apply_filters( 'checkflow_convert_amount', null, $amount, $base, $current, $context );
+	if ( is_numeric( $converted ) ) {
+		return (float) $converted;
+	}
+
+	if ( has_filter( 'wcml_raw_price_amount' ) ) {
+		$converted = apply_filters( 'wcml_raw_price_amount', $amount, $current );
+		if ( is_numeric( $converted ) && (float) $converted > 0 ) {
+			return (float) $converted;
+		}
+	}
+
+	if ( class_exists( '\Aelia\WC\CurrencySwitcher\WC_Aelia_CurrencySwitcher' ) ) {
+		$switcher = \Aelia\WC\CurrencySwitcher\WC_Aelia_CurrencySwitcher::instance();
+		if ( $switcher && method_exists( $switcher, 'convert' ) ) {
+			$converted = $switcher->convert( $amount, $base, $current );
+			if ( is_numeric( $converted ) ) {
+				return (float) $converted;
+			}
+		}
+	}
+
+	return null;
+}
+
+/**
+ * Round an amount to the store's price precision.
+ *
+ * @param float $amount Amount.
+ * @return float
+ */
+function checkflow_round_price( $amount ) {
+	$decimals = function_exists( 'wc_get_price_decimals' ) ? wc_get_price_decimals() : 2;
+	return round( (float) $amount, (int) $decimals );
+}
+
+/**
+ * Trimmed, escaped redirect target restricted to this site.
+ *
+ * @param string $url Requested URL.
+ * @param string $fallback Fallback URL.
+ * @return string
+ */
+function checkflow_safe_redirect( $url, $fallback = '' ) {
+	if ( '' === $fallback ) {
+		$fallback = home_url( '/' );
+	}
+	$url = wp_validate_redirect( (string) $url, '' );
+	return $url ? $url : $fallback;
+}

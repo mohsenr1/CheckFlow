@@ -1,0 +1,54 @@
+<?php
+/**
+ * Journey progress.
+ *
+ * @var array $args Template args.
+ * @package Checkflow
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+$funnel = $args['funnel'];
+$current = $args['step'];
+$steps  = array();
+foreach ( $funnel->steps as $step ) {
+	if ( 'login' === $step->type ) {
+		continue;
+	}
+	$steps[] = $step;
+}
+if ( count( $steps ) < 2 ) {
+	return;
+}
+$current_index = 0;
+foreach ( $steps as $index => $step ) {
+	if ( $step->id === $current->id ) {
+		$current_index = $index;
+	}
+}
+?>
+<nav class="checkflow-progress" aria-label="<?php esc_attr_e( 'Checkout progress', 'checkflow' ); ?>">
+	<ol>
+		<?php foreach ( $steps as $index => $step ) : ?>
+			<?php
+			$state = $index < $current_index ? 'is-complete' : ( $index === $current_index ? 'is-current' : 'is-upcoming' );
+			$icon  = $index < $current_index ? 'dashicons-yes' : ( 'checkout' === $step->type ? 'dashicons-credit-card' : ( 'thankyou' === $step->type ? 'dashicons-heart' : ( 'offer' === $step->type ? 'dashicons-tag' : 'dashicons-cart' ) ) );
+			?>
+			<li class="<?php echo esc_attr( $state ); ?>">
+				<?php if ( $index < $current_index ) : ?>
+					<a href="<?php echo esc_url( $step->url() ); ?>" aria-label="<?php echo esc_attr( $step->title ); ?>">
+				<?php else : ?>
+					<span>
+				<?php endif; ?>
+					<span class="checkflow-progress__icon"><span class="dashicons <?php echo esc_attr( $icon ); ?>" aria-hidden="true"></span></span>
+					<span class="checkflow-progress__label"><?php echo esc_html( $step->title ); ?></span>
+				<?php if ( $index < $current_index ) : ?>
+					</a>
+				<?php else : ?>
+					</span>
+				<?php endif; ?>
+			</li>
+		<?php endforeach; ?>
+	</ol>
+	<div class="checkflow-progress__bar"><span style="width:<?php echo esc_attr( $current_index > 0 ? min( 100, ( $current_index / max( 1, count( $steps ) - 1 ) ) * 100 ) : 0 ); ?>%"></span></div>
+</nav>

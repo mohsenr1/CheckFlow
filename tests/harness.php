@@ -1,0 +1,262 @@
+<?php
+/**
+ * Checkflow regression harness.
+ *
+ * Runs inside a real WordPress request (see bin/run-tests.sh) because the PHP
+ * CLI on this machine has no mysqli extension, so wp-load cannot run there.
+ * Every case creates and removes its own data; nothing in the store is left
+ * changed except events written by the clock test, which are deleted too.
+ *
+ * @package Checkflow
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+$GLOBALS['cf_test_results'] = array();
+
+/**
+ * Record one assertion.
+ *
+ * @param string $label  Label.
+ * @param bool   $ok     Whether it passed.
+ * @param string $detail Detail shown on failure.
+ * @return void
+ */
+function cf_test_assert( $label, $ok, $detail = '' ) {
+	$GLOBALS['cf_test_results'][] = array(
+		'label'  => $label,
+		'ok'     => (bool) $ok,
+		'detail' => (string) $detail,
+	);
+}
+
+/**
+ * Assert strict equality.
+ *
+ * @param string $label    Label.
+ * @param mixed  $actual   Actual.
+ * @param mixed  $expected Expected.
+ * @return void
+ */
+function cf_test_eq( $label, $actual, $expected ) {
+	cf_test_assert( $label, $actual === $expected, 'actual=' . wp_json_encode( $actual ) . ' expected=' . wp_json_encode( $expected ) );
+}
+
+global $wpdb;
+$events_table = Checkflow_Schema::table( 'events' );
+
+// ---------------------------------------------------------------------------
+// 1. Events are stamped in UTC and the reporting window agrees with them.
+// ---------------------------------------------------------------------------
+$before = gmdate( 'Y-m-d H:i:s' );
+Checkflow_Events::record( 'view', array( 'funnel_id' => 1, 'step_id' => 0 ) );
+$row = $wpdb->get_row( "SELECT id, created_at FROM {$events_table} ORDER BY id DESC LIMIT 1" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+$offset = (int) ( new DateTime( 'now', wp_timezone() ) )->getOffset();
+$delta  = $row ? abs( strtotime( $row->created_at . ' UTC' ) - time() ) : 999999;
+cf_test_assert( 'event created_at is stored in UTC', $row && $delta <= 120, 'delta=' . $delta . 's, site offset=' . $offset . 's' );
+
+$old_id = 0;
+if ( $row ) {
+	$old = gmdate( 'Y-m-d H:i:s', time() - ( 2 * DAY_IN_SECONDS ) );
+	$wpdb->insert(
+		$events_table,
+		array(
+			'funnel_id'  => 1,
+			'step_id'    => 0,
+			'variant_id' => 0,
+			'session_id' => 'cftest0000000000000000000000000',
+			'event'      => 'view',
+			'value'      => 0,
+			'order_id'   => 0,
+			'ref'        => '',
+			'created_at' => $old,
+		),
+		array( '%d', '%d', '%d', '%s', '%s', '%f', '%d', '%s', '%s' )
+	);
+	$old_id = (int) $wpdb->insert_id;
+}
+
+$totals_1 = Checkflow_Stats::totals( 1, 1 );
+$totals_3 = Checkflow_Stats::totals( 1, 3 );
+cf_test_assert( 'a fresh event is inside the 1-day window', $totals_1['visitors'] >= 1, 'visitors=' . $totals_1['visitors'] );
+cf_test_assert( 'a 2-day-old event is only in the 3-day window', $totals_3['visitors'] > $totals_1['visitors'], 'day1=' . $totals_1['visitors'] . ' day3=' . $totals_3['visitors'] );
+
+$cached = Checkflow_Stats::cached_totals( 1, 1 );
+cf_test_assert( 'cached totals returns a report array', isset( $cached['orders'], $cached['revenue'] ) );
+Checkflow_Stats::flush();
+cf_test_assert( 'flushing the report cache advances the epoch', (string) get_option( 'checkflow_stats_epoch', '0' ) !== '0' );
+
+if ( $row ) {
+	$wpdb->delete( $events_table, array( 'id' => (int) $row->id ), array( '%d' ) );
+}
+if ( $old_id ) {
+	$wpdb->delete( $events_table, array( 'id' => $old_id ), array( '%d' ) );
+}
+
+// ---------------------------------------------------------------------------
+// 2. Rule engine.
+// ---------------------------------------------------------------------------
+$context = array( 'cart' => array( 'subtotal' => 150, 'count' => 2 ) );
+cf_test_eq(
+	'gte matches above the threshold',
+	Checkflow_Conditions::evaluate( array( 'all' => array( array( 'source' => 'cart.subtotal', 'operator' => 'gte', 'value' => 100 ) ) ), $context ),
+	true
+);
+cf_test_eq(
+	'gte rejects below the threshold',
+	Checkflow_Conditions::evaluate( array( 'all' => array( array( 'source' => 'cart.subtotal', 'operator' => 'gte', 'value' => 200 ) ) ), $context ),
+	false
+);
+cf_test_eq(
+	'none group inverts a match',
+	Checkflow_Conditions::evaluate( array( 'none' => array( array( 'source' => 'cart.count', 'operator' => 'is', 'value' => 2 ) ) ), $context ),
+	false
+);
+
+// ---------------------------------------------------------------------------
+// 3. Fixed prices never get charged in the wrong currency.
+// ---------------------------------------------------------------------------
+$products = wc_get_products( array( 'limit' => 1, 'orderby' => 'ID', 'order' => 'ASC', 'status' => 'publish' ) );
+$product  = $products ? $products[0] : null;
+if ( $product ) {
+	$bump = array( 'id' => 'cftest', 'product_id' => $product->get_id(), 'price' => 5 );
+	cf_test_eq( 'a fixed price is used unchanged in the base currency', Checkflow_Bumps::price_for( $bump, $product ), 5.0 );
+
+	$base = checkflow_base_currency();
+	$alt  = 'USD' === $base ? 'EUR' : 'USD';
+	$to_alt = function () use ( $alt ) {
+		return $alt;
+	};
+	add_filter( 'woocommerce_currency', $to_alt );
+	cf_test_eq( 'without a converter the catalogue price is charged', Checkflow_Bumps::price_for( $bump, $product ), (float) $product->get_price() );
+
+	$double = function ( $converted, $amount ) {
+		return (float) $amount * 2;
+	};
+	add_filter( 'checkflow_convert_amount', $double, 10, 2 );
+	cf_test_eq( 'a registered converter is applied', Checkflow_Bumps::price_for( $bump, $product ), checkflow_round_price( 10 ) );
+	remove_filter( 'checkflow_convert_amount', $double, 10 );
+	remove_filter( 'woocommerce_currency', $to_alt );
+} else {
+	cf_test_assert( 'a published product exists for the price test', false );
+}
+
+// ---------------------------------------------------------------------------
+// 4. Export → import round trip (and it never steals the checkout override).
+// ---------------------------------------------------------------------------
+$funnels = Checkflow_Repository::all();
+if ( $funnels ) {
+	$source   = $funnels[0];
+	$document = Checkflow_Portability::export_funnel( $source->id );
+	cf_test_assert( 'export contains the funnel steps', ! empty( $document['steps'] ) && count( $document['steps'] ) === count( $source->steps ) );
+
+	$new_id = Checkflow_Portability::import_funnel( $document );
+	cf_test_assert( 'import returns a new funnel id', is_int( $new_id ) && $new_id > 0 && $new_id !== $source->id, 'id=' . wp_json_encode( $new_id ) );
+
+	$imported = is_int( $new_id ) ? Checkflow_Repository::get( $new_id ) : null;
+	if ( $imported ) {
+		cf_test_eq( 'import keeps step keys and order', array_keys( $imported->steps ), array_keys( $source->steps ) );
+		cf_test_eq( 'import does not take the checkout override', (int) $imported->setting( 'override_checkout', 1 ), 0 );
+		cf_test_eq( 'import starts as a draft', $imported->status, 'draft' );
+		Checkflow_Repository::delete( $new_id );
+	} else {
+		cf_test_assert( 'imported funnel is readable', false );
+	}
+}
+
+$template_id = Checkflow_Portability::create_from_template( 'upsell' );
+$template    = is_int( $template_id ) ? Checkflow_Repository::get( $template_id ) : null;
+cf_test_assert( 'starter template creates a funnel with its steps', $template && count( $template->steps ) === 4, 'steps=' . ( $template ? count( $template->steps ) : 0 ) );
+if ( $template ) {
+	Checkflow_Repository::delete( $template_id );
+}
+
+// ---------------------------------------------------------------------------
+// 5. Abandoned checkout: capture, remind, convert, erase.
+// ---------------------------------------------------------------------------
+$settings_before = get_option( 'checkflow_settings', array() );
+$test_email      = 'cf-test-' . wp_rand( 1000, 9999 ) . '@example.com';
+update_option(
+	'checkflow_settings',
+	array_merge(
+		is_array( $settings_before ) ? $settings_before : array(),
+		array(
+			'recovery_enabled' => 1,
+			'recovery_delay'   => 5,
+			'recovery_max'     => 1,
+			'recovery_channel' => 'email',
+			'sms_gateway'      => 'log',
+		)
+	)
+);
+checkflow_settings( true );
+
+if ( function_exists( 'wc_load_cart' ) ) {
+	wc_load_cart();
+}
+if ( function_exists( 'WC' ) && WC()->cart && $product ) {
+	WC()->cart->empty_cart();
+	WC()->cart->add_to_cart( $product->get_id(), 1 );
+	Checkflow_Recovery::capture( array( 'email' => $test_email, 'name' => 'Harness' ) );
+
+	$recoveries = Checkflow_Schema::table( 'recoveries' );
+	$row        = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$recoveries} WHERE email = %s", $test_email ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	cf_test_assert( 'checkout cart is captured for recovery', $row && (float) $row->total > 0, $row ? 'total=' . $row->total : 'no row' );
+
+	if ( $row ) {
+		$wpdb->update( $recoveries, array( 'updated_at' => gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS ) ), array( 'id' => (int) $row->id ), array( '%s' ), array( '%d' ) );
+		add_filter( 'pre_wp_mail', '__return_true' );
+		Checkflow_Recovery::scan();
+		remove_filter( 'pre_wp_mail', '__return_true' );
+
+		$after = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$recoveries} WHERE id = %d", (int) $row->id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		cf_test_eq( 'the reminder is recorded once', (int) $after->attempts, 1 );
+		cf_test_assert( 'the reminder timestamp is set', ! empty( $after->reminded_at ) );
+		cf_test_eq( 'a reminder link is only authorised by the session token', $after->token, substr( hash_hmac( 'sha256', 'resume|' . $after->session_id, wp_salt( 'auth' ) ), 0, 40 ) );
+
+		$erased = Checkflow_Privacy::erase( $test_email );
+		cf_test_assert( 'erasing a customer removes the captured cart', ! empty( $erased['items_removed'] ) );
+		cf_test_eq( 'no recovery row survives erasure', (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$recoveries} WHERE email = %s", $test_email ) ), 0 ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	}
+
+	WC()->cart->empty_cart();
+} else {
+	cf_test_assert( 'a cart could be loaded for the recovery test', false );
+}
+update_option( 'checkflow_settings', is_array( $settings_before ) ? $settings_before : array() );
+checkflow_settings( true );
+
+// ---------------------------------------------------------------------------
+// 6. Health checks are well formed.
+// ---------------------------------------------------------------------------
+$checks = Checkflow_Health::checks();
+cf_test_assert( 'health returns every check', count( $checks ) >= 8, 'count=' . count( $checks ) );
+$statuses = array( 'pass', 'warn', 'fail' );
+$valid    = true;
+foreach ( $checks as $check ) {
+	if ( ! isset( $check['id'], $check['label'], $check['detail'] ) || ! in_array( $check['status'], $statuses, true ) ) {
+		$valid = false;
+	}
+}
+cf_test_assert( 'every health check has an id, label and status', $valid );
+cf_test_eq( 'the tables check passes', ( isset( $checks[0]['status'] ) ? $checks[0]['status'] : '' ), 'pass' );
+
+// ---------------------------------------------------------------------------
+// Output.
+// ---------------------------------------------------------------------------
+$results = $GLOBALS['cf_test_results'];
+$passed  = 0;
+foreach ( $results as $result ) {
+	if ( $result['ok'] ) {
+		$passed++;
+	}
+}
+
+wp_send_json(
+	array(
+		'ok'      => $passed === count( $results ),
+		'passed'  => $passed,
+		'failed'  => count( $results ) - $passed,
+		'results' => $results,
+	)
+);

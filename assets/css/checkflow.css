@@ -1,0 +1,705 @@
+/* Checkflow front-end */
+.checkflow-standalone {
+	margin: 0;
+	background: #f6f7fb;
+	color: #1c2333;
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+}
+
+.checkflow-topbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	max-width: 1120px;
+	margin: 0 auto;
+	padding: 20px 24px;
+}
+
+.checkflow-brand {
+	font-weight: 700;
+	font-size: 18px;
+	letter-spacing: -0.01em;
+	color: #101828;
+	text-decoration: none;
+}
+
+.checkflow-topbar__link {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 14px;
+	color: #475467;
+	text-decoration: none;
+}
+
+.checkflow-topbar__link:hover {
+	color: #0b5cff;
+}
+
+.checkflow-main {
+	padding: 8px 24px 64px;
+}
+
+.checkflow {
+	--cf-accent: #0b5cff;
+	--cf-accent-dark: #0847c4;
+	--cf-ink: #101828;
+	--cf-muted: #667085;
+	--cf-line: #e4e7ec;
+	--cf-surface: #ffffff;
+	--cf-radius: 16px;
+	max-width: 1080px;
+	margin: 0 auto;
+	color: var(--cf-ink);
+	font-size: 15px;
+	line-height: 1.55;
+}
+
+.checkflow *,
+.checkflow *::before,
+.checkflow *::after {
+	box-sizing: border-box;
+}
+
+.checkflow__inner {
+	background: var(--cf-surface);
+	border: 1px solid var(--cf-line);
+	border-radius: var(--cf-radius);
+	padding: 32px;
+	box-shadow: 0 20px 60px rgba(16, 24, 40, 0.06);
+}
+
+.checkflow__content {
+	margin-top: 8px;
+}
+
+.checkflow__secure {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	margin: 24px 0 0;
+	color: var(--cf-muted);
+	font-size: 12px;
+}
+
+.checkflow__secure .dashicons {
+	font-size: 15px;
+	width: 15px;
+	height: 15px;
+}
+
+/* Progress */
+.checkflow-progress {
+	margin-bottom: 28px;
+}
+
+.checkflow-progress ol {
+	display: flex;
+	gap: 8px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.checkflow-progress li {
+	flex: 1;
+	min-width: 0;
+}
+
+.checkflow-progress li > a,
+.checkflow-progress li > span {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 10px 12px;
+	border-radius: 999px;
+	text-decoration: none;
+	color: var(--cf-muted);
+	font-size: 13px;
+	font-weight: 600;
+	white-space: nowrap;
+	overflow: hidden;
+}
+
+.checkflow-progress__icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 26px;
+	height: 26px;
+	border-radius: 50%;
+	background: #f2f4f7;
+	color: #667085;
+	flex: 0 0 26px;
+}
+
+.checkflow-progress__icon .dashicons {
+	font-size: 16px;
+	width: 16px;
+	height: 16px;
+}
+
+.checkflow-progress .is-current > span {
+	background: #eaf1ff;
+	color: var(--cf-accent-dark);
+}
+
+.checkflow-progress .is-current .checkflow-progress__icon {
+	background: var(--cf-accent);
+	color: #fff;
+}
+
+.checkflow-progress .is-complete .checkflow-progress__icon {
+	background: #e7f6ee;
+	color: #067647;
+}
+
+.checkflow-progress__label {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.checkflow-progress__bar {
+	height: 4px;
+	margin-top: 12px;
+	border-radius: 999px;
+	background: #f2f4f7;
+	overflow: hidden;
+}
+
+.checkflow-progress__bar span {
+	display: block;
+	height: 100%;
+	background: linear-gradient(90deg, #0b5cff, #5b8dff);
+	transition: width 0.3s ease;
+}
+
+/* Buttons */
+.checkflow-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	padding: 12px 20px;
+	border: 1px solid transparent;
+	border-radius: 10px;
+	background: #f2f4f7;
+	color: var(--cf-ink);
+	font-size: 14px;
+	font-weight: 600;
+	text-decoration: none;
+	cursor: pointer;
+	transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.checkflow-btn:hover {
+	transform: translateY(-1px);
+}
+
+.checkflow-btn--primary,
+.checkflow .button.checkflow-btn--primary {
+	background: var(--cf-accent);
+	color: #fff;
+	box-shadow: 0 8px 20px rgba(11, 92, 255, 0.24);
+}
+
+.checkflow-btn--primary:hover {
+	background: var(--cf-accent-dark);
+	color: #fff;
+}
+
+.checkflow-btn--secondary {
+	background: #fff;
+	border-color: var(--cf-line);
+}
+
+.checkflow-btn--ghost {
+	background: transparent;
+	color: var(--cf-muted);
+}
+
+.checkflow-link {
+	color: var(--cf-accent);
+	font-size: 13px;
+	text-decoration: none;
+	background: none;
+	border: 0;
+	padding: 0;
+	cursor: pointer;
+}
+
+/* Auth */
+.checkflow-auth {
+	max-width: 460px;
+	margin: 8px auto 0;
+	text-align: center;
+}
+
+.checkflow-auth__header .dashicons {
+	font-size: 34px;
+	width: 34px;
+	height: 34px;
+	color: var(--cf-accent);
+}
+
+.checkflow-auth__header h2 {
+	margin: 8px 0 4px;
+	font-size: 24px;
+	letter-spacing: -0.02em;
+}
+
+.checkflow-auth__header p {
+	margin: 0 0 20px;
+	color: var(--cf-muted);
+}
+
+.checkflow-auth__note {
+	background: #fff8eb;
+	border: 1px solid #fdeccb;
+	color: #7a4b00;
+	padding: 10px 14px;
+	border-radius: 10px;
+	font-size: 13px;
+}
+
+.checkflow-auth__tabs {
+	display: inline-flex;
+	padding: 4px;
+	gap: 4px;
+	background: #f2f4f7;
+	border-radius: 999px;
+	margin-bottom: 16px;
+}
+
+.checkflow-auth__tab {
+	border: 0;
+	background: transparent;
+	padding: 8px 14px;
+	border-radius: 999px;
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--cf-muted);
+	cursor: pointer;
+}
+
+.checkflow-auth__tab.is-active {
+	background: #fff;
+	color: var(--cf-ink);
+	box-shadow: 0 1px 3px rgba(16, 24, 40, 0.12);
+}
+
+.checkflow-auth__panel {
+	display: none;
+	text-align: left;
+}
+
+.checkflow-auth__panel.is-active {
+	display: block;
+}
+
+.checkflow-auth__panel label {
+	display: block;
+	margin: 12px 0 6px;
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.checkflow-auth__panel input,
+.checkflow-auth__panel textarea {
+	width: 100%;
+	padding: 12px 14px;
+	border: 1px solid var(--cf-line);
+	border-radius: 10px;
+	font-size: 15px;
+	background: #fff;
+}
+
+.checkflow-auth__panel input:focus,
+.checkflow-auth__panel textarea:focus {
+	outline: 2px solid rgba(11, 92, 255, 0.25);
+	border-color: var(--cf-accent);
+}
+
+.checkflow-auth__row {
+	display: flex;
+	gap: 8px;
+}
+
+.checkflow-auth__row input {
+	flex: 1;
+}
+
+.checkflow-auth__row .checkflow-btn {
+	flex: 0 0 auto;
+	white-space: nowrap;
+}
+
+.checkflow-auth__code {
+	margin-top: 12px;
+	padding-top: 12px;
+	border-top: 1px dashed var(--cf-line);
+}
+
+.checkflow-auth__code .checkflow-btn {
+	width: 100%;
+	margin-top: 8px;
+}
+
+.checkflow-auth__panel .checkflow-btn {
+	width: 100%;
+	margin-top: 16px;
+}
+
+.checkflow-auth__panel .checkflow-link {
+	display: inline-block;
+	margin-top: 10px;
+}
+
+.checkflow-auth__message {
+	min-height: 20px;
+	margin: 12px 0 0;
+	font-size: 13px;
+	color: #067647;
+}
+
+.checkflow-auth__message.is-error {
+	color: #b42318;
+}
+
+.checkflow-auth__hint {
+	font-size: 12px;
+	color: var(--cf-muted);
+}
+
+.checkflow-auth__guest {
+	display: inline-block;
+	margin-top: 14px;
+}
+
+/* Notices */
+.checkflow-notice {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 18px 20px;
+	border-radius: 12px;
+	background: #f2f4f7;
+}
+
+.checkflow-notice p {
+	margin: 0 0 0 4px;
+}
+
+.checkflow-notice--warning {
+	background: #fff8eb;
+	border: 1px solid #fdeccb;
+}
+
+/* Bumps */
+.checkflow-bumps__list {
+	border: 1px solid var(--cf-line);
+	border-radius: 12px;
+	padding: 14px;
+	background: #fbfcfe;
+	text-align: left;
+}
+
+.checkflow-bumps__title {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin: 0 0 10px;
+	font-weight: 700;
+	font-size: 14px;
+}
+
+.checkflow-bump {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 10px 8px;
+	border-radius: 10px;
+	cursor: pointer;
+}
+
+.checkflow-bump:hover {
+	background: #fff;
+}
+
+.checkflow-bump input[type="checkbox"] {
+	width: 18px;
+	height: 18px;
+	accent-color: var(--cf-accent);
+}
+
+.checkflow-bump__image img {
+	width: 44px;
+	height: 44px;
+	object-fit: cover;
+	border-radius: 8px;
+}
+
+.checkflow-bump__body {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+}
+
+.checkflow-bump__name {
+	font-weight: 600;
+	font-size: 14px;
+}
+
+.checkflow-bump__desc {
+	color: var(--cf-muted);
+	font-size: 12px;
+}
+
+.checkflow-bump__price {
+	font-weight: 700;
+	white-space: nowrap;
+}
+
+/* Offers */
+.checkflow-offers {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+	gap: 16px;
+	margin-top: 24px;
+}
+
+.checkflow-offer {
+	display: flex;
+	flex-direction: column;
+	border: 1px solid var(--cf-line);
+	border-radius: 14px;
+	overflow: hidden;
+	background: #fff;
+	text-align: left;
+}
+
+.checkflow-offer__media img {
+	width: 100%;
+	height: 160px;
+	object-fit: cover;
+	display: block;
+}
+
+.checkflow-offer__body {
+	padding: 16px;
+}
+
+.checkflow-offer__title {
+	margin: 0 0 6px;
+	font-size: 17px;
+}
+
+.checkflow-offer__desc {
+	margin: 0 0 10px;
+	color: var(--cf-muted);
+	font-size: 13px;
+}
+
+.checkflow-offer__price {
+	font-size: 20px;
+	font-weight: 700;
+	margin-bottom: 12px;
+}
+
+.checkflow-offer__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+/* Thank you */
+.checkflow-thankyou {
+	text-align: center;
+}
+
+.checkflow-thankyou__badge .dashicons {
+	font-size: 48px;
+	width: 48px;
+	height: 48px;
+	color: #12b76a;
+}
+
+.checkflow-thankyou__title {
+	margin: 8px 0 4px;
+	font-size: 26px;
+	letter-spacing: -0.02em;
+}
+
+.checkflow-thankyou__meta {
+	margin: 0 0 24px;
+	color: var(--cf-muted);
+}
+
+.checkflow-thankyou .woocommerce-order-details,
+.checkflow-thankyou .woocommerce-order-downloads {
+	text-align: left;
+}
+
+/* WooCommerce light alignment */
+.checkflow .woocommerce {
+	margin: 0;
+	text-align: left;
+}
+
+.checkflow .woocommerce table.shop_table {
+	border: 1px solid var(--cf-line);
+	border-radius: 12px;
+	border-collapse: separate;
+	border-spacing: 0;
+	overflow: hidden;
+}
+
+.checkflow .woocommerce table.shop_table th {
+	background: #fbfcfe;
+}
+
+.checkflow .woocommerce .wc-proceed-to-checkout a.checkout-button,
+.checkflow .woocommerce #place_order {
+	background: var(--cf-accent);
+	border-radius: 10px;
+	font-weight: 600;
+}
+
+.checkflow .woocommerce form .form-row input.input-text,
+.checkflow .woocommerce form .form-row select,
+.checkflow .woocommerce form .form-row textarea {
+	border-radius: 10px;
+	padding: 11px 13px;
+	border-color: var(--cf-line);
+}
+
+.checkflow .woocommerce form .form-row.woocommerce-validated input.input-text {
+	border-color: #12b76a;
+}
+
+@media (max-width: 720px) {
+	.checkflow__inner {
+		padding: 20px;
+		border-radius: 12px;
+	}
+	.checkflow-main {
+		padding: 4px 12px 40px;
+	}
+	.checkflow-progress ol {
+		gap: 2px;
+	}
+	.checkflow-progress li > a,
+	.checkflow-progress li > span {
+		padding: 8px;
+		font-size: 12px;
+	}
+	.checkflow-progress__label {
+		display: none;
+	}
+	.checkflow-auth__row {
+		flex-direction: column;
+	}
+	.checkflow-auth__tabs {
+		width: 100%;
+	}
+	.checkflow-auth__tab {
+		flex: 1;
+	}
+}
+
+/* Step forms, buttons and captured data */
+.checkflow-form {
+	display: grid;
+	gap: 14px;
+	margin: 22px 0 6px;
+}
+
+.checkflow-form__row {
+	display: grid;
+	gap: 6px;
+	margin: 0;
+}
+
+.checkflow-form__row > label,
+.checkflow-form__row > .checkflow-form__choice {
+	font-size: 14px;
+	font-weight: 600;
+	color: var(--cf-ink, #101828);
+}
+
+.checkflow-form__req {
+	color: #f04438;
+}
+
+.checkflow-form input[type="text"],
+.checkflow-form input[type="email"],
+.checkflow-form input[type="tel"],
+.checkflow-form input[type="number"],
+.checkflow-form input[type="date"],
+.checkflow-form input[type="url"],
+.checkflow-form select,
+.checkflow-form textarea {
+	width: 100%;
+	padding: 11px 13px;
+	font: inherit;
+	color: inherit;
+	background: #fff;
+	border: 1px solid var(--cf-line, #d0d5dd);
+	border-radius: 10px;
+}
+
+.checkflow-form input:focus,
+.checkflow-form select:focus,
+.checkflow-form textarea:focus {
+	outline: none;
+	border-color: #0b5cff;
+	box-shadow: 0 0 0 3px rgba(11, 92, 255, 0.14);
+}
+
+.checkflow-form__choice {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-weight: 500;
+}
+
+.checkflow-form__row--checkbox label,
+.checkflow-form__row--radio label.checkflow-form__choice {
+	font-weight: 500;
+}
+
+.checkflow-actions {
+	display: flex;
+	margin-top: 18px;
+}
+
+/* Field map debug overlay (administrators, ?cf_debug=1). */
+.checkflow-debug {
+	position: fixed;
+	right: 16px;
+	bottom: 16px;
+	z-index: 100000;
+	max-width: 360px;
+	max-height: 60vh;
+	overflow: auto;
+	padding: 14px 16px;
+	border-radius: 10px;
+	background: #111827;
+	color: #f9fafb;
+	font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+	box-shadow: 0 12px 30px rgba(0, 0, 0, .35);
+}
+.checkflow-debug strong { display: block; margin-bottom: 6px; font-size: 13px; }
+.checkflow-debug p { margin: 8px 0; }
+.checkflow-debug code { color: #93c5fd; background: none; padding: 0; }
+
+/* Order bumps inside the Checkout Block. */
+.checkflow-blocks-bumps { margin: 12px 0; }
+.checkflow-blocks-bumps__title { font-weight: 600; margin: 0 0 8px; }
+.checkflow-blocks-bump { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid rgba(0, 0, 0, .08); cursor: pointer; }
+.checkflow-blocks-bump__body { flex: 1; display: flex; flex-direction: column; }
+.checkflow-blocks-bump__name { font-weight: 600; }
+.checkflow-blocks-bump__desc { font-size: .875em; opacity: .75; }
+.checkflow-blocks-bump__price { white-space: nowrap; font-weight: 600; }

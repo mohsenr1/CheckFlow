@@ -1,0 +1,418 @@
+# Checkflow — design and roadmap
+
+Checkflow turns WooCommerce's cart → checkout → thank-you flow into a designable,
+measurable customer journey. This document is the architecture reference and the
+build roadmap.
+
+## 1. Product principles
+
+1. **Never fight WooCommerce.** Orders, taxes, coupons, gateways, shipping and
+   extensions keep running in WooCommerce. Checkflow controls *which page*, *in
+   what order*, *with what content/rules*, and records what happened.
+2. **Pages belong to the merchant.** Any step can point at any WordPress page
+   built with any builder (Elementor, Divi, Bricks, Gutenberg, Oxygen, Beaver).
+   When no page is assigned, Checkflow renders the step itself.
+3. **Everything is a workflow node.** Steps, visibility conditions, bumps,
+   offers, field rules, gateway rules and shipping rules all use one rule
+   grammar and one editor mental model.
+4. **Identity is pluggable.** Email is never required. Phone OTP, password,
+   signed JWT and SSO/API verification are interchangeable providers.
+
+## 2. Runtime architecture
+
+```
+Browser
+  │
+  ├── /checkflow/{funnel}/{step}/        (rewrite, virtual steps)
+  ├── any page assigned to a step        ([checkflow_step] shortcode)
+  └── native /cart/ and /checkout/       (302 into the funnel when override is on)
+
+WordPress request
+  │
+  ├── Checkflow_Resolver   → which funnel + step is this request?
+  │     ├─ query vars / pretty rewrite
+  │     ├─ page → step assignment (post lookup)
+  │     ├─ funnel cookie (7 days)
+  │     └─ forces is_checkout() + checkout URL for funnel checkout steps
+  │
+  ├── Checkflow_Router     → renders virtual steps, redirects native pages
+  ├── Checkflow_Steps      → shell, progress, gate, default commerce component
+  ├── Checkflow_Variants   → sticky weighted A/B assignment
+  ├── Checkflow_Auth       → login wall + providers (OTP / password / JWT / SSO)
+  ├── Checkflow_Commerce   → order stamping, thank-you redirect, email policy
+  ├── Checkflow_Bumps      → bump UI + cart synchronisation + price override
+  ├── Checkflow_Fields     → conditional/required/hidden/custom checkout fields
+  ├── Checkflow_Rules      → conditional payment gateways + shipping rates
+  ├── Checkflow_Offers     → pre- and post-purchase accept/decline
+  ├── Checkflow_Capture    → data passed between steps + field prefill
+  ├── Checkflow_Forms      → step forms, buttons, data-passing navigation
+  ├── Checkflow_Branches   → conditional redirects + outbound webhooks
+  └── Checkflow_Events     → analytics events (views, orders, offers)
+```
+
+### Why the classic checkout is the override surface
+
+The funnel checkout renders the WooCommerce checkout form (`[woocommerce_checkout]`)
+inside the funnel shell. That means:
+
+* every payment gateway, shipping method and checkout extension works unchanged;
+* `woocommerce_is_checkout()` is forced true, so WooCommerce enqueues its
+  checkout scripts and gateways print their own fields;
+* `woocommerce_get_checkout_url()` is filtered to the funnel step;
+* the funnel that replaces checkout keeps WooCommerce's own `/checkout/` URL:
+  the native page renders the funnel checkout in place (GET only, so a non-JS
+  POST still reaches WooCommerce), the funnel's own slug for that step forwards
+  there with a 301, and unticking the switch restores the native page.
+* Only one funnel can hold the checkout override. Saving it clears the flag on
+  every other funnel, so "which funnel owns checkout" is never ambiguous.
+
+The Checkout **Block** is a client-side React app and cannot be "wrapped" the
+same way. Checkflow currently supports block checkout through server-side hooks
+(payment/shipping conditions, bumps via the Store API update callback) and will
+add a native block integration in phase 3.
+
+## 3. Data model
+
+`{prefix}checkflow_funnels`
+
+| column | purpose |
+| --- | --- |
+| id, slug (unique), name | identity |
+| status (`active`/`draft`/`archived`) | only active funnels resolve |
+| priority | which funnel wins when several match |
+| settings (JSON) | override flags, entry step, progress, auth config |
+
+`{prefix}checkflow_steps`
+
+| column | purpose |
+| --- | --- |
+| funnel_id, step_key (unique per funnel) | identity |
+| type (`cart`, `checkout`, `thankyou`, `offer`, `login`, `custom`) | behaviour |
+| page_id | 0 = plugin-rendered, otherwise the builder page |
+| position | journey order |
+| settings (JSON) | body, next_step, bumps, offers, field/payment/shipping rules, conditions, field_map, button, form_fields, prefill, branches, custom_css, custom_js |
+
+`{prefix}checkflow_variants`
+
+| column | purpose |
+| --- | --- |
+| step_id, label, weight | A/B split |
+| settings (JSON) | recursive override of the step settings (body, bumps, rules…) |
+
+`{prefix}checkflow_visitors` — `session_id` (first-party cookie, 32 hex),
+`assignments` JSON `{step_id: variant_id}`, user id, funnel id, timestamps.
+
+`{prefix}checkflow_events` — funnel/step/variant ids, session id, event name,
+value, order id, ref, created_at.
+
+Events: `view`, `checkout_started`, `order_created`, `offer_accepted`,
+`offer_declined`, `offer_shown`, `bump_added` (reserved).
+
+## 4. Journey resolution rules
+
+1. `?cf_funnel=&cf_step=` (also the pretty rewrite target) wins.
+2. A singular page that is assigned to a step resolves that step.
+3. Otherwise the funnel cookie keeps context across steps and AJAX requests.
+4. A funnel with `override_checkout` renders its checkout step on the native
+   `/checkout/` URL (one funnel at a time); `override_cart` redirects the native
+   cart page into its cart step.
+5. `step.next_step` controls forward navigation; offers can override it with
+   accept/decline targets. Without a target, order in the journey is used.
+
+## 5. A/B testing
+
+* Assignment is per step, weighted, random, and stored for the visitor session
+  (`checkflow_visitors`) so the same person always sees the same variant.
+* Admins can force a variant with `?cf_preview=1&cf_variant={id}` (capability
+  checked), which also makes variant preview links in the stats screen work.
+* A variant overrides step settings recursively: `{"body": "…"}` changes only
+  the copy; `{"bumps": [...]}` changes only the offers; `{"field_rules": {...}}`
+  changes only the form rules.
+* Statistics compare each variant against the first variant (control) with a
+  two-proportion z-test; the UI shows views, orders, CVR, uplift and confidence.
+
+## 6. Login wall and identity
+
+Funnel auth config: `mode` = `guest` | `optional` | `required`,
+`providers[]`, `require_verified_phone`, `email_policy`.
+
+| provider | flow | storage |
+| --- | --- | --- |
+| `phone_otp` | 4–8 digit code, hashed with `wp_hash_password`, 10 min TTL, 5 attempts, IP + phone throttling | user meta `checkflow_phone`, `checkflow_phone_verified` |
+| `password` | native `wp_signon`; phone can be used as the login identifier | WordPress |
+| `jwt` | HS256/384/512 with `hash_equals`, exp/nbf/iss/aud checks, subject claim maps to user id, email or phone | settings secret |
+| `sso` | `checkflow_verify_sso` filter returns a `WP_User` | integrator |
+
+`email_policy = discouraged` hides the email field and synthesizes
+`{phone}@{guest_email_domain}` so WooCommerce remains happy while the customer
+never types an email. SMS delivery is gateway-agnostic: a generic HTTP gateway
+with `{{phone}}`, `{{message}}`, `{{code}}` tokens, or the `checkflow_sms_send`
+filter for an SDK. In `local` environment with the log gateway, the code is
+returned in the API response to make development testable.
+
+## 7. Order bumps
+
+1. Bumps are configured per checkout step (or variant), each with product,
+   title, description, price override or discount %, and conditions.
+2. Rendered inside the order-review table before the place-order button.
+3. On change the checkout refreshes; the selected ids are synced into the cart
+   as real line items with `checkflow_bump` meta, so tax, shipping, coupons and
+   totals stay correct.
+4. `woocommerce_before_calculate_totals` applies the configured unit price.
+5. Block checkout: `checkflow` Store API update callback accepts
+   `{action:"bump"|"bumps"}` payloads (client block UI is phase 3).
+
+## 8. Offers (upsell / downsell / cross-sell)
+
+* `offer` step type renders one or more offers before checkout (adds to cart).
+* `thankyou` step offers add the product to the existing order
+  (`$order->add_product`, totals recalculated, `_checkflow_offers_taken` guard).
+* Accept/decline are nonce-protected GET actions resolved on
+  `template_redirect`, recorded as analytics events, then redirect to
+  `accept_step` / `decline_step`.
+* `do_action('checkflow_charge_upsell', false, $order, $offer)` — a gateway
+  integration can charge the extra amount; default is "add to order, charge
+  separately/in person".
+
+## 9. Step data, forms, buttons and branches
+
+Any step can run without a WooCommerce component (`custom` and `landing` types).
+`landing` renders the built-in form builder, or a single button.
+
+* **Form builder** — `settings.form_fields[]` of
+  `{name,label,type,required,placeholder,options}`. Rendered on a landing step
+  and by `[checkflow_form]`, submitted to the next step with the configured
+  method. Types: text, email, tel, number, date, url, textarea, select, radio,
+  checkbox, hidden.
+* **Buttons** — a step can pick an existing button on a builder page by CSS
+  selector (`settings.button.selector`), or render its own
+  (`settings.button.label`, `[checkflow_button]`). A picked button is
+  intercepted: the fields in its form (or in `settings.button.scope`) are
+  collected and sent to the next step as GET or POST
+  (`settings.button.method`).
+* **Prefill** — `settings.prefill[]` of
+  `{source: query|post|cookie|session, key, target}`, where target is a CSS
+  selector or a field name. Values are resolved server-side, sanitized and
+  capped, then typed into the field by the browser; they are never printed as
+  HTML. `session` reads what was submitted on any earlier step.
+* **Branches** — `settings.branches[]` of
+  `{label, rules, redirect_step, webhook_url, webhook_method, payload}`. When a
+  shopper arrives on a step with `cf_from`, the first branch whose rules match
+  fires: the webhook receives `{event, funnel, step, branch, data,
+  submitted_at}` plus the `payload` override, and the shopper is redirected to
+  `redirect_step`. Rules use the standard grammar with `data.<field>` sources;
+  `{{data.field}}`, `{{step}}` and `{{funnel}}` tokens work in payload strings.
+  Webhooks use `wp_safe_remote_*` (SSRF-safe, non-blocking); the `local`
+  environment lifts the private-host restriction for development.
+* **Per-step CSS/JS** — `settings.custom_css` (tags, `@import`,
+  `expression(` and `javascript:` stripped) and `settings.custom_js` (only
+  saved by users who may publish unfiltered HTML).
+
+## 10. Conditions engine
+
+Rule grammar:
+
+```json
+{ "all": [ { "source": "cart.subtotal", "operator": "gte", "value": 100 } ] }
+{ "any": [ … ] }
+{ "none": [ … ] }
+```
+
+Sources include cart (subtotal, total, count, products, categories, coupons),
+customer (logged in, role, phone verified, order count, email domain), geo
+(country, state, postcode, city), request (device, UTM source, referrer), time
+(hour, weekday), step, and order. Operators: `is`, `is_not`, `in`, `not_in`,
+`contains`, `not_contains`, `starts_with`, `ends_with`, `gt/gte/lt/lte`,
+`between`, `exists`, `empty`. Add-ons extend sources with
+`checkflow_condition_sources` and the context with `checkflow_condition_context`.
+
+Applied to:
+
+| target | hook | format |
+| --- | --- | --- |
+| step visibility | `Checkflow_Funnel::next_step()` + `Checkflow_Branches::maybe_skip_step()` | `settings.conditions` |
+| order bumps | per bump | `bump.rules` |
+| offers | per offer | `offer.rules` |
+| payment gateways | `woocommerce_available_payment_gateways` | `[{"rules":…,"hide":["cod"],"allow":[]}]` |
+| shipping rates | `woocommerce_package_rates` | same, rate ids `flat_rate:3` |
+| checkout fields | `woocommerce_checkout_fields` + client JS | `{"hide":[],"require":[],"optional":[],"defaults":{},"custom":[],"conditional":[],"smart_country":1}` |
+
+Every value captured from a step (`Checkflow_Capture` session buckets, plus the
+current request) is merged into the rule context as `data.<field>`, so a rule on
+the checkout can react to an answer given on any earlier step. Step conditions
+are enforced in two places: normal navigation skips a step whose conditions do
+not match (`Funnel::next_step()` walks the configured chain), and a direct link
+to such a step is redirected forward (`Branches::maybe_skip_step()`, GET only,
+capped by `cf_skip`).
+
+Checkout fields can be hidden without losing data: `field_rules.defaults` (and
+`smart_country`, which resolves to the store's only selling country) are applied
+through `woocommerce_checkout_get_value` and `woocommerce_checkout_posted_data`,
+and the customer location is seeded on checkout load so shipping and taxes match.
+Conditional visibility is evaluated server-side and mirrored client-side; hidden
+fields are disabled so they are not submitted.
+
+### Flow builder
+
+The funnel editor draws the journey as an SVG graph (`assets/js/flow.js`). It
+reads the step cards that are already in the form and writes back into the same
+inputs: dragging a node stores `{x,y}` per step index in `settings.flow_layout`,
+dragging from a node's port sets that step's `next_step`, double-clicking an edge
+clears it, and branch edges come from the step's branch rows (double-click
+removes the branch). Nothing is persisted through a second endpoint, so saving
+the funnel save exactly what the diagram shows.
+
+## 11. Admin UX
+
+**Checkflow → Funnels** — list with journey preview, status, priority.
+**Editor** — funnel identity + override switches, login wall/provider matrix, a
+flow diagram of the journey, then step cards: key, title, type, page assignment,
+content, next step, collapsible sections for bumps, offers, A/B variants,
+field/payment/shipping/step rule rows, with add / remove repeaters and
+icon-labelled controls. Advanced JSON is still available for custom fields and
+hand-written rule sets.
+**Statistics** — KPI cards, per-step tables, per-variant traffic bars, CVR,
+uplift and confidence.
+**Settings** — SMS gateway (log/HTTP) with header+body templates, JWT config,
+guest email domain, retention, data deletion.
+
+## 12. Extension points
+
+`checkflow_sms_send`, `checkflow_auth_providers`, `checkflow_condition_sources`,
+`checkflow_condition_context`, `checkflow_verify_sso`,
+`checkflow_require_email_on_signup`, `checkflow_charge_upsell` (action),
+`checkflow_step_webhook` (action), `checkflow_webhook_payload` (filter),
+`checkflow_daily_maintenance` (action).
+
+REST: `POST /checkflow/v1/auth/otp`, `/auth/verify`, `/auth/logout`,
+`/events`, `GET /stats`, `/funnels` (all nonce-protected; admin routes require
+`manage_woocommerce`).
+
+## 13. Compatibility notes
+
+* **HPOS** declared compatible; only order CRUD APIs are used.
+* **WPML / multi-currency**: prices go through WooCommerce APIs; offer and bump
+  price overrides are stored per funnel. Multi-currency conversion of fixed
+  overrides is a phase 2 item.
+* **Page builders**: shortcodes are the contract: `[checkflow_step]`,
+  `[checkflow_progress]`, `[checkflow_login]`, `[checkflow_offers]`,
+  `[checkflow_continue]`, `[checkflow_link]`.
+* **Caching**: funnel pages use the visitor cookie and cart session; exclude
+  `/checkflow/*` and gated pages from full-page cache (phase 2 adds cache
+  headers and a cache-compatible cookie strategy).
+* **Blocks**: server-side rules work; a native block UI for bumps and step
+  content is planned.
+
+## 14. Security checklist
+
+* Capability checks (`manage_woocommerce`) on every admin action and screen.
+* Nonces on every form, offer action, and REST request; REST mutations reject
+  foreign origins through cookie nonce verification.
+* OTP: bcrypt storage, attempt cap, TTL, per-IP and per-phone throttling.
+* JWT: fixed algorithm allowlist, constant-time compare, expiry required by
+  default, issuer/audience optional checks, no `alg: none`.
+* All SQL through `$wpdb->prepare`/`dbDelta`; all output escaped; all input
+  sanitized; offer order access validated by order key or ownership.
+* Rule JSON is validated on save and evaluated with bounded recursion depth.
+* Captured step data is sanitized, capped (60 keys, 1 KB per value, depth 2)
+  and used only to prefill fields; it never reaches SQL or unescaped HTML.
+* Selectors are sanitized at save; custom CSS is stripped of tags, `@import`
+  and executable values; custom JS requires `unfiltered_html`.
+* Webhooks go through WordPress' safe HTTP API and only accept http(s).
+
+## 15. Roadmap
+
+**Phase 1 (this build)** — funnel engine, override routing, builder-friendly
+steps, A/B variants, bumps, offers, conditional fields/gateways/shipping,
+OTP/password/JWT/SSO gate, analytics and stats.
+
+**Phase 2 (started, 0.2.0)** — funnel builder UX:
+
+* Drag-and-drop step ordering (HTML5 drag, keyboard/mouse move buttons,
+  live renumbering). Order on save is the submitted order, so no schema
+  change.
+* Inline A/B variant editor: weight slider with live traffic split and
+  per-variant share, content override textarea, hide-default toggle,
+  duplicate and preview actions. UI fields are merged into the existing
+  `variants.settings` JSON (`body`, `hide_default`, plus advanced override
+  JSON), so the data model is unchanged.
+* Page-builder field mapping: per-step `settings.field_map[]` of
+  `{source: CSS selector, target: WooCommerce field key}`. Runtime JS
+  (`initFieldMap`) copies values on input/change, once at load and again
+  on checkout submit. Events are delegated from `document` and a single
+  `MutationObserver` syncs sources rendered after load (Elementor popups,
+  AJAX forms), so no per-element listeners are stacked; the load-time
+  pass also covers pre-rendered hidden popups. A sync that would not
+  change the target value dispatches nothing. Targets are filterable with
+  `checkflow_field_map_targets`. Since 0.4.1 the observer also watches
+  `style`/`class`/`hidden` changes and a delegated `focusin` counts as a
+  trigger, so a source that was prefilled while hidden (popup or modal)
+  maps the moment it is revealed or focused, without a keystroke. Reveal
+  records are queued and resolved once per task against the source elements
+  already tracked, so a class change anywhere on the checkout costs one
+  `contains` check per known source rather than a page scan. A reveal (and
+  the submit pass) only fills a target that is empty or already holds the
+  source's value, and a source that *is* the target is ignored, so the
+  watcher can never overwrite the field it maps into; typing in the source
+  still maps, because that is an explicit action. Verified against a real Elementor
+  page: popup hidden at load, three open/close cycles, one target event per
+  keystroke.
+
+* Data-carrying steps (0.3.0): landing/form steps, picked builder buttons,
+  GET/POST data passing, per-step prefill, branches with webhooks, and
+  per-step CSS/JS. The checkout override moved to the native checkout slug
+  and is exclusive to one funnel.
+* Conditional journey (0.4.0): field table with hide/required/label/
+  placeholder/default, smart single-country default, per-field conditions,
+  row-based payment/shipping rules over `data.*`, enforced step conditions,
+  and a drag-and-drop flow diagram.
+
+Remaining Phase 2 work — conditional coupon/discount engine, multi-currency
+overrides, funnel import/export, cache headers, abandoned-checkout recovery,
+richer blocks for step content, SMS provider presets (Twilio, Vonage,
+Kavenegar…), per-variant scheduling.
+
+**Phase 3** — native Checkout Block integration (React bump UI and custom
+fields through the Additional Fields API), server-side experiment auto-stop
+(Bayesian winner detection), audience segments, revenue attribution by traffic
+  source, apps for branches (CRM/email integrations), and a public PHP API for
+  add-ons to register step types and condition sources.
+
+**Phase 4** — funnel templates marketplace, AI copy variants, post-purchase
+one-click upsell charging per gateway, mobile app-less Apple/Google Pay
+optimised layouts.
+
+## 16. File map
+
+```
+checkflow.php                 bootstrap, constants, WooCommerce dependency
+includes/helpers.php          settings/JSON/cookies/phone helpers
+includes/class-settings.php   global options
+includes/class-schema.php     tables, activation, demo seeder
+includes/class-models.php     Funnel / Step / Variant
+includes/class-repository.php persistence + hydration
+includes/class-conditions.php rule engine and sources
+includes/class-variants.php   A/B assignment
+includes/class-auth.php       gate + OTP/JWT/SSO/password
+includes/class-sms.php        SMS gateway abstraction
+includes/class-bumps.php      order bumps
+includes/class-fields.php     conditional/custom checkout fields
+includes/class-capture.php    step-to-step data, session memory, prefill
+includes/class-forms.php      step forms, buttons, GET/POST navigation
+includes/class-branches.php   branches, outbound webhooks, incoming data
+includes/class-rules.php      payment/shipping conditions
+includes/class-offers.php     upsell/downsell/cross-sell
+includes/class-commerce.php   order stamping, redirects, email policy
+includes/class-events.php     analytics writes + retention
+includes/class-stats.php      KPIs, per-variant stats, z-test
+includes/class-resolver.php   current funnel/step + WooCommerce conditionals
+includes/class-steps.php      shell/content/progress/gate rendering
+includes/class-router.php     rewrites + native page redirects
+includes/class-shortcodes.php builder shortcodes
+includes/class-rest.php       REST endpoints
+includes/class-assets.php     front-end assets
+includes/class-admin.php      screens + form handlers
+includes/class-plugin.php     boot sequence
+templates/                    shell, standalone page, progress, login
+assets/                       front + admin CSS/JS (flow.js = diagram builder)
+```

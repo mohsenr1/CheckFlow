@@ -1,0 +1,104 @@
+=== Checkflow — Checkout Funnels for WooCommerce ===
+Contributors: virtualwave
+Tags: woocommerce, checkout, funnel, upsell, a-b testing
+Requires at least: 6.2
+Tested up to: 6.8
+Requires PHP: 7.4
+Stable tag: 0.4.1
+License: GPLv2 or later
+
+Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
+
+== Description ==
+
+Checkflow turns the WooCommerce cart → checkout → thank-you flow into an editable journey:
+
+* **Steps** — cart, checkout, thank-you, offer (upsell/downsell/cross-sell), login, and fully custom pages.
+* **Any page builder** — assign a page built with Elementor, Divi, Bricks, Gutenberg or anything else to a step, or let Checkflow render it. Shortcodes are available for every part.
+* **Total checkout override** — one funnel at a time replaces the WooCommerce checkout *at the native /checkout/ URL*, while WooCommerce still processes the order and every payment gateway keeps working. Untick the switch to hand checkout back.
+* **Data-carrying steps** — landing pages, built-in forms and any builder button pass what the shopper entered (GET or POST) into later steps, then branch to another step and/or fire a webhook with the data.
+* **A/B testing** — weighted variants per step with sticky assignment and per-variant conversion statistics.
+* **Order bumps** — conditional, priced, added to the cart so totals, taxes and shipping stay correct.
+* **Conditional commerce** — rules for checkout fields, shipping methods and payment gateways.
+* **Login wall without email** — phone OTP, password, signed JWT or SSO, with an optional verified-phone requirement.
+* **Analytics** — visitors, orders, conversion, revenue, offer acceptance, variant uplift and statistical confidence.
+
+== Installation ==
+
+1. Upload the `checkflow` folder to `wp-content/plugins/`.
+2. Activate **Checkflow** in Plugins.
+3. Go to **Checkflow → Funnels** and open the seeded “Main checkout” funnel.
+4. Configure SMS/JWT credentials under **Checkflow → Settings** if you use those sign-in methods.
+
+== Shortcodes ==
+
+* `[checkflow_step]` — the current step (chrome + default WooCommerce component).
+* `[checkflow_progress]` — journey progress bar.
+* `[checkflow_login]` — the login/verification screen.
+* `[checkflow_offers]` — offers configured on the current step.
+* `[checkflow_continue label="Continue"]` — link to the next step.
+* `[checkflow_link step="checkout" label="Checkout"]` — link to any step.
+* `[checkflow_form]` — the fields configured for the current step.
+* `[checkflow_button label="Start" step="checkout"]` — a button that carries the step's data forward.
+
+== Frequently Asked Questions ==
+
+= Does it work with the Checkout Block? =
+The funnel checkout renders the classic WooCommerce checkout form, which every gateway and extension supports. Conditional shipping/payment rules and bumps also run on the block checkout through the Store API filter surface; bump toggling from block UI requires the block integration (see docs/PLAN.md).
+
+= Are payments affected? =
+No. WooCommerce still creates the order and gateways run normally; Checkflow only controls the journey around them.
+
+== Changelog ==
+
+= 0.4.1 =
+* Field mapping now also syncs a source that was filled while hidden (for example an Elementor popup or modal form): revealing the container or focusing the field copies its value, so the checkout no longer waits for a keystroke. Reveal mutations are batched into one pass per task and matched against the known source elements, and a reveal (or the submit pass) never replaces a checkout field that already holds a different value, so a shopper's own edit stands unless they type in the mapped source again.
+
+= 0.4.0 =
+* Flow builder: a diagram of the journey in the funnel editor. Drag steps to arrange them, drag from a step's connector onto another step to change what comes next, and double-click a link to remove it. Positions are saved with the funnel.
+* Checkout fields are editable from a table: hide, require/optional, label, placeholder and default value per field, with no JSON required.
+* Hidden fields can be filled automatically: when the store sells to a single country, hiding the country field fills it with that country (and the customer location, shipping and taxes follow).
+* Per-field conditional visibility: show or hide a field while another field, a previous answer (data.plan) or cart/geo data matches a rule; incomplete fields are not submitted.
+* Form-builder fields gained a default value and a “show only when” rule.
+* Payment gateway and shipping method rules are built with rows (when → hide / only allow) instead of JSON, and they can read values submitted on any earlier step.
+* Step conditions are honoured everywhere: a step whose conditions do not match is skipped when navigating and when linked to directly.
+* Field mapping also picks up a source that was prefilled while hidden (a popup or modal form): revealing it, or focusing it, syncs the value without needing a keystroke.
+* Advanced JSON remains available for custom checkout fields and hand-written rule sets.
+
+= 0.3.0 =
+* Checkout override is one funnel at a time: the overriding funnel serves its checkout step at the native WooCommerce /checkout/ URL, its old funnel slug forwards there, and unticking the switch restores the native checkout.
+* Steps no longer need a WooCommerce component: a “Landing / form page” step renders the built-in form builder or a single button, and a button that already exists on the page (any builder) can be picked by CSS selector.
+* Buttons pass the data from their form — or from a chosen data source selector — to the next step as GET or POST; submitted data is held in the session and can prefill fields on later steps.
+* Per-step branches: the first matching rule set can redirect to another step and/or call an HTTP webhook with the submitted data, with JSON payload overrides and {{data.field}} tokens.
+* Per-step custom CSS and JavaScript (JavaScript only saves for users allowed to publish unfiltered HTML).
+* Field prefill from query strings, POST data, cookies or a previous step, by CSS selector or field name.
+* Security: captured data is sanitized and capped, selectors are sanitized, CSS cannot import or execute, and webhooks go through WordPress' safe HTTP API.
+
+= 0.2.5 =
+* Field mapping now picks up builder fields rendered after page load (popups, AJAX, dynamically injected forms) through one delegated listener set and a single DOM observer, with no duplicate listeners on re-render.
+* Field mapping no longer re-fires input/change on the checkout field when its value is already up to date.
+
+= 0.2.4 =
+* Field mappings now use one delegated document listener plus a single MutationObserver, so page-builder fields rendered after load (Elementor popups, AJAX and dynamically injected forms) sync to checkout fields without stacking duplicate listeners.
+
+= 0.2.3 =
+* Analytics revenue now follows refunds and cancellations: partial refunds reduce the recorded revenue, and cancelled/refunded/failed/trashed orders count as zero.
+* Statistics screen gains a Repair revenue action that re-syncs every tracked order's recorded revenue (including historical rows).
+* Post-purchase offer acceptance is serialised per order/offer with an atomic option lock, so concurrent requests cannot add the same offer twice.
+
+= 0.2.2 =
+* Analytics revenue now follows post-purchase offer acceptance: the order's recorded revenue is updated to the recalculated total, so funnel, step and variant revenue and AOV include upsells.
+* Internal cleanup of the offer code (single taken-offers helper, no redundant price variable).
+
+= 0.2.1 =
+* Post-purchase offers: the accepted line is priced before it is cached, so order totals now match the line items; accepting or declining returns the shopper to the thank-you step instead of the homepage; offers already taken are no longer rendered.
+* Bumps: selection is derived from the cart (not the session), so the checkbox reflects the real cart state, and change handling is delegated so it survives WooCommerce's order-review AJAX refresh.
+* Order attribution: the A/B variant is stamped on the order even when checkout is processed through AJAX, falling back to the session like the funnel/step metadata.
+
+= 0.2.0 =
+* Funnel builder UX: drag-and-drop step ordering with accessible move up/down buttons and live step numbering.
+* Inline A/B variant editing: traffic-weight slider, live split preview and share per variant, content override, hide-default toggle, duplicate and preview actions — still stored in the existing variant settings JSON.
+* Page-builder field mapping: connect any field on a builder page to a WooCommerce checkout field; values sync as the shopper types and again on submit.
+
+= 0.1.0 =
+* Initial release: funnel engine, A/B variants, OTP/JWT/SSO gate, bumps, offers, conditional rules, analytics.

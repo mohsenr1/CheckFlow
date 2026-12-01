@@ -1,0 +1,389 @@
+<?php
+/**
+ * Abandoned checkout recovery.
+ *
+ * @package Checkflow
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Captures checkout carts that never became orders and sends one reminder with
+ * a link that restores the cart and the original A/B assignment.
+ */
+class Checkflow_Recovery {
+
+	/**
+	 * Register hooks.
+	 *
+	 * @return void
+	 */
+	public static function boot() {
+		add_action( 'checkflow_recovery_scan', array( __CLASS__, 'scan' ) );
+		add_action( 'template_redirect', array( __CLASS__, 'maybe_resume' ), 1 );
+		add_action( 'wp', array( __CLASS__, 'capture_view' ), 30 );
+		add_action( 'woocommerce_checkout_update_order_review', array( __CLASS__, 'capture_from_review' ), 6 );
+		add_action( 'woocommerce_checkout_order_processed', array( __CLASS__, 'mark_converted' ), 20, 1 );
+		add_action( 'woocommerce_store_api_checkout_order_processed', array( __CLASS__, 'mark_converted' ), 20, 1 );
+		add_action( 'init', array( __CLASS__, 'ensure_schedule' ) );
+	}
+
+	/**
+	 * Make sure the 15-minute scan is scheduled.
+	 *
+	 * @return void
+	 */
+	public static function ensure_schedule() {
+		if ( ! wp_next_scheduled( 'checkflow_recovery_scan' ) ) {
+			wp_schedule_event( time() + ( 15 * MINUTE_IN_SECONDS ), 'checkflow_fifteen_minutes', 'checkflow_recovery_scan' );
+		}
+	}
+
+	/**
+	 * Whether recovery is switched on.
+	 *
+	 * @return bool
+	 */
+	public static function enabled() {
+		return (bool) checkflow_setting( 'recovery_enabled', 0 );
+	}
+
+	/**
+	 * Store the cart of a shopper sitting on a checkout step.
+	 *
+	 * @return void
+	 */
+	public static function capture_view() {
+		if ( ! self::enabled() || is_admin() ) {
+			return;
+		}
+		$step = Checkflow_Resolver::step();
+		if ( ! $step || 'checkout' !== $step->type ) {
+			return;
+		}
+		$funnel = Checkflow_Resolver::funnel();
+		self::capture(
+			array(
+				'funnel_id' => $funnel ? $funnel->id : 0,
+				'step_id'   => $step->id,
+			)
+		);
+	}
+
+	/**
+	 * Store the details typed into the checkout form.
+	 *
+	 * @param string $post_data Serialized checkout fields.
+	 * @return void
+	 */
+	public static function capture_from_review( $post_data ) {
+		if ( ! self::enabled() ) {
+			return;
+		}
+		parse_str( (string) $post_data, $data );
+		$step   = Checkflow_Bumps::checkout_step();
+		$funnel = Checkflow_Resolver::funnel();
+		self::capture(
+			array(
+				'funnel_id' => $funnel ? $funnel->id : 0,
+				'step_id'   => $step ? $step->id : 0,
+				'email'     => isset( $data['billing_email'] ) ? $data['billing_email'] : '',
+				'phone'     => isset( $data['billing_phone'] ) ? $data['billing_phone'] : '',
+				'name'      => isset( $data['billing_first_name'] ) ? $data['billing_first_name'] : '',
+			)
+		);
+	}
+
+	/**
+	 * Upsert the recovery row for this visitor session.
+	 *
+	 * @param array $args Optional funnel_id, step_id, email, phone, name.
+	 * @return void
+	 */
+	public static function capture( $args = array() ) {
+		global $wpdb;
+		if ( ! function_exists( 'WC' ) || ! WC()->cart || WC()->cart->is_empty() ) {
+			return;
+		}
+
+		$session = checkflow_sid();
+		$table   = Checkflow_Schema::table( 'recoveries' );
+		$items   = array();
+		foreach ( WC()->cart->get_cart() as $item ) {
+			$items[] = array(
+				'product_id'   => isset( $item['product_id'] ) ? (int) $item['product_id'] : 0,
+				'variation_id' => isset( $item['variation_id'] ) ? (int) $item['variation_id'] : 0,
+				'quantity'     => isset( $item['quantity'] ) ? (float) $item['quantity'] : 1,
+				'variation'    => isset( $item['variation'] ) ? (array) $item['variation'] : array(),
+				'meta'         => array(
+					'checkflow_bump'       => isset( $item['checkflow_bump'] ) ? $item['checkflow_bump'] : '',
+					'checkflow_bump_price' => isset( $item['checkflow_bump_price'] ) ? $item['checkflow_bump_price'] : '',
+				),
+			);
+		}
+		if ( ! $items ) {
+			return;
+		}
+
+		$email = isset( $args['email'] ) ? sanitize_email( $args['email'] ) : '';
+		$phone = isset( $args['phone'] ) ? checkflow_normalize_phone( $args['phone'], checkflow_setting( 'default_country', '' ) ) : '';
+		$name  = isset( $args['name'] ) ? sanitize_text_field( $args['name'] ) : '';
+
+		if ( '' === $email && is_user_logged_in() ) {
+			$user  = wp_get_current_user();
+			$email = sanitize_email( $user->user_email );
+			$name  = $name ? $name : sanitize_text_field( $user->display_name );
+			$phone = $phone ? $phone : (string) get_user_meta( $user->ID, 'checkflow_phone', true );
+		}
+
+		$total = (float) WC()->cart->get_total( 'edit' );
+		$token = self::token( $session );
+
+		// One row per visitor session. A converted row reopens when the same
+		// visitor abandons a different cart later, so the status can never
+		// silence that shopper for the life of the cookie.
+		$wpdb->query(
+			$wpdb->prepare(
+				"INSERT INTO {$table} (session_id, funnel_id, step_id, email, phone, name, cart, total, status, channel, updated_at, token)
+				 VALUES (%s, %d, %d, %s, %s, %s, %s, %f, 'open', '', %s, %s)
+				 ON DUPLICATE KEY UPDATE
+					funnel_id = VALUES(funnel_id),
+					step_id = VALUES(step_id),
+					email = IF(VALUES(email) <> '', VALUES(email), email),
+					phone = IF(VALUES(phone) <> '', VALUES(phone), phone),
+					name = IF(VALUES(name) <> '', VALUES(name), name),
+					cart = VALUES(cart),
+					total = VALUES(total),
+					token = VALUES(token),
+					attempts = IF(status IN ('converted', 'resumed'), 0, attempts),
+					reminded_at = IF(status IN ('converted', 'resumed'), NULL, reminded_at),
+					status = IF(status IN ('converted', 'resumed'), 'open', status),
+					updated_at = VALUES(updated_at)",
+				$session,
+				isset( $args['funnel_id'] ) ? (int) $args['funnel_id'] : 0,
+				isset( $args['step_id'] ) ? (int) $args['step_id'] : 0,
+				$email,
+				$phone,
+				$name,
+				wp_json_encode( array( 'items' => $items ) ),
+				$total,
+				gmdate( 'Y-m-d H:i:s' ),
+				$token
+			)
+		); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	}
+
+	/**
+	 * Per-session token used to authorise a resume link.
+	 *
+	 * @param string $session Session id.
+	 * @return string
+	 */
+	protected static function token( $session ) {
+		return substr( hash_hmac( 'sha256', 'resume|' . $session, wp_salt( 'auth' ) ), 0, 40 );
+	}
+
+	/**
+	 * Send reminders for carts that have been idle long enough.
+	 *
+	 * @return void
+	 */
+	public static function scan() {
+		if ( ! self::enabled() ) {
+			return;
+		}
+		global $wpdb;
+		$table   = Checkflow_Schema::table( 'recoveries' );
+		$delay   = max( 5, (int) checkflow_setting( 'recovery_delay', 60 ) );
+		$max     = max( 1, min( 5, (int) checkflow_setting( 'recovery_max', 1 ) ) );
+		$cutoff  = gmdate( 'Y-m-d H:i:s', time() - ( $delay * MINUTE_IN_SECONDS ) );
+		$channel = (string) checkflow_setting( 'recovery_channel', 'email' );
+
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT * FROM {$table}
+				 WHERE status = 'open' AND attempts < %d AND updated_at <= %s AND total > 0
+				   AND ( email <> '' OR phone <> '' )
+				   AND ( reminded_at IS NULL OR reminded_at <= %s )
+				 ORDER BY updated_at ASC LIMIT 25",
+				$max,
+				$cutoff,
+				$cutoff
+			)
+		); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+		foreach ( (array) $rows as $row ) {
+			$sent = self::send( $row, $channel );
+			if ( ! $sent ) {
+				continue;
+			}
+			$wpdb->update(
+				$table,
+				array(
+					'attempts'   => (int) $row->attempts + 1,
+					'reminded_at' => gmdate( 'Y-m-d H:i:s' ),
+					'channel'    => $sent,
+				),
+				array( 'id' => (int) $row->id ),
+				array( '%d', '%s', '%s' ),
+				array( '%d' )
+			);
+		}
+	}
+
+	/**
+	 * Send one reminder.
+	 *
+	 * @param object $row     Recovery row.
+	 * @param string $channel email|sms|both.
+	 * @return string Channel actually used, or '' when nothing was sent.
+	 */
+	protected static function send( $row, $channel ) {
+		$resume = add_query_arg(
+			array(
+				'cf_resume' => (int) $row->id,
+				't'         => $row->token,
+			),
+			home_url( '/' )
+		);
+
+		$cart = checkflow_json_decode( $row->cart );
+		$names = array();
+		if ( ! empty( $cart['items'] ) ) {
+			foreach ( $cart['items'] as $item ) {
+				$product = wc_get_product( isset( $item['product_id'] ) ? (int) $item['product_id'] : 0 );
+				if ( $product ) {
+					$names[] = $product->get_name() . ' × ' . ( isset( $item['quantity'] ) ? (int) $item['quantity'] : 1 );
+				}
+			}
+		}
+
+		$tokens = array(
+			'{{name}}'  => $row->name ? $row->name : __( 'there', 'checkflow' ),
+			'{{cart}}'  => implode( ', ', $names ),
+			'{{total}}' => wp_strip_all_tags( checkflow_price( (float) $row->total ) ),
+			'{{link}}'  => $resume,
+			'{{site}}'  => wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ),
+		);
+
+		$used    = '';
+		$want    = 'sms' === $channel ? array( 'sms' ) : ( 'both' === $channel ? array( 'email', 'sms' ) : array( 'email' ) );
+
+		if ( in_array( 'email', $want, true ) && is_email( $row->email ) ) {
+			$subject = strtr( (string) checkflow_setting( 'recovery_subject', __( 'Your {site} cart is still here', 'checkflow' ) ), $tokens );
+			$subject = str_replace( '{site}', $tokens['{{site}}'], $subject );
+			$body    = strtr( (string) checkflow_setting( 'recovery_message', __( "Hi {{name}},\n\nYou left {{cart}} ({{total}}) in your cart at {{site}}.\n\nPick up where you left off: {{link}}", 'checkflow' ) ), $tokens );
+			$body    = str_replace( array( '{site}', '{cart}', '{total}', '{link}' ), array( $tokens['{{site}}'], $tokens['{{cart}}'], $tokens['{{total}}'], $tokens['{{link}}'] ), $body );
+
+			$sent = wp_mail( $row->email, $subject, $body );
+			if ( $sent ) {
+				$used = 'email';
+				checkflow_log( 'Recovery email sent to ' . $row->email . ' for session ' . $row->session_id, 'info' );
+			} else {
+				checkflow_log( 'Recovery email failed for ' . $row->email, 'error' );
+			}
+		}
+
+		if ( in_array( 'sms', $want, true ) && $row->phone && 'log' !== checkflow_setting( 'sms_gateway', 'log' ) ) {
+			$message = strtr( (string) checkflow_setting( 'recovery_sms', __( '{{site}}: your cart ({{total}}) is saved. Continue here: {{link}}', 'checkflow' ) ), $tokens );
+			$message = str_replace( array( '{site}', '{cart}', '{total}', '{link}' ), array( $tokens['{{site}}'], $tokens['{{cart}}'], $tokens['{{total}}'], $tokens['{{link}}'] ), $message );
+			$result  = Checkflow_Sms::send( $row->phone, $message, array( 'recovery' => $row->id ) );
+			if ( ! is_wp_error( $result ) ) {
+				$used = $used ? 'both' : 'sms';
+			} else {
+				checkflow_log( 'Recovery SMS failed for ' . $row->phone . ': ' . $result->get_error_message(), 'error' );
+			}
+		}
+
+		return $used;
+	}
+
+	/**
+	 * Restore a cart from a resume link.
+	 *
+	 * @return void
+	 */
+	public static function maybe_resume() {
+		if ( ! self::enabled() || empty( $_GET['cf_resume'] ) ) {
+			return;
+		}
+		global $wpdb;
+		$id    = (int) $_GET['cf_resume'];
+		$token = isset( $_GET['t'] ) ? sanitize_text_field( wp_unslash( $_GET['t'] ) ) : '';
+		$table = Checkflow_Schema::table( 'recoveries' );
+		$row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d", $id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+		if ( ! $row || ! $token || ! hash_equals( (string) $row->token, (string) self::token( $row->session_id ) ) ) {
+			return;
+		}
+		if ( ! function_exists( 'WC' ) || ! WC()->cart ) {
+			return;
+		}
+
+		// Keep the visitor on the same A/B variant they saw before.
+		checkflow_set_cookie( 'checkflow_sid', $row->session_id, 30 );
+
+		$cart = checkflow_json_decode( $row->cart );
+		if ( empty( $cart['items'] ) ) {
+			return;
+		}
+
+		WC()->cart->empty_cart();
+		foreach ( $cart['items'] as $item ) {
+			$product_id = isset( $item['product_id'] ) ? (int) $item['product_id'] : 0;
+			if ( ! $product_id || ! wc_get_product( $product_id ) ) {
+				continue;
+			}
+			$meta = array();
+			if ( ! empty( $item['meta']['checkflow_bump'] ) ) {
+				$meta['checkflow_bump']       = $item['meta']['checkflow_bump'];
+				$meta['checkflow_bump_price'] = isset( $item['meta']['checkflow_bump_price'] ) ? $item['meta']['checkflow_bump_price'] : '';
+			}
+			WC()->cart->add_to_cart(
+				$product_id,
+				isset( $item['quantity'] ) ? $item['quantity'] : 1,
+				isset( $item['variation_id'] ) ? (int) $item['variation_id'] : 0,
+				isset( $item['variation'] ) ? (array) $item['variation'] : array(),
+				$meta
+			);
+		}
+		WC()->cart->calculate_totals();
+
+		$wpdb->update( $table, array( 'status' => 'resumed' ), array( 'id' => (int) $row->id ), array( '%s' ), array( '%d' ) );
+		Checkflow_Events::record( 'recovery_opened', array( 'funnel_id' => (int) $row->funnel_id, 'step_id' => (int) $row->step_id ) );
+
+		$target = '';
+		$funnel = (int) $row->funnel_id ? Checkflow_Repository::get( (int) $row->funnel_id ) : null;
+		if ( $funnel ) {
+			$step   = (int) $row->step_id ? Checkflow_Repository::get_step( (int) $row->step_id ) : null;
+			$target = $step ? $step->url() : $funnel->url( 'checkout' );
+		}
+		wp_safe_redirect( $target ? $target : ( function_exists( 'wc_get_checkout_url' ) ? wc_get_checkout_url() : home_url( '/' ) ) );
+		exit;
+	}
+
+	/**
+	 * Mark the visitor's recovery row as converted.
+	 *
+	 * @param int $order_id Order id.
+	 * @return void
+	 */
+	public static function mark_converted( $order_id ) {
+		if ( ! self::enabled() ) {
+			return;
+		}
+		$session = checkflow_sid();
+		if ( ! $session ) {
+			return;
+		}
+		global $wpdb;
+		$table = Checkflow_Schema::table( 'recoveries' );
+		$wpdb->query(
+			$wpdb->prepare(
+				"UPDATE {$table} SET status = 'converted', recovered_order_id = %d WHERE session_id = %s AND status <> 'converted'",
+				(int) $order_id,
+				$session
+			)
+		); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	}
+}
