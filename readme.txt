@@ -65,6 +65,8 @@ Checkflow stores an anonymous visitor identifier, funnel and variant assignments
 
 = 0.5.2 =
 * Abandoned checkout recovery works again on an existing install: the recoveries table was created without the resume-token column that capture, reminders and the resume link all use, so every snapshot failed to save and no reminder link could be authorised. The column is now part of the schema, is added in place on upgrade, and rows captured before the fix get their token backfilled.
+* A resume link is authorised by the token in its URL. The handler compared the stored token with a freshly computed one instead of the token that was supplied, so any non-empty value in `t` opened the cart; a wrong or missing token is now rejected.
+* Opening a resume link keeps the row at Resumed: the checkout page behind the redirect re-captures the restored cart, which used to reopen the row and clear its reminder count immediately. A different cart still reopens it.
 
 = 0.5.1 =
 * Saving a funnel no longer duplicates its payment, shipping or step-condition rules. The advanced JSON boxes used to be prefilled with every stored rule, including the ones the rows above already showed, and the next save appended the rows to them again — so each save added another copy. Now those boxes hold only the rules the builder cannot show as rows, and a save merges the two halves with duplicates removed, so the stored rules stop growing. A funnel that already collected duplicates collapses back to one of each the next time it is saved, and deleting a builder row now actually removes the rule.

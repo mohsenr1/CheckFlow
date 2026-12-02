@@ -136,12 +136,23 @@ class Checkflow_Recovery {
 			$phone = $phone ? $phone : (string) get_user_meta( $user->ID, 'checkflow_phone', true );
 		}
 
-		$total = (float) WC()->cart->get_total( 'edit' );
-		$token = self::token( $session );
+		$total     = (float) WC()->cart->get_total( 'edit' );
+		$token     = self::token( $session );
+		$cart_json = wp_json_encode( array( 'items' => $items ) );
 
-		// One row per visitor session. A converted row reopens when the same
-		// visitor abandons a different cart later, so the status can never
-		// silence that shopper for the life of the cookie.
+		// One row per visitor session. A row reopens when the same visitor
+		// abandons a different cart later, so the status can never silence that
+		// shopper for the life of the cookie. Re-capturing the very cart the
+		// resume link just restored (the checkout view behind the redirect) is
+		// not a new abandonment: keep the resumed status and reminder history.
+		$existing     = $wpdb->get_row( $wpdb->prepare( "SELECT status, cart FROM {$table} WHERE session_id = %s", $session ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$keep_resumed = $existing && 'resumed' === $existing->status && (string) $existing->cart === $cart_json;
+		$lifecycle    = $keep_resumed
+			? 'status = status, attempts = attempts, reminded_at = reminded_at,'
+			: "attempts = IF(status IN ('converted', 'resumed'), 0, attempts),
+					reminded_at = IF(status IN ('converted', 'resumed'), NULL, reminded_at),
+					status = IF(status IN ('converted', 'resumed'), 'open', status),";
+
 		$result = $wpdb->query(
 			$wpdb->prepare(
 				"INSERT INTO {$table} (session_id, funnel_id, step_id, email, phone, name, cart, total, status, channel, updated_at, token)
@@ -152,12 +163,10 @@ class Checkflow_Recovery {
 					email = IF(VALUES(email) <> '', VALUES(email), email),
 					phone = IF(VALUES(phone) <> '', VALUES(phone), phone),
 					name = IF(VALUES(name) <> '', VALUES(name), name),
+					{$lifecycle}
 					cart = VALUES(cart),
 					total = VALUES(total),
 					token = VALUES(token),
-					attempts = IF(status IN ('converted', 'resumed'), 0, attempts),
-					reminded_at = IF(status IN ('converted', 'resumed'), NULL, reminded_at),
-					status = IF(status IN ('converted', 'resumed'), 'open', status),
 					updated_at = VALUES(updated_at)",
 				$session,
 				isset( $args['funnel_id'] ) ? (int) $args['funnel_id'] : 0,
@@ -165,7 +174,7 @@ class Checkflow_Recovery {
 				$email,
 				$phone,
 				$name,
-				wp_json_encode( array( 'items' => $items ) ),
+				$cart_json,
 				$total,
 				gmdate( 'Y-m-d H:i:s' ),
 				$token
@@ -337,7 +346,7 @@ class Checkflow_Recovery {
 		$table = Checkflow_Schema::table( 'recoveries' );
 		$row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d", $id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 
-		if ( ! $row || ! $token || ! hash_equals( (string) $row->token, (string) self::token( $row->session_id ) ) ) {
+		if ( ! $row || '' === (string) $row->token || '' === $token || ! hash_equals( (string) $row->token, $token ) ) {
 			return;
 		}
 		if ( ! function_exists( 'WC' ) || ! WC()->cart ) {
