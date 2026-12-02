@@ -66,6 +66,8 @@ Checkflow stores an anonymous visitor identifier, funnel and variant assignments
 = 0.5.2 =
 * Abandoned checkout recovery works again on an existing install: the recoveries table was created without the resume-token column that capture, reminders and the resume link all use, so every snapshot failed to save and no reminder link could be authorised. The column is now part of the schema, is added in place on upgrade, and rows captured before the fix get their token backfilled.
 * A resume link is authorised by the token in its URL. The handler compared the stored token with a freshly computed one instead of the token that was supplied, so any non-empty value in `t` opened the cart; a wrong or missing token is now rejected.
+* A resume link now expires seven days after its reminder was sent. The link's age is read from the reminder timestamp, so an old emailed link no longer restores the cart and resets the visitor cookie, while any captured cart whose reminder just went out still works. The window is filterable with `checkflow_resume_link_ttl`.
+* Captured recovery carts are deleted after the retention period the privacy policy promises. A new “Delete captured carts after (days)” setting (default 30) is enforced by the daily maintenance job, which previously only trimmed analytics events.
 * Opening a resume link keeps the row at Resumed: the checkout page behind the redirect re-captures the restored cart, which used to reopen the row and clear its reminder count immediately. A different cart still reopens it.
 
 = 0.5.1 =

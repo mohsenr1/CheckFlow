@@ -19,7 +19,23 @@ class Checkflow_Events {
 	 */
 	public static function boot() {
 		add_action( 'checkflow_daily_maintenance', array( __CLASS__, 'cleanup' ) );
+		add_action( 'init', array( __CLASS__, 'ensure_schedule' ) );
 		add_filter( 'cron_schedules', array( __CLASS__, 'schedules' ) );
+	}
+
+	/**
+	 * Keep the daily maintenance event scheduled.
+	 *
+	 * Activation schedules it, but an install upgraded in place — or a site
+	 * whose cron events were cleared — would otherwise never run the event
+	 * retention sweep or the recovery purge.
+	 *
+	 * @return void
+	 */
+	public static function ensure_schedule() {
+		if ( ! wp_next_scheduled( 'checkflow_daily_maintenance' ) ) {
+			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', 'checkflow_daily_maintenance' );
+		}
 	}
 
 	/**

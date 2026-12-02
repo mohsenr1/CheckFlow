@@ -14,6 +14,11 @@ defined( 'ABSPATH' ) || exit;
 class Checkflow_Recovery {
 
 	/**
+	 * How long a resume link stays valid after its reminder is sent.
+	 */
+	const LINK_TTL = 7 * DAY_IN_SECONDS;
+
+	/**
 	 * Register hooks.
 	 *
 	 * @return void
@@ -26,6 +31,7 @@ class Checkflow_Recovery {
 		add_action( 'woocommerce_checkout_order_processed', array( __CLASS__, 'mark_converted' ), 20, 1 );
 		add_action( 'woocommerce_store_api_checkout_order_processed', array( __CLASS__, 'mark_converted' ), 20, 1 );
 		add_action( 'init', array( __CLASS__, 'ensure_schedule' ) );
+		add_action( 'checkflow_daily_maintenance', array( __CLASS__, 'cleanup' ) );
 	}
 
 	/**
@@ -197,6 +203,25 @@ class Checkflow_Recovery {
 	}
 
 	/**
+	 * Whether the reminder carrying a link was sent inside the validity window.
+	 *
+	 * `reminded_at` is the UTC timestamp written when the reminder goes out, so
+	 * it is the link's age: a row captured long ago but reminded today still
+	 * works, and one reminded a week ago does not.
+	 *
+	 * @param string|null $reminded_at UTC timestamp, or null when never sent.
+	 * @return bool
+	 */
+	public static function link_is_fresh( $reminded_at ) {
+		$ttl = (int) apply_filters( 'checkflow_resume_link_ttl', self::LINK_TTL );
+		if ( $ttl <= 0 || ! $reminded_at || '0000-00-00 00:00:00' === $reminded_at ) {
+			return false;
+		}
+		// UTC datetimes sort lexically, so no date parsing is needed.
+		return (string) $reminded_at >= gmdate( 'Y-m-d H:i:s', time() - $ttl );
+	}
+
+	/**
 	 * Fill the resume token for rows captured before the column was added.
 	 *
 	 * @return void
@@ -214,6 +239,23 @@ class Checkflow_Recovery {
 				array( '%d' )
 			);
 		}
+	}
+
+	/**
+	 * Delete recovery rows past the retention window.
+	 *
+	 * Each row holds the billing name, email and phone typed at checkout plus a
+	 * cart snapshot, so it is deleted after the configured period instead of
+	 * living as long as the store does. `updated_at` is written in UTC, matching
+	 * the cutoff.
+	 *
+	 * @return void
+	 */
+	public static function cleanup() {
+		global $wpdb;
+		$days  = max( 1, (int) checkflow_setting( 'recovery_retention_days', 30 ) );
+		$table = Checkflow_Schema::table( 'recoveries' );
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE updated_at < %s", gmdate( 'Y-m-d H:i:s', time() - ( $days * DAY_IN_SECONDS ) ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 	}
 
 	/**
@@ -346,7 +388,7 @@ class Checkflow_Recovery {
 		$table = Checkflow_Schema::table( 'recoveries' );
 		$row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d", $id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 
-		if ( ! $row || '' === (string) $row->token || '' === $token || ! hash_equals( (string) $row->token, $token ) ) {
+		if ( '' === $token || ! $row || ! hash_equals( (string) $row->token, $token ) || ! self::link_is_fresh( $row->reminded_at ) ) {
 			return;
 		}
 		if ( ! function_exists( 'WC' ) || ! WC()->cart ) {

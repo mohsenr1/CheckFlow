@@ -1607,6 +1607,9 @@ class Checkflow_Admin {
 								<?php endforeach; ?>
 							</select>
 						</label>
+						<label><?php esc_html_e( 'Delete captured carts after (days)', 'checkflow' ); ?>
+							<input type="number" min="1" name="settings[recovery_retention_days]" value="<?php echo esc_attr( (string) $settings['recovery_retention_days'] ); ?>">
+						</label>
 						<label><?php esc_html_e( 'Email subject', 'checkflow' ); ?>
 							<input type="text" name="settings[recovery_subject]" value="<?php echo esc_attr( $settings['recovery_subject'] ); ?>">
 						</label>
@@ -1867,6 +1870,7 @@ class Checkflow_Admin {
 			'recovery_subject'     => isset( $input['recovery_subject'] ) ? sanitize_text_field( $input['recovery_subject'] ) : '',
 			'recovery_message'     => isset( $input['recovery_message'] ) ? sanitize_textarea_field( $input['recovery_message'] ) : '',
 			'recovery_sms'         => isset( $input['recovery_sms'] ) ? sanitize_textarea_field( $input['recovery_sms'] ) : '',
+			'recovery_retention_days' => isset( $input['recovery_retention_days'] ) ? max( 1, (int) $input['recovery_retention_days'] ) : 30,
 			'event_retention_days' => isset( $input['event_retention_days'] ) ? max( 7, (int) $input['event_retention_days'] ) : 180,
 			'delete_data'          => ! empty( $input['delete_data'] ) ? 1 : 0,
 		);

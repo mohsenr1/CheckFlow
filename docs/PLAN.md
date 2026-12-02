@@ -451,11 +451,13 @@ AJAX (`woocommerce_checkout_update_order_review`), which is where contact
 details first exist. `scan()` runs on the 15-minute
 `checkflow_recovery_scan` event and messages carts idle past the configured
 delay, up to the configured attempt count. The message carries
-`?cf_resume={id}&t={token}`, where the token is an HMAC of the session id; the
-resume handler validates it, restores the cart, re-sets the visitor cookie so
-the A/B assignment is unchanged, and redirects to the checkout step. Order
-processing marks the row converted; a later abandonment for the same session
-reopens it. Recovery never runs for carts whose shopper already ordered.
+`?cf_resume={id}&t={token}`, where the token is an HMAC of the session id. The
+resume handler validates it, refuses a link whose reminder was sent more than
+seven days ago (`checkflow_resume_link_ttl`), restores the cart, re-sets the
+visitor cookie so the A/B assignment is unchanged, and redirects to the
+checkout step. Order processing marks the row
+converted; a later abandonment for the same session reopens it. Recovery never
+runs for carts whose shopper already ordered.
 
 ### Portability
 

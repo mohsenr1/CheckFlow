@@ -220,7 +220,45 @@ if ( function_exists( 'WC' ) && WC()->cart && $product ) {
 		$after = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$recoveries} WHERE id = %d", (int) $row->id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		cf_test_eq( 'the reminder is recorded once', (int) $after->attempts, 1 );
 		cf_test_assert( 'the reminder timestamp is set', ! empty( $after->reminded_at ) );
-		cf_test_eq( 'a reminder link is only authorised by the session token', $after->token, substr( hash_hmac( 'sha256', 'resume|' . $after->session_id, wp_salt( 'auth' ) ), 0, 40 ) );
+		cf_test_eq( 'a reminder link is authorised by the session token', $after->token, substr( hash_hmac( 'sha256', 'resume|' . $after->session_id, wp_salt( 'auth' ) ), 0, 40 ) );
+		cf_test_assert( 'a freshly sent reminder link is accepted', Checkflow_Recovery::link_is_fresh( $after->reminded_at ) );
+		cf_test_assert( 'a link from a reminder older than the window is refused', ! Checkflow_Recovery::link_is_fresh( gmdate( 'Y-m-d H:i:s', time() - ( 8 * DAY_IN_SECONDS ) ) ) );
+		cf_test_assert( 'a link with no reminder timestamp is refused', ! Checkflow_Recovery::link_is_fresh( null ) );
+
+		// Retention: the daily maintenance job purges rows past the window and
+		// keeps a cart that is still inside it.
+		cf_test_eq( 'recovery retention defaults to 30 days', (int) checkflow_setting( 'recovery_retention_days', 0 ), 30 );
+		$insert_row = function ( $age ) use ( $wpdb, $recoveries ) {
+			$wpdb->insert(
+				$recoveries,
+				array(
+					'session_id' => 'harness-' . wp_rand( 100000, 999999 ),
+					'email'      => 'cf-harness-' . wp_rand( 1000, 9999 ) . '@example.com',
+					'cart'       => '{"items":[]}',
+					'total'      => 10,
+					'updated_at' => gmdate( 'Y-m-d H:i:s', time() - $age ),
+				)
+			);
+			return (int) $wpdb->insert_id;
+		};
+		$stale_id = $insert_row( 40 * DAY_IN_SECONDS );
+		$fresh_id = $insert_row( HOUR_IN_SECONDS );
+		cf_test_assert( 'retention test rows are inserted', $stale_id > 0 && $fresh_id > 0, 'stale=' . $stale_id . ' fresh=' . $fresh_id . ' sql=' . $wpdb->last_error );
+
+		do_action( 'checkflow_daily_maintenance' );
+
+		cf_test_eq( 'retention deletes a captured cart past the window', (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$recoveries} WHERE id = %d", $stale_id ) ), 0 ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		cf_test_eq( 'retention keeps a captured cart inside the window', (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$recoveries} WHERE id = %d", $fresh_id ) ), 1 ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		cf_test_eq( 'retention keeps the reminder row inside the window', (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$recoveries} WHERE id = %d", (int) $row->id ) ), 1 ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+		// A shorter configured window is honoured: a 2-day-old row survives the
+		// 30-day default and is purged once retention drops to one day.
+		$recent_id = $insert_row( 2 * DAY_IN_SECONDS );
+		Checkflow_Settings::update( array( 'recovery_retention_days' => 1 ) );
+		do_action( 'checkflow_daily_maintenance' );
+		cf_test_eq( 'a shorter retention window deletes the older cart', (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$recoveries} WHERE id = %d", $recent_id ) ), 0 ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		Checkflow_Settings::update( array( 'recovery_retention_days' => 30 ) );
+		$wpdb->delete( $recoveries, array( 'id' => $fresh_id ), array( '%d' ) );
 
 		$erased = Checkflow_Privacy::erase( $test_email );
 		cf_test_assert( 'erasing a customer removes the captured cart', ! empty( $erased['items_removed'] ) );

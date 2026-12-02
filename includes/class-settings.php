@@ -38,6 +38,7 @@ class Checkflow_Settings {
 			'recovery_subject'     => 'Your {site} cart is still here',
 			'recovery_message'     => "Hi {{name}},\n\nYou left {{cart}} ({{total}}) in your cart at {{site}}.\n\nPick up where you left off: {{link}}",
 			'recovery_sms'         => '{{site}}: your cart ({{total}}) is saved. Continue here: {{link}}',
+			'recovery_retention_days' => 30,
 			'default_country'      => '',
 			'otp_length'           => 6,
 			'otp_ttl'              => 10,
