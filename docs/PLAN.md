@@ -416,3 +416,92 @@ includes/class-plugin.php     boot sequence
 templates/                    shell, standalone page, progress, login
 assets/                       front + admin CSS/JS (flow.js = diagram builder)
 ```
+
+## 17. 0.5.0 — measurement, recovery and operations
+
+### Reporting clock
+
+`checkflow_events.created_at` is written with `gmdate()` and compared with
+`gmdate()` in `Stats::since()` and `Events::cleanup()`. Earlier versions wrote
+site-local time and compared it against UTC, which shifted every window by the
+store's offset. `Schema::migrate_events_to_utc()` converts existing rows once,
+guarded by the `checkflow_events_utc` option; new installs are already correct.
+The events table gained `funnel_created (funnel_id, created_at)` and
+`order_id` indexes, and reports are cached for 60 seconds under an epoch key
+(`checkflow_stats_epoch`) so an admin reload burst cannot scan the table per
+request.
+
+### Fixed prices on multi-currency stores
+
+Bump and offer overrides are authored in the store base currency.
+`checkflow_convert_amount()` resolves the shopper's currency through
+`checkflow_convert_amount`, WooCommerce Multilingual's
+`wcml_raw_price_amount` or the Aelia switcher. When the active currency
+differs and no conversion is known, the catalogue price is charged instead of
+the base-currency override, and the health screen explains why. Discount
+percentages need no conversion because they are relative.
+
+### Abandoned checkout recovery
+
+`{prefix}checkflow_recoveries` holds one row per visitor session: funnel/step,
+billing name/email/phone as typed, a cart snapshot, total, status
+(`open`/`reminded`/`resumed`/`converted`), attempts, channel and timestamps.
+`Capture` runs when a checkout step renders and again from the checkout
+AJAX (`woocommerce_checkout_update_order_review`), which is where contact
+details first exist. `scan()` runs on the 15-minute
+`checkflow_recovery_scan` event and messages carts idle past the configured
+delay, up to the configured attempt count. The message carries
+`?cf_resume={id}&t={token}`, where the token is an HMAC of the session id; the
+resume handler validates it, restores the cart, re-sets the visitor cookie so
+the A/B assignment is unchanged, and redirects to the checkout step. Order
+processing marks the row converted; a later abandonment for the same session
+reopens it. Recovery never runs for carts whose shopper already ordered.
+
+### Portability
+
+`Checkflow_Portability::export_funnel()` returns a versioned document (funnel,
+steps, variants, settings). Import always creates a **draft** funnel with a
+unique slug, drops page ids that do not exist in the target store, keeps step
+keys so `next_step` links stay valid, sanitizes CSS and only accepts custom JS
+from a user allowed to publish unfiltered HTML, and clears
+`override_checkout` so an import can never take checkout from the live funnel.
+Three starter templates (single-product, phone-gated, checkout with upsell)
+are built from the same document shape.
+
+### Health screen and field-map debug
+
+`Checkflow_Health::checks()` reports tables, rewrite version, override
+ownership, assigned pages, block vs classic checkout, detected page cache,
+multi-currency pricing, SMS configuration, analytics volume and recovery
+state. `field_maps()` lists every configured mapping with a link to the step
+carrying `?cf_debug=1`; the front-end overlay then shows each mapping's source
+elements, current target value, last copied value and pass count.
+
+### Checkout Block
+
+`Checkflow_Blocks` enqueues `assets/js/checkflow-blocks.js` on block checkout
+when bumps exist. It mounts into `wc.blocksCheckout.ExperimentalOrderMeta`
+when that slot is exposed and calls `extensionCartUpdate` with the selected
+bump ids; the PHP Store API callback and cart price filter remain the
+contract, so the feature degrades to server-side behaviour on versions that
+hide the slot.
+
+### Privacy and translation
+
+`Checkflow_Privacy` registers suggested policy text, an exporter and an eraser
+(phone meta, visitor history, captured carts). `bin/make-pot.php` generates
+`languages/checkflow.pot`; `checkflow.php` loads the textdomain explicitly for
+installs that do not come from WordPress.org.
+
+### Tests
+
+`tests/harness.php` runs inside a real WordPress request through a temporary
+token-gated mu-plugin (`bin/run-tests.sh`) because the CLI PHP build on this
+machine has no mysqli. It covers the UTC clock and reporting windows, the
+rule engine, currency-safe pricing, export/import round trips and templates,
+recovery capture/reminder/erasure and the health check contract.
+
+New files: `class-health.php`, `class-recovery.php`, `class-portability.php`,
+`class-privacy.php`, `class-blocks.php`, `assets/js/checkflow-blocks.js`,
+`bin/make-pot.php`, `bin/run-tests.sh`, `tests/harness.php`,
+`languages/checkflow.pot`.

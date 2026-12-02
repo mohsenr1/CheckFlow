@@ -27,10 +27,16 @@ cat > "$STUB" <<PHP
 /**
  * Temporary harness loader. Deleted by bin/run-tests.sh.
  */
-if ( ! isset( \$_GET['cf_test'] ) || \$_GET['cf_test'] !== '$TOKEN' ) {
-	return;
-}
-require '$PLUGIN_DIR/tests/harness.php';
+add_action(
+	'wp_loaded',
+	function () {
+		if ( ! isset( \$_GET['cf_test'] ) || \$_GET['cf_test'] !== '$TOKEN' ) {
+			return;
+		}
+		require '$PLUGIN_DIR/tests/harness.php';
+	},
+	10
+);
 PHP
 
 echo "Running harness at $SITE_URL (token $TOKEN)…"

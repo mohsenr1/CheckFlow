@@ -2,9 +2,9 @@
 Contributors: virtualwave
 Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
-Tested up to: 6.8
+Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.4.1
+Stable tag: 0.5.0
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -22,6 +22,8 @@ Checkflow turns the WooCommerce cart → checkout → thank-you flow into an edi
 * **Conditional commerce** — rules for checkout fields, shipping methods and payment gateways.
 * **Login wall without email** — phone OTP, password, signed JWT or SSO, with an optional verified-phone requirement.
 * **Analytics** — visitors, orders, conversion, revenue, offer acceptance, variant uplift and statistical confidence.
+* **Abandoned checkout recovery** — captures the cart and the contact details typed at checkout, then sends one reminder whose link restores the cart and the shopper's A/B variant.
+* **Funnel export and import** — move a journey between staging and live as one JSON file, or start from a bundled template.
 
 == Installation ==
 
@@ -49,7 +51,31 @@ The funnel checkout renders the classic WooCommerce checkout form, which every g
 = Are payments affected? =
 No. WooCommerce still creates the order and gateways run normally; Checkflow only controls the journey around them.
 
+= What personal data does it store? =
+An anonymous visitor id (first-party cookie, 400 days) with the steps and variants it saw, plus events such as a step view or an order. With the login wall, a phone number and its verification state are stored on the customer account and a one-time code is kept hashed for at most 10 minutes. With recovery enabled, the billing name, email and phone entered at checkout and a snapshot of the cart are kept until the reminder is sent or the retention period passes. Tools → Export Personal Data and Erase Personal Data cover all of it.
+
+= Which external services does it call? =
+Only the ones you configure. Checkflow itself contacts no third party: it sends SMS through the SMS gateway you enter under Settings (or your own `checkflow_sms_send` hook), posts branch webhooks to the URLs you enter on a step, and sends recovery email through your site's `wp_mail`. Nothing is sent until you configure it.
+
+== Privacy ==
+
+Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed) and captured checkout carts. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
+
 == Changelog ==
+
+= 0.5.0 =
+* Analytics timestamps are stored in UTC, matching every report window and the retention sweep; rows written before this version are converted once on upgrade. On a store whose timezone is not UTC, conversion and revenue in the previous version were shifted by the offset.
+* Fixed bump and offer prices are converted when a currency switcher is active, and fall back to the catalogue price (never a base-currency amount) when no conversion is known. Discount percentages are unaffected.
+* Abandoned checkout recovery: the cart and the contact details typed on checkout are captured per visitor session, a reminder is sent after the configured delay, and its link restores the cart, keeps the A/B variant and skips shoppers who already ordered. Email and SMS channels, with tokens for the cart, total and link.
+* Funnel export (JSON download from the editor) and import (file or pasted JSON, always as a new draft that never takes the checkout override), plus three starter templates: single-product checkout, phone-gated checkout and checkout with a post-purchase upsell.
+* New Health screen: database tables, rewrite rules, checkout override ownership, assigned pages, block/classic checkout, page cache, multi-currency pricing, SMS configuration, analytics volume and recovery state — each with the fix that applies.
+* Field-map debug overlay: open any step with ?cf_debug=1 as an administrator to see each mapping's source elements, current values and last copy.
+* SMS provider presets for Twilio, Vonage and Kavenegar (endpoint, body and auth filled in), plus an API key, secret and sender field.
+* Block checkout: order bumps render inside the Checkout block's order summary and update through the Store API, where the WooCommerce version exposes that slot.
+* Privacy: suggested privacy policy text, and personal data export/erasure for stored phone numbers, funnel history and captured carts.
+* Translations: a languages/checkflow.pot and explicit textdomain loading for installs that are not on WordPress.org.
+* Accessibility: the flow diagram can make and remove links from the keyboard (Enter, Enter, Delete) with a live status message.
+* Statistics reports are cached for 60 seconds and the events table gained indexes for reporting and order lookups.
 
 = 0.4.1 =
 * Field mapping now also syncs a source that was filled while hidden (for example an Elementor popup or modal form): revealing the container or focusing the field copies its value, so the checkout no longer waits for a keystroke. Reveal mutations are batched into one pass per task and matched against the known source elements, and a reveal (or the submit pass) never replaces a checkout field that already holds a different value, so a shopper's own edit stands unless they type in the mapped source again.

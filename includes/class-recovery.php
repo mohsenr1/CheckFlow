@@ -142,7 +142,7 @@ class Checkflow_Recovery {
 		// One row per visitor session. A converted row reopens when the same
 		// visitor abandons a different cart later, so the status can never
 		// silence that shopper for the life of the cookie.
-		$wpdb->query(
+		$result = $wpdb->query(
 			$wpdb->prepare(
 				"INSERT INTO {$table} (session_id, funnel_id, step_id, email, phone, name, cart, total, status, channel, updated_at, token)
 				 VALUES (%s, %d, %d, %s, %s, %s, %s, %f, 'open', '', %s, %s)
@@ -171,6 +171,10 @@ class Checkflow_Recovery {
 				$token
 			)
 		); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+		if ( false === $result ) {
+			checkflow_log( 'Abandoned checkout capture failed: ' . $wpdb->last_error, 'error' );
+		}
 	}
 
 	/**

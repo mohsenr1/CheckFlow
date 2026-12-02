@@ -194,14 +194,22 @@ checkflow_settings( true );
 if ( function_exists( 'wc_load_cart' ) ) {
 	wc_load_cart();
 }
+cf_test_assert( 'a WooCommerce cart can be loaded for the recovery test', function_exists( 'WC' ) && WC()->cart, 'cart=' . ( function_exists( 'WC' ) && WC()->cart ? 'yes' : 'no' ) . ', session=' . ( function_exists( 'WC' ) && WC()->session ? 'yes' : 'no' ) );
 if ( function_exists( 'WC' ) && WC()->cart && $product ) {
 	WC()->cart->empty_cart();
-	WC()->cart->add_to_cart( $product->get_id(), 1 );
+	$added = WC()->cart->add_to_cart( $product->get_id(), 1 );
+	cf_test_assert( 'the recovery test cart holds one line', $added && WC()->cart->get_cart_contents_count() > 0, 'added=' . wp_json_encode( $added ) . ', count=' . WC()->cart->get_cart_contents_count() );
 	Checkflow_Recovery::capture( array( 'email' => $test_email, 'name' => 'Harness' ) );
+	$insert_error = $wpdb->last_error;
 
 	$recoveries = Checkflow_Schema::table( 'recoveries' );
+	$row_count  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$recoveries}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 	$row        = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$recoveries} WHERE email = %s", $test_email ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-	cf_test_assert( 'checkout cart is captured for recovery', $row && (float) $row->total > 0, $row ? 'total=' . $row->total : 'no row' );
+	cf_test_assert( 'checkout cart is captured for recovery', $row && (float) $row->total > 0, $row ? 'total=' . $row->total : 'no row; rows=' . $row_count . '; sql=' . $insert_error . '; session=' . checkflow_sid() . '; count=' . WC()->cart->get_cart_contents_count() );
+	if ( ! $row ) {
+		$by_session = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$recoveries} WHERE session_id = %s", checkflow_sid() ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		cf_test_assert( 'a recovery row exists for this session', (bool) $by_session, $by_session ? 'email=' . $by_session->email . ' status=' . $by_session->status : 'no row for the session either' );
+	}
 
 	if ( $row ) {
 		$wpdb->update( $recoveries, array( 'updated_at' => gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS ) ), array( 'id' => (int) $row->id ), array( '%s' ), array( '%d' ) );
