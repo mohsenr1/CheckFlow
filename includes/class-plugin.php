@@ -53,6 +53,7 @@ class Checkflow_Plugin {
 			);
 		}
 
+		Checkflow_Attribution::boot();
 		Checkflow_Resolver::boot();
 		Checkflow_Router::boot();
 		Checkflow_Steps::boot();

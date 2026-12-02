@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.5.4
+Stable tag: 0.6.0
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -26,6 +26,7 @@ Checkflow turns the WooCommerce cart → checkout → thank-you flow into an edi
 * **Conditional coupons** — apply a coupon automatically when the cart, customer, geo or a previous answer matches a condition.
 * **Scheduled variants** — give an A/B variant a start and end date so a test can run for a fixed window.
 * **Funnel export and import** — move a journey between staging and live as one JSON file, or start from a bundled template.
+* **Traffic-source attribution** — the first visit's `utm_source`/`utm_medium` or external referrer is remembered for 30 days, recorded on every event, reported as revenue per source, and available to rules as `visitor.source`.
 
 == Installation ==
 
@@ -64,6 +65,10 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed) and captured checkout carts. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.6.0 =
+* Traffic-source attribution: the first front-end request stores a 30-day `checkflow_source` cookie built from `utm_source` (plus `utm_medium`) or the external referrer; every analytics event, including `order_created`, carries it, so the Statistics screen now reports visitors, orders, CVR and revenue per source. Events recorded before this version have no source and are labelled “Unknown”.
+* The rule builder gains `visitor.source`, so fields, gateways, shipping, coupons and branches can target a campaign for the rest of the visit instead of only the request that carried the parameters. `request.utm_source` is also persisted now, matching what the rule builder already assumed.
 
 = 0.5.4 =
 * Flow diagram links now leave and join the nearest side of each step: a link to a step on another row drops into its top or rises into its bottom, and a link that points back along a row loops underneath the cards instead of running through them. Branch labels sit on their own link and beside it when the link is vertical.

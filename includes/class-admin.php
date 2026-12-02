@@ -1579,6 +1579,39 @@ class Checkflow_Admin {
 						</table>
 					</div>
 				<?php endforeach; ?>
+
+				<?php $sources = Checkflow_Stats::sources( $funnel_id, $days ); ?>
+				<?php if ( $sources ) : ?>
+					<div class="checkflow-card">
+						<div class="checkflow-step__head">
+							<strong><?php esc_html_e( 'Revenue by traffic source', 'checkflow' ); ?></strong>
+							<span class="checkflow-stat"><?php esc_html_e( 'First touch, 30-day cookie', 'checkflow' ); ?></span>
+						</div>
+						<table class="widefat checkflow-table">
+							<thead>
+								<tr>
+									<th><?php esc_html_e( 'Source', 'checkflow' ); ?></th>
+									<th><?php esc_html_e( 'Visitors', 'checkflow' ); ?></th>
+									<th><?php esc_html_e( 'Orders', 'checkflow' ); ?></th>
+									<th><?php esc_html_e( 'CVR', 'checkflow' ); ?></th>
+									<th><?php esc_html_e( 'Revenue', 'checkflow' ); ?></th>
+								</tr>
+							</thead>
+							<tbody>
+							<?php foreach ( $sources as $source_row ) : ?>
+								<tr>
+									<td><strong><?php echo esc_html( Checkflow_Attribution::label( $source_row['source'] ) ); ?></strong></td>
+									<td><?php echo esc_html( number_format_i18n( $source_row['visitors'] ) ); ?></td>
+									<td><?php echo esc_html( number_format_i18n( $source_row['orders'] ) ); ?></td>
+									<td><?php echo esc_html( number_format_i18n( $source_row['cvr'], 2 ) ); ?>%</td>
+									<td><?php echo wp_kses_post( checkflow_price( $source_row['revenue'] ) ); ?></td>
+								</tr>
+							<?php endforeach; ?>
+							</tbody>
+						</table>
+						<p class="description"><?php esc_html_e( 'utm_source/medium or the external referrer of the first visit. Use “Traffic source (first touch)” in any rule to target these visitors later in the journey.', 'checkflow' ); ?></p>
+					</div>
+				<?php endif; ?>
 			<?php endif; ?>
 		</div>
 		<?php

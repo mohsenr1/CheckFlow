@@ -3,7 +3,7 @@
  * Plugin Name:       Checkflow — Checkout Funnels for WooCommerce
  * Plugin URI:        https://virtualwave.dev/checkflow
  * Description:       Design customer journeys across cart, checkout, thank-you and offer steps. A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
- * Version:           0.5.4
+ * Version:           0.6.0
  * Author:            Virtualwave
  * Author URI:        https://virtualwave.dev
  * License:           GPL-2.0-or-later
@@ -20,11 +20,11 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'CHECKFLOW_VERSION', '0.5.4' );
+define( 'CHECKFLOW_VERSION', '0.6.0' );
 define( 'CHECKFLOW_FILE', __FILE__ );
 define( 'CHECKFLOW_DIR', plugin_dir_path( __FILE__ ) );
 define( 'CHECKFLOW_URL', plugin_dir_url( __FILE__ ) );
-define( 'CHECKFLOW_DB_VERSION', '1.2.1' );
+define( 'CHECKFLOW_DB_VERSION', '1.3.0' );
 
 $checkflow_includes = array(
 	'includes/helpers.php',
@@ -33,6 +33,7 @@ $checkflow_includes = array(
 	'includes/class-models.php',
 	'includes/class-repository.php',
 	'includes/class-conditions.php',
+	'includes/class-attribution.php',
 	'includes/class-variants.php',
 	'includes/class-sms.php',
 	'includes/class-auth.php',

@@ -97,6 +97,7 @@ class Checkflow_Schema {
 				value decimal(18,4) NOT NULL DEFAULT 0,
 				order_id bigint(20) unsigned NOT NULL DEFAULT 0,
 				ref varchar(190) NOT NULL DEFAULT '',
+				source varchar(190) NOT NULL DEFAULT '',
 				created_at datetime NOT NULL DEFAULT '0000-00-00 00:00:00',
 				PRIMARY KEY  (id),
 				KEY funnel_step (funnel_id,step_id),
@@ -104,7 +105,8 @@ class Checkflow_Schema {
 				KEY event (event),
 				KEY created_at (created_at),
 				KEY funnel_created (funnel_id,created_at),
-				KEY order_id (order_id)
+				KEY order_id (order_id),
+				KEY source (source)
 			) {$charset};"
 		);
 

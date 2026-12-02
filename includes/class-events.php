@@ -58,7 +58,7 @@ class Checkflow_Events {
 	 * Record an event.
 	 *
 	 * @param string $event Event name.
-	 * @param array  $args  funnel_id, step_id, variant_id, session_id, value, order_id, ref.
+	 * @param array  $args  funnel_id, step_id, variant_id, session_id, value, order_id, ref, source.
 	 * @return void
 	 */
 	public static function record( $event, $args = array() ) {
@@ -91,12 +91,13 @@ class Checkflow_Events {
 				'value'      => isset( $args['value'] ) ? (float) $args['value'] : 0,
 				'order_id'   => isset( $args['order_id'] ) ? (int) $args['order_id'] : 0,
 				'ref'        => isset( $args['ref'] ) ? substr( sanitize_text_field( $args['ref'] ), 0, 190 ) : '',
+				'source'     => Checkflow_Attribution::clean( isset( $args['source'] ) ? $args['source'] : Checkflow_Attribution::source() ),
 				// Stored in UTC: every reporting window and the retention sweep
 				// compare against gmdate(), so mixing in site-local time silently
 				// shifted the numbers by the store's timezone offset.
 				'created_at' => gmdate( 'Y-m-d H:i:s' ),
 			),
-			array( '%d', '%d', '%d', '%s', '%s', '%f', '%d', '%s', '%s' )
+			array( '%d', '%d', '%d', '%s', '%s', '%f', '%d', '%s', '%s', '%s' )
 		);
 
 	}

@@ -293,6 +293,9 @@ class Checkflow_Conditions {
 		}
 
 		$context = array(
+			'visitor'  => array(
+				'source' => class_exists( 'Checkflow_Attribution' ) ? Checkflow_Attribution::source() : '',
+			),
 			'cart'     => $cart,
 			'customer' => $customer,
 			'geo'      => $geo,
@@ -425,6 +428,7 @@ class Checkflow_Conditions {
 			'request.device'     => array( 'label' => __( 'Device type', 'checkflow' ), 'type' => 'string' ),
 			'request.utm_source' => array( 'label' => __( 'UTM source', 'checkflow' ), 'type' => 'string' ),
 			'request.referrer_host' => array( 'label' => __( 'Referrer host', 'checkflow' ), 'type' => 'string' ),
+			'visitor.source'     => array( 'label' => __( 'Traffic source (first touch)', 'checkflow' ), 'type' => 'string' ),
 			'time.hour'          => array( 'label' => __( 'Hour of day (0-23)', 'checkflow' ), 'type' => 'number' ),
 			'time.day'           => array( 'label' => __( 'Day of week (1-7)', 'checkflow' ), 'type' => 'number' ),
 			'step.key'           => array( 'label' => __( 'Current step key', 'checkflow' ), 'type' => 'string' ),

@@ -194,6 +194,49 @@ class Checkflow_Stats {
 	}
 
 	/**
+	 * Orders and revenue grouped by first-touch traffic source.
+	 *
+	 * Events recorded before 0.6.0 carry no source and are reported under an
+	 * empty label rather than being folded into "direct".
+	 *
+	 * @param int $funnel_id Funnel id.
+	 * @param int $days      Window.
+	 * @return array[] Each row: source, visitors, orders, revenue, cvr.
+	 */
+	public static function sources( $funnel_id, $days = 30 ) {
+		global $wpdb;
+		$table = Checkflow_Schema::table( 'events' );
+		$since = self::since( $days );
+
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT source,
+					COUNT(DISTINCT CASE WHEN event IN ('view','visited') THEN session_id END) AS visitors,
+					SUM(CASE WHEN event = 'order_created' THEN 1 ELSE 0 END) AS orders,
+					SUM(CASE WHEN event = 'order_created' THEN value ELSE 0 END) AS revenue
+				 FROM {$table} WHERE funnel_id = %d AND created_at >= %s GROUP BY source ORDER BY revenue DESC, visitors DESC", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				(int) $funnel_id,
+				$since
+			)
+		);
+
+		$report = array();
+		foreach ( (array) $rows as $row ) {
+			$visitors = (int) $row->visitors;
+			$orders   = (int) $row->orders;
+			$report[] = array(
+				'source'   => (string) $row->source,
+				'visitors' => $visitors,
+				'orders'   => $orders,
+				'revenue'  => (float) $row->revenue,
+				'cvr'      => $visitors > 0 ? ( $orders / $visitors ) * 100 : 0,
+			);
+		}
+
+		return $report;
+	}
+
+	/**
 	 * Two-proportion z-test p-value for variant vs control.
 	 *
 	 * @param int $orders_a Orders in control.

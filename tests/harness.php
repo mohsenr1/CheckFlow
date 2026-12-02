@@ -442,6 +442,44 @@ cf_test_assert( 'every health check has an id, label and status', $valid );
 cf_test_eq( 'the tables check passes', ( isset( $checks[0]['status'] ) ? $checks[0]['status'] : '' ), 'pass' );
 
 // ---------------------------------------------------------------------------
+// 9. Traffic-source attribution.
+// ---------------------------------------------------------------------------
+cf_test_eq( 'utm source and medium form the label', Checkflow_Attribution::derive( 'Google', 'CPC', '' ), 'google / cpc' );
+cf_test_eq( 'an external referrer host is the source', Checkflow_Attribution::derive( '', '', 'https://www.instagram.com/p/abc' ), 'instagram.com' );
+cf_test_eq( 'a same-site referrer is direct', Checkflow_Attribution::derive( '', '', home_url( '/shop/' ) ), 'direct' );
+cf_test_eq( 'no signal is direct', Checkflow_Attribution::derive( '', '', '' ), 'direct' );
+cf_test_eq( 'sources are normalised', Checkflow_Attribution::clean( 'Newsletter / Email!' ), 'newsletter / email' );
+
+$source_funnel = 990001;
+Checkflow_Events::record( 'view', array( 'funnel_id' => $source_funnel, 'session_id' => 'cf-source-a', 'source' => 'newsletter / email' ) );
+Checkflow_Events::record( 'order_created', array( 'funnel_id' => $source_funnel, 'session_id' => 'cf-source-a', 'value' => 40, 'source' => 'newsletter / email' ) );
+Checkflow_Events::record( 'view', array( 'funnel_id' => $source_funnel, 'session_id' => 'cf-source-b', 'source' => 'direct' ) );
+$stored_source = $wpdb->get_var( $wpdb->prepare( "SELECT source FROM {$events_table} WHERE funnel_id = %d ORDER BY id DESC LIMIT 1", $source_funnel ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+cf_test_eq( 'the event stores its source', $stored_source, 'direct' );
+
+$source_report = Checkflow_Stats::sources( $source_funnel, 7 );
+$by_source     = array();
+foreach ( $source_report as $source_row ) {
+	$by_source[ $source_row['source'] ] = $source_row;
+}
+cf_test_assert( 'both sources are reported', isset( $by_source['newsletter / email'], $by_source['direct'] ), wp_json_encode( array_keys( $by_source ) ) );
+cf_test_eq( 'revenue is grouped by source', isset( $by_source['newsletter / email'] ) ? round( $by_source['newsletter / email']['revenue'], 2 ) : null, 40.0 );
+cf_test_eq( 'orders are grouped by source', isset( $by_source['newsletter / email'] ) ? $by_source['newsletter / email']['orders'] : null, 1 );
+cf_test_eq( 'visitors count distinct sessions per source', isset( $by_source['direct'] ) ? $by_source['direct']['visitors'] : null, 1 );
+cf_test_eq( 'cvr is computed per source', isset( $by_source['newsletter / email'] ) ? round( $by_source['newsletter / email']['cvr'], 2 ) : null, 100.0 );
+cf_test_assert( 'the rule builder offers visitor.source', isset( Checkflow_Conditions::sources()['visitor.source'] ), 'missing visitor.source' );
+cf_test_assert(
+	'visitor.source evaluates in a rule',
+	Checkflow_Conditions::evaluate(
+		array( 'all' => array( array( 'source' => 'visitor.source', 'operator' => 'is', 'value' => Checkflow_Attribution::source() ) ) ),
+		Checkflow_Conditions::context()
+	),
+	'source=' . Checkflow_Attribution::source()
+);
+
+$wpdb->delete( $events_table, array( 'funnel_id' => $source_funnel ) );
+
+// ---------------------------------------------------------------------------
 // Output.
 // ---------------------------------------------------------------------------
 $results = $GLOBALS['cf_test_results'];

@@ -388,8 +388,8 @@ loop under their row, and an immediate redraw after a drop).
 **Phase 3** — native Checkout Block integration (React bump UI and custom
 fields through the Additional Fields API), server-side experiment auto-stop
 (Bayesian winner detection), audience segments, revenue attribution by traffic
-  source, apps for branches (CRM/email integrations), and a public PHP API for
-  add-ons to register step types and condition sources.
+source (shipped in 0.6.0), apps for branches (CRM/email integrations), and a
+public PHP API for add-ons to register step types and condition sources.
 
 **Phase 4** — funnel templates marketplace, AI copy variants, post-purchase
 one-click upsell charging per gateway, mobile app-less Apple/Google Pay
@@ -425,6 +425,22 @@ and `checkflow/form` as dynamic blocks whose render callbacks run the existing
 shortcodes. A step page can therefore be composed in the block editor without
 duplicating any routing, gating or variant logic.
 
+## 15b. 0.6.0 — phase 3: traffic-source attribution
+
+First touch wins. `Checkflow_Attribution::capture()` runs on the first front-end
+request and writes a 30-day `checkflow_source` cookie built from `utm_source`
+(plus `utm_medium`) or the external referrer host; internal referrers and a
+visit with no signal are `direct`. Every analytics event stores the source in
+`events.source` (schema 1.3.0), including `order_created`, so attribution does
+not depend on which request finally creates the order.
+
+`Checkflow_Stats::sources()` groups visitors, orders, CVR and revenue per
+source and the Statistics screen renders the table; `visitor.source` exposes
+the same value to the rule builder so a campaign can change fields, gateways,
+shipping, coupons or branches for the rest of the visit. Rows written before
+0.6.0 keep an empty source and are reported as “Unknown” rather than being
+folded into direct traffic.
+
 ## 16. File map
 
 ```
@@ -435,6 +451,7 @@ includes/class-schema.php     tables, activation, demo seeder
 includes/class-models.php     Funnel / Step / Variant
 includes/class-repository.php persistence + hydration
 includes/class-conditions.php rule engine and sources
+includes/class-attribution.php first-touch traffic source
 includes/class-variants.php   A/B assignment
 includes/class-auth.php       gate + OTP/JWT/SSO/password
 includes/class-sms.php        SMS gateway abstraction
