@@ -235,7 +235,86 @@ update_option( 'checkflow_settings', is_array( $settings_before ) ? $settings_be
 checkflow_settings( true );
 
 // ---------------------------------------------------------------------------
-// 6. Health checks are well formed.
+// 6. Saving a funnel stores each rule exactly once.
+// ---------------------------------------------------------------------------
+$parse_gateway = new ReflectionMethod( 'Checkflow_Admin', 'parse_gateway_rules' );
+$parse_gateway->setAccessible( true );
+$parse_conditions = new ReflectionMethod( 'Checkflow_Admin', 'parse_step_conditions' );
+$parse_conditions->setAccessible( true );
+$to_rows   = new ReflectionMethod( 'Checkflow_Admin', 'rules_to_rows' );
+$to_rows->setAccessible( true );
+$remainder = new ReflectionMethod( 'Checkflow_Admin', 'rules_remainder' );
+$remainder->setAccessible( true );
+$json_text = new ReflectionMethod( 'Checkflow_Admin', 'json_text' );
+$json_text->setAccessible( true );
+
+$gateway = function ( $row, $type ) use ( $parse_gateway ) {
+	$errors = array();
+	$args   = array( $row, $type, &$errors );
+	return $parse_gateway->invokeArgs( null, $args );
+};
+$step_conditions = function ( $row ) use ( $parse_conditions ) {
+	$errors = array();
+	$args   = array( $row, &$errors );
+	return $parse_conditions->invokeArgs( null, $args );
+};
+$stored_rules = array( 'payment_rules' => array(), 'shipping_rules' => array(), 'conditions' => array() );
+$shapes       = array();
+
+for ( $save = 1; $save <= 3; $save++ ) {
+	// Post exactly what the browser would post: rows rendered from storage
+	// plus the JSON boxes rendered from the same storage.
+	$post = array(
+		'payment_rows'    => $to_rows->invoke( null, $stored_rules['payment_rules'], true ),
+		'shipping_rows'   => $to_rows->invoke( null, $stored_rules['shipping_rules'], true ),
+		'step_conditions' => $to_rows->invoke( null, $stored_rules['conditions'], false ),
+		'payment_rules'   => $json_text->invoke( null, $remainder->invoke( null, $stored_rules['payment_rules'], true ) ),
+		'shipping_rules'  => $json_text->invoke( null, $remainder->invoke( null, $stored_rules['shipping_rules'], true ) ),
+		'conditions'      => $json_text->invoke( null, $remainder->invoke( null, $stored_rules['conditions'], false ) ),
+	);
+
+	if ( 1 === $save ) {
+		$post['payment_rows']    = array( array( 'source' => 'cart.total', 'operator' => 'gte', 'value' => '100', 'targets' => 'cod', 'action' => 'hide' ) );
+		$post['shipping_rows']   = array( array( 'source' => 'customer.country', 'operator' => 'is', 'value' => 'US', 'targets' => 'flat_rate:3', 'action' => 'allow' ) );
+		$post['step_conditions'] = array( array( 'source' => 'cart.count', 'operator' => 'gte', 'value' => '2' ) );
+	}
+
+	$stored_rules['payment_rules']  = $gateway( $post, 'payment' );
+	$stored_rules['shipping_rules'] = $gateway( $post, 'shipping' );
+	$stored_rules['conditions']     = $step_conditions( $post );
+
+	$shapes[ $save ] = array(
+		'payment'  => count( $stored_rules['payment_rules'] ),
+		'shipping' => count( $stored_rules['shipping_rules'] ),
+		'steps'    => isset( $stored_rules['conditions']['all'] ) ? count( $stored_rules['conditions']['all'] ) : 0,
+		'json'     => wp_json_encode( $stored_rules ),
+	);
+}
+
+cf_test_eq( 'one payment rule after every save', $shapes[3]['payment'], 1 );
+cf_test_eq( 'one shipping rule after every save', $shapes[3]['shipping'], 1 );
+cf_test_eq( 'one step condition after every save', $shapes[3]['steps'], 1 );
+cf_test_assert( 'stored rules are identical between saves', $shapes[1] === $shapes[2] && $shapes[2] === $shapes[3], 'save1=' . $shapes[1]['json'] . ' save3=' . $shapes[3]['json'] );
+cf_test_eq( 'the JSON boxes no longer repeat builder rows', array(), $remainder->invoke( null, $stored_rules['payment_rules'], true ) );
+
+// A store saved before this fix already holds the same rule several times.
+$entry = array(
+	'rules' => array( 'all' => array( array( 'source' => 'cart.total', 'operator' => 'gte', 'value' => 100 ) ) ),
+	'hide'  => array( 'cod' ),
+);
+$legacy = $gateway( array( 'payment_rows' => array(), 'payment_rules' => wp_json_encode( array( $entry, $entry, $entry ) ) ), 'payment' );
+cf_test_eq( 'duplicated rules collapse to one on the next save', count( $legacy ), 1 );
+
+$manual = array(
+	'rules' => array( 'all' => array( array( 'source' => 'cart.total', 'operator' => 'gte', 'value' => 50 ), array( 'source' => 'customer.country', 'operator' => 'is', 'value' => 'US' ) ) ),
+	'hide'  => array( 'cod' ),
+);
+$manual_stored = $gateway( array( 'payment_rows' => array(), 'payment_rules' => wp_json_encode( array( $manual ) ) ), 'payment' );
+cf_test_eq( 'a hand-written multi-rule entry is kept once', count( $manual_stored ), 1 );
+cf_test_eq( 'a hand-written multi-rule entry stays in the JSON box', 1, count( $remainder->invoke( null, $manual_stored, true ) ) );
+
+// ---------------------------------------------------------------------------
+// 7. Health checks are well formed.
 // ---------------------------------------------------------------------------
 $checks = Checkflow_Health::checks();
 cf_test_assert( 'health returns every check', count( $checks ) >= 8, 'count=' . count( $checks ) );

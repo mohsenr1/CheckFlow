@@ -660,19 +660,19 @@ class Checkflow_Admin {
 
 				<details class="checkflow-details checkflow-details--small">
 					<summary><?php esc_html_e( 'Advanced JSON', 'checkflow' ); ?></summary>
-					<p class="description"><?php esc_html_e( 'Optional. Custom checkout fields, hand-written rule sets and values the builder does not cover live here.', 'checkflow' ); ?></p>
+					<p class="description"><?php esc_html_e( 'Optional. Custom checkout fields and hand-written rule sets live here. Rules that already appear as rows above are shown only there, so the two editors never store the same rule twice.', 'checkflow' ); ?></p>
 					<div class="checkflow-grid checkflow-grid--json">
 						<label><?php esc_html_e( 'Extra field rules (JSON)', 'checkflow' ); ?>
 							<textarea name="steps[<?php echo esc_attr( (string) $i ); ?>][field_rules_advanced]" rows="3" class="checkflow-mono"><?php echo esc_textarea( self::json_text( $field_rules ) ); ?></textarea>
 						</label>
 						<label><?php esc_html_e( 'Extra payment rules (JSON)', 'checkflow' ); ?>
-							<textarea name="steps[<?php echo esc_attr( (string) $i ); ?>][payment_rules]" rows="3" class="checkflow-mono"><?php echo esc_textarea( self::json_text( isset( $settings['payment_rules'] ) ? $settings['payment_rules'] : array() ) ); ?></textarea>
+							<textarea name="steps[<?php echo esc_attr( (string) $i ); ?>][payment_rules]" rows="3" class="checkflow-mono"><?php echo esc_textarea( self::json_text( self::rules_remainder( isset( $settings['payment_rules'] ) ? $settings['payment_rules'] : array(), true ) ) ); ?></textarea>
 						</label>
 						<label><?php esc_html_e( 'Extra shipping rules (JSON)', 'checkflow' ); ?>
-							<textarea name="steps[<?php echo esc_attr( (string) $i ); ?>][shipping_rules]" rows="3" class="checkflow-mono"><?php echo esc_textarea( self::json_text( isset( $settings['shipping_rules'] ) ? $settings['shipping_rules'] : array() ) ); ?></textarea>
+							<textarea name="steps[<?php echo esc_attr( (string) $i ); ?>][shipping_rules]" rows="3" class="checkflow-mono"><?php echo esc_textarea( self::json_text( self::rules_remainder( isset( $settings['shipping_rules'] ) ? $settings['shipping_rules'] : array(), true ) ) ); ?></textarea>
 						</label>
 						<label><?php esc_html_e( 'Extra step conditions (JSON)', 'checkflow' ); ?>
-							<textarea name="steps[<?php echo esc_attr( (string) $i ); ?>][conditions]" rows="3" class="checkflow-mono"><?php echo esc_textarea( self::json_text( isset( $settings['conditions'] ) ? $settings['conditions'] : array() ) ); ?></textarea>
+							<textarea name="steps[<?php echo esc_attr( (string) $i ); ?>][conditions]" rows="3" class="checkflow-mono"><?php echo esc_textarea( self::json_text( self::rules_remainder( isset( $settings['conditions'] ) ? $settings['conditions'] : array(), false ) ) ); ?></textarea>
 						</label>
 					</div>
 				</details>
@@ -986,14 +986,24 @@ class Checkflow_Admin {
 			if ( ! $flat && isset( $rules['source'] ) ) {
 				$flat = array( $rules );
 			}
+			$seen = array();
 			foreach ( $flat as $rule ) {
 				$row = self::row_from_rule( $rule );
-				if ( $row ) {
-					$rows[] = $row;
+				if ( ! $row ) {
+					continue;
 				}
+				// Stores written before the dedupe fix can hold the same rule
+				// several times; show it once so one save collapses it.
+				$signature = self::rule_signature( $rule );
+				if ( isset( $seen[ $signature ] ) ) {
+					continue;
+				}
+				$seen[ $signature ] = true;
+				$rows[]             = $row;
 			}
 			return $rows;
 		}
+		$seen = array();
 		foreach ( $rules as $entry ) {
 			if ( ! is_array( $entry ) ) {
 				continue;
@@ -1003,14 +1013,21 @@ class Checkflow_Admin {
 			if ( ! $flat && isset( $inner['source'] ) ) {
 				$flat = array( $inner );
 			}
-			if ( ! $flat ) {
+			// A row carries exactly one rule with targets. Entries with more
+			// rules stay in the JSON box instead of being truncated here.
+			if ( 1 !== count( $flat ) ) {
 				continue;
 			}
 			$row = self::row_from_rule( reset( $flat ) );
 			if ( ! $row ) {
 				continue;
 			}
-			$targets = array();
+			$signature = self::entry_signature( $entry );
+			if ( isset( $seen[ $signature ] ) ) {
+				continue;
+			}
+			$seen[ $signature ] = true;
+			$targets            = array();
 			if ( ! empty( $entry['hide'] ) ) {
 				$row['action'] = 'hide';
 				$targets       = (array) $entry['hide'];
@@ -1022,6 +1039,136 @@ class Checkflow_Admin {
 			$rows[]         = $row;
 		}
 		return $rows;
+	}
+
+	/**
+	 * The part of a rule set that the builder rows do not already show.
+	 *
+	 * The advanced textareas are prefilled from storage, so echoing the rows
+	 * back into them made every save append those rows again. Only rules with
+	 * no row representation are rendered there, and saving merges the two
+	 * halves with duplicates removed.
+	 *
+	 * @param mixed $rules       Stored rules.
+	 * @param bool  $with_target Whether the rules target gateways/methods.
+	 * @return array
+	 */
+	protected static function rules_remainder( $rules, $with_target ) {
+		if ( ! is_array( $rules ) || ! $rules ) {
+			return array();
+		}
+		if ( ! $with_target ) {
+			if ( isset( $rules['source'] ) ) {
+				return array();
+			}
+			if ( ! isset( $rules['all'] ) || ! is_array( $rules['all'] ) ) {
+				return $rules;
+			}
+			$rest = $rules;
+			unset( $rest['all'] );
+			return $rest;
+		}
+		$keep = array();
+		foreach ( $rules as $entry ) {
+			if ( ! is_array( $entry ) ) {
+				continue;
+			}
+			$inner = isset( $entry['rules'] ) && is_array( $entry['rules'] ) ? $entry['rules'] : array();
+			$flat  = isset( $inner['all'] ) && is_array( $inner['all'] ) ? $inner['all'] : array();
+			if ( ! $flat && isset( $inner['source'] ) ) {
+				$flat = array( $inner );
+			}
+			$has_targets = ! empty( $entry['hide'] ) || ! empty( $entry['allow'] );
+			if ( 1 === count( $flat ) && $has_targets ) {
+				continue;
+			}
+			$keep[] = $entry;
+		}
+		return $keep;
+	}
+
+	/**
+	 * Stable identity of a single rule, for de-duplication.
+	 *
+	 * @param mixed $rule Rule.
+	 * @return string
+	 */
+	protected static function rule_signature( $rule ) {
+		if ( ! is_array( $rule ) || empty( $rule['source'] ) ) {
+			return '';
+		}
+		$value = isset( $rule['value'] ) ? $rule['value'] : '';
+		if ( is_array( $value ) ) {
+			$value = array_map( 'strval', $value );
+			sort( $value );
+		} else {
+			$value = trim( (string) $value );
+		}
+		return strtolower( (string) $rule['source'] ) . '|' . ( isset( $rule['operator'] ) ? (string) $rule['operator'] : 'is' ) . '|' . wp_json_encode( $value );
+	}
+
+	/**
+	 * Stable identity of a gateway/shipping rule entry.
+	 *
+	 * @param mixed $entry Entry.
+	 * @return string
+	 */
+	protected static function entry_signature( $entry ) {
+		$inner = isset( $entry['rules'] ) && is_array( $entry['rules'] ) ? $entry['rules'] : array();
+		$flat  = isset( $inner['all'] ) && is_array( $inner['all'] ) ? $inner['all'] : array();
+		if ( ! $flat && isset( $inner['source'] ) ) {
+			$flat = array( $inner );
+		}
+		$rules = array();
+		foreach ( $flat as $rule ) {
+			$rules[] = self::rule_signature( $rule );
+		}
+		sort( $rules );
+		$hide  = array_map( 'strval', (array) ( isset( $entry['hide'] ) ? $entry['hide'] : array() ) );
+		$allow = array_map( 'strval', (array) ( isset( $entry['allow'] ) ? $entry['allow'] : array() ) );
+		sort( $hide );
+		sort( $allow );
+		return implode( ';', $rules ) . '|h:' . implode( ',', $hide ) . '|a:' . implode( ',', $allow );
+	}
+
+	/**
+	 * Remove repeated rules, keeping the first occurrence and order.
+	 *
+	 * @param array $rules Flat rule list.
+	 * @return array
+	 */
+	protected static function dedupe_rules( $rules ) {
+		$clean = array();
+		$seen  = array();
+		foreach ( (array) $rules as $rule ) {
+			$signature = self::rule_signature( $rule );
+			if ( '' === $signature || isset( $seen[ $signature ] ) ) {
+				continue;
+			}
+			$seen[ $signature ] = true;
+			$clean[]            = $rule;
+		}
+		return $clean;
+	}
+
+	/**
+	 * Remove repeated gateway/shipping entries, keeping the first occurrence.
+	 *
+	 * @param array $entries Entries.
+	 * @return array
+	 */
+	protected static function dedupe_entries( $entries ) {
+		$clean = array();
+		$seen  = array();
+		foreach ( (array) $entries as $entry ) {
+			$signature = self::entry_signature( $entry );
+			if ( isset( $seen[ $signature ] ) ) {
+				continue;
+			}
+			$seen[ $signature ] = true;
+			$clean[]            = $entry;
+		}
+		return $clean;
 	}
 
 	/**
@@ -1782,11 +1929,28 @@ class Checkflow_Admin {
 				}
 			}
 		}
-		if ( ! $rows ) {
-			return $rules;
+
+		// The JSON box now only carries what the rows do not show, so the two
+		// halves are disjoint in normal use. Merging with de-duplication keeps
+		// saves idempotent for stores written before this fix, where the box
+		// still contains the rows themselves.
+		$json_all = array();
+		if ( is_array( $rules ) ) {
+			if ( isset( $rules['all'] ) && is_array( $rules['all'] ) ) {
+				$json_all = $rules['all'];
+			} elseif ( isset( $rules['source'] ) ) {
+				$json_all = array( $rules );
+			}
 		}
-		$existing = isset( $rules['all'] ) && is_array( $rules['all'] ) ? $rules['all'] : array();
-		return array( 'all' => array_merge( $rows, $existing ) );
+
+		$all = self::dedupe_rules( array_merge( $rows, $json_all ) );
+		if ( ! $all ) {
+			return is_array( $rules ) ? $rules : array();
+		}
+
+		$rest = is_array( $rules ) ? $rules : array();
+		unset( $rest['all'], $rest['source'] );
+		return array( 'all' => $all ) + $rest;
 	}
 
 	/**
@@ -1935,7 +2099,7 @@ class Checkflow_Admin {
 			$clean[] = $entry;
 		}
 
-		return array_merge( $out, $clean );
+		return self::dedupe_entries( array_merge( $out, $clean ) );
 	}
 
 	/**
