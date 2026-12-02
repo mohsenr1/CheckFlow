@@ -297,14 +297,20 @@ REST: `POST /checkflow/v1/auth/otp`, `/auth/verify`, `/auth/logout`,
 
 * **HPOS** declared compatible; only order CRUD APIs are used.
 * **WPML / multi-currency**: prices go through WooCommerce APIs; offer and bump
-  price overrides are stored per funnel. Multi-currency conversion of fixed
-  overrides is a phase 2 item.
+  price overrides are stored per funnel. When a currency switcher changes the
+  active currency, fixed overrides are converted with
+  `checkflow_convert_amount()` (filterable, wired to the common switchers); if
+  no rate is known the override falls back to the catalogue price rather than
+  charging a base-currency amount. Percentage discounts need no conversion.
 * **Page builders**: shortcodes are the contract: `[checkflow_step]`,
   `[checkflow_progress]`, `[checkflow_login]`, `[checkflow_offers]`,
   `[checkflow_continue]`, `[checkflow_link]`.
-* **Caching**: funnel pages use the visitor cookie and cart session; exclude
-  `/checkflow/*` and gated pages from full-page cache (phase 2 adds cache
-  headers and a cache-compatible cookie strategy).
+* **Caching**: funnel pages use the visitor cookie and cart session, so
+  `Checkflow_Steps::cache_headers()` sends `nocache_headers()` plus
+  `Vary: Cookie` on every funnel render. A site that intentionally serves
+  these pages from its own edge cache can disable the headers with
+  `checkflow_send_cache_headers` and exclude `/checkflow/*` and gated pages
+  from the cache instead; the Health screen warns when a page cache is active.
 * **Blocks**: server-side rules work; a native block UI for bumps and step
   content is planned.
 
@@ -375,7 +381,9 @@ OTP/password/JWT/SSO gate, analytics and stats.
 Phase 2 is complete as of 0.5.3. The remaining items shipped in 0.5.x:
 import/export with starter templates, abandoned-checkout recovery, SMS provider
 presets and converted multi-currency overrides (0.5.0), conditional coupons,
-per-variant scheduling, cache headers and step-content blocks (0.5.3).
+per-variant scheduling, cache headers and step-content blocks (0.5.3). 0.5.4
+fixed the diagram builder's link routing (nearest-side anchors, back links that
+loop under their row, and an immediate redraw after a drop).
 
 **Phase 3** — native Checkout Block integration (React bump UI and custom
 fields through the Additional Fields API), server-side experiment auto-stop
@@ -390,8 +398,9 @@ optimised layouts.
 ## 15a. 0.5.3 — phase 2 completion
 
 **Conditional coupons.** A step carries `settings.coupon_rules`, one row per
-condition plus a coupon code. `Checkflow_Coupons::maybe_apply()` runs on `wp`,
-evaluates each row with the standard rule grammar and calls
+condition plus a coupon code. `Checkflow_Coupons::maybe_apply()` runs on
+`template_redirect` (priority 15, once the cart session is loaded), evaluates
+each row with the standard rule grammar and calls
 `WC()->cart->apply_coupon()` for the codes that match and are not already in
 the cart. Coupons are never removed automatically: WooCommerce's restrictions,
 usage limits and expiry remain the authority. Rows are stored flat, in the same
