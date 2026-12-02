@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.5.2
+Stable tag: 0.5.3
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -23,6 +23,8 @@ Checkflow turns the WooCommerce cart → checkout → thank-you flow into an edi
 * **Login wall without email** — phone OTP, password, signed JWT or SSO, with an optional verified-phone requirement.
 * **Analytics** — visitors, orders, conversion, revenue, offer acceptance, variant uplift and statistical confidence.
 * **Abandoned checkout recovery** — captures the cart and the contact details typed at checkout, then sends one reminder whose link restores the cart and the shopper's A/B variant.
+* **Conditional coupons** — apply a coupon automatically when the cart, customer, geo or a previous answer matches a condition.
+* **Scheduled variants** — give an A/B variant a start and end date so a test can run for a fixed window.
 * **Funnel export and import** — move a journey between staging and live as one JSON file, or start from a bundled template.
 
 == Installation ==
@@ -62,6 +64,12 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed) and captured checkout carts. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.5.3 =
+* Per-variant scheduling: a variant can carry a UTC start and end date. Outside that window it takes no new visitors, while preview links still open it; when every variant is closed the step falls back to its default content.
+* Conditional coupons: a step can apply a coupon automatically when its condition matches, using the same sources and operators as every other rule. WooCommerce's own coupon restrictions, usage limits and expiry still decide whether the coupon sticks, and Checkflow never removes a coupon.
+* Step content is available as blocks: Checkflow step, progress, login wall, offers and step form render from the block editor through the same shortcodes, so builder pages and block pages share one server-side implementation.
+* Funnel responses send `Cache-Control: no-cache` and `Vary: Cookie`, so a shared cache cannot serve one shopper's step, variant or restored cart to another. The headers are filterable with `checkflow_send_cache_headers`.
 
 = 0.5.2 =
 * Abandoned checkout recovery works again on an existing install: the recoveries table was created without the resume-token column that capture, reminders and the resume link all use, so every snapshot failed to save and no reminder link could be authorised. The column is now part of the schema, is added in place on upgrade, and rows captured before the fix get their token backfilled.

@@ -39,19 +39,60 @@ class Checkflow_Variants {
 		$assignments = self::assignments();
 		if ( $step->id && isset( $assignments[ $step->id ] ) ) {
 			foreach ( $step->variants() as $variant ) {
-				if ( $variant->id === (int) $assignments[ $step->id ] ) {
+				if ( $variant->id === (int) $assignments[ $step->id ] && self::is_scheduled_in( $variant ) ) {
 					self::$resolved[ $hash ] = $variant;
 					return $variant;
 				}
 			}
 		}
 
-		$variant = self::pick( $step->variants() );
+		// A variant outside its window takes no new visitors. When every variant
+		// is closed the step falls back to its default content.
+		$variant = self::pick( array_values( array_filter( $step->variants(), array( __CLASS__, 'is_scheduled_in' ) ) ) );
 		if ( $variant && $step->id && $variant->id ) {
 			self::store( $step, $variant );
 		}
 		self::$resolved[ $hash ] = $variant;
 		return $variant;
+	}
+
+	/**
+	 * Whether a variant is inside its scheduled window.
+	 *
+	 * Windows are stored as UTC datetimes (`Y-m-d H:i:s`) in the variant
+	 * settings, so they compare against `time()` without site-timezone drift.
+	 *
+	 * @param Checkflow_Variant $variant Variant.
+	 * @return bool
+	 */
+	public static function is_scheduled_in( $variant ) {
+		$settings = isset( $variant->settings ) && is_array( $variant->settings ) ? $variant->settings : array();
+		$now      = time();
+		if ( ! empty( $settings['schedule_start'] ) ) {
+			$start = self::schedule_timestamp( $settings['schedule_start'] );
+			if ( $start && $now < $start ) {
+				return false;
+			}
+		}
+		if ( ! empty( $settings['schedule_end'] ) ) {
+			$end = self::schedule_timestamp( $settings['schedule_end'] );
+			if ( $end && $now > $end ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Parse a stored or submitted schedule value as UTC.
+	 *
+	 * @param string $value `Y-m-d H:i:s` or a datetime-local value.
+	 * @return int Unix timestamp, or 0 when unreadable.
+	 */
+	public static function schedule_timestamp( $value ) {
+		$value = str_replace( 'T', ' ', trim( (string) $value ) );
+		$ts    = strtotime( $value . ' UTC' );
+		return $ts ? (int) $ts : 0;
 	}
 
 	/**

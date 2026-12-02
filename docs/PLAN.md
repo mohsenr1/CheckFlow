@@ -367,10 +367,10 @@ OTP/password/JWT/SSO gate, analytics and stats.
   row-based payment/shipping rules over `data.*`, enforced step conditions,
   and a drag-and-drop flow diagram.
 
-Remaining Phase 2 work — conditional coupon/discount engine, multi-currency
-overrides, funnel import/export, cache headers, abandoned-checkout recovery,
-richer blocks for step content, SMS provider presets (Twilio, Vonage,
-Kavenegar…), per-variant scheduling.
+Phase 2 is complete as of 0.5.3. The remaining items shipped in 0.5.x:
+import/export with starter templates, abandoned-checkout recovery, SMS provider
+presets and converted multi-currency overrides (0.5.0), conditional coupons,
+per-variant scheduling, cache headers and step-content blocks (0.5.3).
 
 **Phase 3** — native Checkout Block integration (React bump UI and custom
 fields through the Additional Fields API), server-side experiment auto-stop
@@ -381,6 +381,35 @@ fields through the Additional Fields API), server-side experiment auto-stop
 **Phase 4** — funnel templates marketplace, AI copy variants, post-purchase
 one-click upsell charging per gateway, mobile app-less Apple/Google Pay
 optimised layouts.
+
+## 15a. 0.5.3 — phase 2 completion
+
+**Conditional coupons.** A step carries `settings.coupon_rules`, one row per
+condition plus a coupon code. `Checkflow_Coupons::maybe_apply()` runs on `wp`,
+evaluates each row with the standard rule grammar and calls
+`WC()->cart->apply_coupon()` for the codes that match and are not already in
+the cart. Coupons are never removed automatically: WooCommerce's restrictions,
+usage limits and expiry remain the authority. Rows are stored flat, in the same
+shape the editor renders, so repeated saves cannot duplicate them.
+
+**Scheduled variants.** A variant's settings may hold `schedule_start` and
+`schedule_end` (UTC datetimes, written from the editor's datetime-local inputs).
+`Checkflow_Variants::is_scheduled_in()` gates both a stored assignment and the
+weighted pick, so a closed variant takes no new visitors; preview links ignore
+the window. When every variant is closed the step renders its default content.
+
+**Cache headers.** `Checkflow_Steps::cache_headers()` runs on
+`template_redirect` for any funnel request: `nocache_headers()` plus
+`Vary: Cookie`, because the visitor cookie selects the variant, the gate and
+the restored cart. Sites that intentionally run their own edge cache can turn
+the headers off with the `checkflow_send_cache_headers` filter and exclude
+funnel URLs instead.
+
+**Step blocks.** `Checkflow_Blocks::register_blocks()` registers
+`checkflow/step`, `checkflow/progress`, `checkflow/login`, `checkflow/offers`
+and `checkflow/form` as dynamic blocks whose render callbacks run the existing
+shortcodes. A step page can therefore be composed in the block editor without
+duplicating any routing, gating or variant logic.
 
 ## 16. File map
 
@@ -401,6 +430,7 @@ includes/class-capture.php    step-to-step data, session memory, prefill
 includes/class-forms.php      step forms, buttons, GET/POST navigation
 includes/class-branches.php   branches, outbound webhooks, incoming data
 includes/class-rules.php      payment/shipping conditions
+includes/class-coupons.php    conditional coupon rules
 includes/class-offers.php     upsell/downsell/cross-sell
 includes/class-commerce.php   order stamping, redirects, email policy
 includes/class-events.php     analytics writes + retention

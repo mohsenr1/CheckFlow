@@ -266,6 +266,10 @@
 			event.preventDefault();
 			appendRuleRow( card, '.checkflow-stepcond-rows', 'sc' );
 		}
+		if ( target.classList.contains( 'checkflow-add-couponrule' ) ) {
+			event.preventDefault();
+			appendRuleRow( card, '.checkflow-couponrule-rows', 'cr' );
+		}
 	} );
 
 	document.addEventListener( 'input', function ( event ) {

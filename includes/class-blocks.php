@@ -25,6 +25,47 @@ class Checkflow_Blocks {
 	 */
 	public static function boot() {
 		add_action( 'woocommerce_blocks_enqueue_checkout_block_scripts_after', array( __CLASS__, 'assets' ) );
+		add_action( 'init', array( __CLASS__, 'register_blocks' ) );
+	}
+
+	/**
+	 * Register the step-content blocks.
+	 *
+	 * They are dynamic blocks rendered by the same shortcodes the builder
+	 * pages use, so a step can be composed in the block editor while the
+	 * server keeps owning routing, gating and A/B content.
+	 *
+	 * @return void
+	 */
+	public static function register_blocks() {
+		if ( ! function_exists( 'register_block_type' ) ) {
+			return;
+		}
+
+		$blocks = array(
+			'step'     => array( 'title' => __( 'Checkflow step', 'checkflow' ), 'shortcode' => 'checkflow_step' ),
+			'progress' => array( 'title' => __( 'Checkflow progress', 'checkflow' ), 'shortcode' => 'checkflow_progress' ),
+			'login'    => array( 'title' => __( 'Checkflow login wall', 'checkflow' ), 'shortcode' => 'checkflow_login' ),
+			'offers'   => array( 'title' => __( 'Checkflow offers', 'checkflow' ), 'shortcode' => 'checkflow_offers' ),
+			'form'     => array( 'title' => __( 'Checkflow step form', 'checkflow' ), 'shortcode' => 'checkflow_form' ),
+		);
+
+		foreach ( $blocks as $name => $args ) {
+			register_block_type(
+				'checkflow/' . $name,
+				array(
+					'api_version'     => 3,
+					'title'           => $args['title'],
+					'category'        => 'widgets',
+					'icon'            => 'layout',
+					'supports'        => array( 'html' => false ),
+					'attributes'      => array(),
+					'render_callback' => function () use ( $args ) {
+						return do_shortcode( '[' . $args['shortcode'] . ']' );
+					},
+				)
+			);
+		}
 	}
 
 	/**

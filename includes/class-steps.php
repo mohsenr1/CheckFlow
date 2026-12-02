@@ -22,6 +22,28 @@ class Checkflow_Steps {
 	 */
 	public static function boot() {
 		add_action( 'wp', array( __CLASS__, 'track_view' ), 20 );
+		add_action( 'template_redirect', array( __CLASS__, 'cache_headers' ), 2 );
+	}
+
+	/**
+	 * Send cache headers for a funnel response.
+	 *
+	 * Funnel pages are personalised: the visitor cookie picks the A/B variant,
+	 * the gate and the restored cart. `Vary: Cookie` tells shared caches that
+	 * the cookie is part of the cache key, and nocache_headers() stops browser
+	 * and proxy caches serving a step to the wrong shopper.
+	 *
+	 * @return void
+	 */
+	public static function cache_headers() {
+		if ( headers_sent() || ! Checkflow_Resolver::step() ) {
+			return;
+		}
+		if ( ! apply_filters( 'checkflow_send_cache_headers', true ) ) {
+			return;
+		}
+		nocache_headers();
+		header( 'Vary: Cookie', false );
 	}
 
 	/**
@@ -287,7 +309,7 @@ class Checkflow_Steps {
 		global $wp_query;
 		$wp_query->is_404 = false;
 		status_header( 200 );
-		nocache_headers();
+		self::cache_headers();
 
 		$args = array(
 			'html'   => self::render( $funnel, $step ),

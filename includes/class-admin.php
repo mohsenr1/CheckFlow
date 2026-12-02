@@ -446,7 +446,7 @@ class Checkflow_Admin {
 					<?php self::variant_row( $i, null ); ?>
 				</div>
 				<button type="button" class="button checkflow-add-variant"><span class="dashicons dashicons-plus" aria-hidden="true"></span> <?php esc_html_e( 'Add variant', 'checkflow' ); ?></button>
-				<p class="description"><?php esc_html_e( 'Each variant can override the step content and hide the default component. Weights set the traffic split; the bar above previews it as you type.', 'checkflow' ); ?></p>
+				<p class="description"><?php esc_html_e( 'Each variant can override the step content and hide the default component. Weights set the traffic split; the bar above previews it as you type. A start or end date keeps a variant out of rotation outside its window; preview links still open it.', 'checkflow' ); ?></p>
 			</details>
 
 			<details class="checkflow-details checkflow-fieldmap">
@@ -556,6 +556,7 @@ class Checkflow_Admin {
 			$payment_rows  = self::rules_to_rows( isset( $settings['payment_rules'] ) ? $settings['payment_rules'] : array(), true );
 			$shipping_rows = self::rules_to_rows( isset( $settings['shipping_rules'] ) ? $settings['shipping_rules'] : array(), true );
 			$step_rows     = self::rules_to_rows( isset( $settings['conditions'] ) ? $settings['conditions'] : array(), false );
+			$coupon_rows   = self::coupon_rows( isset( $settings['coupon_rules'] ) ? $settings['coupon_rules'] : array() );
 			?>
 			<details class="checkflow-details" <?php echo 'checkout' === $type ? 'open' : ''; ?>>
 				<summary><span class="dashicons dashicons-filter" aria-hidden="true"></span> <?php esc_html_e( 'Fields, payment, shipping & step conditions', 'checkflow' ); ?></summary>
@@ -645,6 +646,18 @@ class Checkflow_Admin {
 				</div>
 				<button type="button" class="button checkflow-add-shippingrule"><span class="dashicons dashicons-plus" aria-hidden="true"></span> <?php esc_html_e( 'Add shipping rule', 'checkflow' ); ?></button>
 				<p class="description"><?php esc_html_e( 'Available shipping method ids:', 'checkflow' ); ?> <code><?php echo esc_html( implode( ', ', array_keys( Checkflow_Rules::shipping_choices() ) ) ); ?></code></p>
+
+				<p class="checkflow-label"><?php esc_html_e( 'Coupons', 'checkflow' ); ?></p>
+				<p class="description"><?php esc_html_e( 'When the condition matches, the coupon is applied to the cart automatically. WooCommerce coupon restrictions, usage limits and expiry still apply, and a coupon is never removed automatically.', 'checkflow' ); ?></p>
+				<div class="checkflow-couponrule-rows">
+					<?php foreach ( $coupon_rows as $cr_index => $coupon_row ) : ?>
+						<?php self::coupon_row( $i, $coupon_row, $cr_index ); ?>
+					<?php endforeach; ?>
+				</div>
+				<div class="checkflow-row-template" hidden>
+					<?php self::coupon_row( $i, null, '{{r}}' ); ?>
+				</div>
+				<button type="button" class="button checkflow-add-couponrule"><span class="dashicons dashicons-plus" aria-hidden="true"></span> <?php esc_html_e( 'Add coupon rule', 'checkflow' ); ?></button>
 
 				<p class="checkflow-label"><?php esc_html_e( 'Step conditions', 'checkflow' ); ?></p>
 				<p class="description"><?php esc_html_e( 'All conditions must match for this step to be shown. When they do not, the shopper is sent straight to the next visible step.', 'checkflow' ); ?></p>
@@ -751,8 +764,10 @@ class Checkflow_Admin {
 		$settings   = $variant ? $variant->settings : array();
 		$body       = isset( $settings['body'] ) ? $settings['body'] : '';
 		$hide       = ! empty( $settings['hide_default'] );
+		$start      = isset( $settings['schedule_start'] ) ? (string) $settings['schedule_start'] : '';
+		$end        = isset( $settings['schedule_end'] ) ? (string) $settings['schedule_end'] : '';
 		$extra      = $settings;
-		unset( $extra['body'], $extra['hide_default'] );
+		unset( $extra['body'], $extra['hide_default'], $extra['schedule_start'], $extra['schedule_end'] );
 		$weight     = $variant ? (int) $variant->weight : 50;
 		$preview    = ( $variant && $variant->id && $step ) ? Checkflow_Variants::preview_url( $step, $variant ) : '';
 		ob_start();
@@ -780,6 +795,14 @@ class Checkflow_Admin {
 				<textarea name="steps[<?php echo esc_attr( (string) $i ); ?>][variants][{{v}}][body]" rows="2" placeholder="<?php esc_attr_e( 'Leave empty to inherit the step content.', 'checkflow' ); ?>"><?php echo esc_textarea( $body ); ?></textarea>
 			</label>
 			<label class="checkflow-switch"><input type="checkbox" name="steps[<?php echo esc_attr( (string) $i ); ?>][variants][{{v}}][hide_default]" value="1" <?php checked( $hide ); ?>><span></span><?php esc_html_e( 'Hide the default component for this variant', 'checkflow' ); ?></label>
+			<div class="checkflow-grid checkflow-variant__schedule">
+				<label><?php esc_html_e( 'Starts (UTC)', 'checkflow' ); ?>
+					<input type="datetime-local" name="steps[<?php echo esc_attr( (string) $i ); ?>][variants][{{v}}][schedule_start]" value="<?php echo esc_attr( $start ? str_replace( ' ', 'T', substr( $start, 0, 16 ) ) : '' ); ?>">
+				</label>
+				<label><?php esc_html_e( 'Ends (UTC)', 'checkflow' ); ?>
+					<input type="datetime-local" name="steps[<?php echo esc_attr( (string) $i ); ?>][variants][{{v}}][schedule_end]" value="<?php echo esc_attr( $end ? str_replace( ' ', 'T', substr( $end, 0, 16 ) ) : '' ); ?>">
+				</label>
+			</div>
 			<details class="checkflow-details checkflow-details--small">
 				<summary><?php esc_html_e( 'More overrides (JSON)', 'checkflow' ); ?></summary>
 				<p class="description"><?php esc_html_e( 'Optional: override bumps, offers, field/payment/shipping rules for this variant.', 'checkflow' ); ?></p>
@@ -1244,6 +1267,72 @@ class Checkflow_Admin {
 	}
 
 	/**
+	 * Coupon rules normalized for the editor rows.
+	 *
+	 * @param array $rules Stored rules (one condition + coupon code each).
+	 * @return array[]
+	 */
+	protected static function coupon_rows( $rules ) {
+		$rows = array();
+		foreach ( (array) $rules as $rule ) {
+			if ( ! is_array( $rule ) || empty( $rule['code'] ) ) {
+				continue;
+			}
+			$value = isset( $rule['value'] ) ? $rule['value'] : '';
+			if ( is_array( $value ) ) {
+				$value = implode( ', ', $value );
+			}
+			$rows[] = array(
+				'source'   => isset( $rule['source'] ) ? (string) $rule['source'] : '',
+				'operator' => isset( $rule['operator'] ) ? (string) $rule['operator'] : 'is',
+				'value'    => (string) $value,
+				'code'     => (string) $rule['code'],
+			);
+		}
+		return $rows;
+	}
+
+	/**
+	 * Coupon rule editor row.
+	 *
+	 * @param int|string $i   Step index.
+	 * @param array|null $row Row values.
+	 * @param string|int $cr  Row placeholder.
+	 * @return void
+	 */
+	protected static function coupon_row( $i, $row, $cr = '{{r}}' ) {
+		$row      = is_array( $row ) ? $row : array();
+		$source   = isset( $row['source'] ) ? $row['source'] : '';
+		$operator = isset( $row['operator'] ) ? $row['operator'] : 'is';
+		$value    = isset( $row['value'] ) ? $row['value'] : '';
+		$code     = isset( $row['code'] ) ? $row['code'] : '';
+		$name     = 'steps[' . $i . '][coupon_rows][{{r}}]';
+		ob_start();
+		?>
+		<div class="checkflow-repeater-row checkflow-rule-row checkflow-coupon-row">
+			<label><?php esc_html_e( 'When', 'checkflow' ); ?>
+				<input type="text" class="checkflow-mono" list="checkflow-source-keys" name="<?php echo esc_attr( $name ); ?>[source]" value="<?php echo esc_attr( $source ); ?>" placeholder="cart.subtotal">
+			</label>
+			<label><?php esc_html_e( 'Operator', 'checkflow' ); ?>
+				<select name="<?php echo esc_attr( $name ); ?>[operator]">
+					<?php foreach ( Checkflow_Conditions::operators() as $op_key => $op_label ) : ?>
+						<option value="<?php echo esc_attr( $op_key ); ?>" <?php selected( $operator, $op_key ); ?>><?php echo esc_html( $op_label ); ?></option>
+					<?php endforeach; ?>
+				</select>
+			</label>
+			<label><?php esc_html_e( 'Value', 'checkflow' ); ?>
+				<input type="text" name="<?php echo esc_attr( $name ); ?>[value]" value="<?php echo esc_attr( $value ); ?>" placeholder="100">
+			</label>
+			<label><?php esc_html_e( 'Coupon code', 'checkflow' ); ?>
+				<input type="text" class="checkflow-mono" name="<?php echo esc_attr( $name ); ?>[code]" value="<?php echo esc_attr( $code ); ?>" placeholder="SAVE10">
+			</label>
+			<button type="button" class="button-link checkflow-remove-row"><span class="dashicons dashicons-trash" aria-hidden="true"></span></button>
+		</div>
+		<?php
+		echo str_replace( '{{r}}', esc_attr( (string) $cr ), ob_get_clean() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+	}
+
+	/**
 	 * Field visibility row.
 	 *
 	 * @param int|string $i     Step index.
@@ -1699,6 +1788,7 @@ class Checkflow_Admin {
 				'field_rules'     => self::parse_field_rules( $row, $errors ),
 				'payment_rules'   => self::parse_gateway_rules( $row, 'payment', $errors ),
 				'shipping_rules'  => self::parse_gateway_rules( $row, 'shipping', $errors ),
+				'coupon_rules'    => self::parse_coupon_rules( $row ),
 				'bumps'           => self::parse_repeater( $row, 'bumps', array( 'product_id', 'title', 'price', 'discount_percent', 'description', 'rules' ) ),
 				'offers'          => self::parse_repeater( $row, 'offers', array( 'product_id', 'title', 'price', 'description', 'accept_step', 'decline_step', 'rules' ) ),
 				'field_map'       => self::parse_field_map( $row ),
@@ -1747,6 +1837,15 @@ class Checkflow_Admin {
 						$variant_settings['hide_default'] = 1;
 					} else {
 						unset( $variant_settings['hide_default'] );
+					}
+					foreach ( array( 'schedule_start', 'schedule_end' ) as $schedule_key ) {
+						$raw = isset( $variant[ $schedule_key ] ) ? (string) $variant[ $schedule_key ] : '';
+						$ts  = '' !== trim( $raw ) ? Checkflow_Variants::schedule_timestamp( $raw ) : 0;
+						if ( $ts ) {
+							$variant_settings[ $schedule_key ] = gmdate( 'Y-m-d H:i:s', $ts );
+						} else {
+							unset( $variant_settings[ $schedule_key ] );
+						}
 					}
 					$variants[] = array(
 						'id'       => isset( $variant['id'] ) ? (int) $variant['id'] : 0,
@@ -2047,6 +2146,34 @@ class Checkflow_Admin {
 		}
 
 		return $clean;
+	}
+
+	/**
+	 * Parse coupon rule rows.
+	 *
+	 * Rows are flat — one condition and the coupon to apply when it matches —
+	 * so the stored shape and the editor shape are identical and a repeated
+	 * save cannot duplicate a rule.
+	 *
+	 * @param array $row Step row.
+	 * @return array
+	 */
+	protected static function parse_coupon_rules( $row ) {
+		$out = array();
+		if ( empty( $row['coupon_rows'] ) || ! is_array( $row['coupon_rows'] ) ) {
+			return $out;
+		}
+		foreach ( $row['coupon_rows'] as $item ) {
+			$rule = self::parse_rule_from_item( $item );
+			$code = isset( $item['code'] ) ? sanitize_text_field( (string) $item['code'] ) : '';
+			$code = function_exists( 'wc_format_coupon_code' ) ? wc_format_coupon_code( $code ) : $code;
+			if ( ! $rule || '' === $code ) {
+				continue;
+			}
+			$entry = array_merge( $rule, array( 'code' => $code ) );
+			$out[ md5( wp_json_encode( $entry ) ) ] = $entry;
+		}
+		return array_values( $out );
 	}
 
 	/**

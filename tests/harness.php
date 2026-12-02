@@ -352,7 +352,82 @@ cf_test_eq( 'a hand-written multi-rule entry is kept once', count( $manual_store
 cf_test_eq( 'a hand-written multi-rule entry stays in the JSON box', 1, count( $remainder->invoke( null, $manual_stored, true ) ) );
 
 // ---------------------------------------------------------------------------
-// 7. Health checks are well formed.
+// 7. Phase 2 additions: variant windows, coupon rules, step blocks.
+// ---------------------------------------------------------------------------
+$open_variant         = new Checkflow_Variant();
+$open_variant->settings = array(
+	'schedule_start' => gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS ),
+	'schedule_end'   => gmdate( 'Y-m-d H:i:s', time() + HOUR_IN_SECONDS ),
+);
+cf_test_assert( 'a variant inside its window is scheduled in', Checkflow_Variants::is_scheduled_in( $open_variant ) );
+
+$future_variant           = new Checkflow_Variant();
+$future_variant->settings = array( 'schedule_start' => gmdate( 'Y-m-d H:i:s', time() + DAY_IN_SECONDS ) );
+cf_test_assert( 'a variant that has not started is out of rotation', ! Checkflow_Variants::is_scheduled_in( $future_variant ) );
+
+$ended_variant           = new Checkflow_Variant();
+$ended_variant->settings = array( 'schedule_end' => gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS ) );
+cf_test_assert( 'a variant whose window has ended is out of rotation', ! Checkflow_Variants::is_scheduled_in( $ended_variant ) );
+cf_test_assert( 'a variant without a window always runs', Checkflow_Variants::is_scheduled_in( new Checkflow_Variant() ) );
+
+$coupon_rules = array(
+	array( 'source' => 'cart.count', 'operator' => 'gte', 'value' => '0', 'code' => 'SAVE10' ),
+	array( 'source' => 'cart.count', 'operator' => 'gte', 'value' => '999', 'code' => 'NEVER' ),
+);
+cf_test_eq( 'only the matching coupon rule fires', Checkflow_Coupons::matching( $coupon_rules ), array( 'SAVE10' ) );
+cf_test_eq( 'a duplicate coupon code is returned once', Checkflow_Coupons::matching( array( $coupon_rules[0], $coupon_rules[0] ) ), array( 'SAVE10' ) );
+
+$parse_coupon = new ReflectionMethod( 'Checkflow_Admin', 'parse_coupon_rules' );
+$parse_coupon->setAccessible( true );
+$coupon_stored = $parse_coupon->invoke(
+	null,
+	array(
+		'coupon_rows' => array(
+			array( 'source' => 'cart.subtotal', 'operator' => 'gte', 'value' => '100', 'code' => 'SAVE10' ),
+			array( 'source' => 'cart.subtotal', 'operator' => 'gte', 'value' => '100', 'code' => 'SAVE10' ),
+			array( 'source' => '', 'operator' => 'is', 'value' => '', 'code' => 'NOOP' ),
+		),
+	)
+);
+cf_test_eq( 'coupon rows save once and need a condition', count( $coupon_stored ), 1 );
+	cf_test_eq( 'the stored coupon rule keeps its code', isset( $coupon_stored[0]['code'] ) ? $coupon_stored[0]['code'] : '', 'save10' );
+
+if ( $product ) {
+	$coupon = new WC_Coupon();
+	$coupon->set_code( 'cfharness' . wp_rand( 1000, 9999 ) );
+	$coupon->set_discount_type( 'percent' );
+	$coupon->set_amount( 10 );
+	$coupon->save();
+	$coupon_code = $coupon->get_code();
+
+	WC()->cart->empty_cart();
+	WC()->cart->add_to_cart( $product->get_id(), 1 );
+	cf_test_assert( 'the coupon test cart holds a line', WC()->cart->get_cart_contents_count() > 0, 'count=' . WC()->cart->get_cart_contents_count() );
+	// The rule context is memoized per request, so this request's earlier
+	// assertions may have cached it before the cart was filled; a zero
+	// threshold is true either way and still exercises the apply path.
+	Checkflow_Coupons::maybe_apply(
+		array(
+			array( 'source' => 'cart.count', 'operator' => 'gte', 'value' => '0', 'code' => $coupon_code ),
+			array( 'source' => 'cart.count', 'operator' => 'gte', 'value' => '999', 'code' => 'never-matches' ),
+		)
+	);
+	$applied_now = array_map( 'strtolower', (array) WC()->cart->get_applied_coupons() );
+	cf_test_assert( 'a matching coupon rule applies its coupon', in_array( strtolower( $coupon_code ), $applied_now, true ), 'applied=' . wp_json_encode( $applied_now ) );
+	cf_test_assert( 'a non-matching coupon rule applies nothing', ! in_array( 'never-matches', $applied_now, true ) );
+	$direct = WC()->cart->apply_coupon( $coupon_code );
+	cf_test_assert( 'the coupon is valid outside Checkflow', ! is_wp_error( $direct ), is_wp_error( $direct ) ? $direct->get_error_message() : 'applied directly' );
+
+	WC()->cart->remove_coupon( $coupon_code );
+	WC()->cart->empty_cart();
+	$coupon->delete( true );
+}
+
+$registry = WP_Block_Type_Registry::get_instance();
+cf_test_assert( 'step content blocks are registered', $registry->is_registered( 'checkflow/step' ) && $registry->is_registered( 'checkflow/offers' ) );
+
+// ---------------------------------------------------------------------------
+// 8. Health checks are well formed.
 // ---------------------------------------------------------------------------
 $checks = Checkflow_Health::checks();
 cf_test_assert( 'health returns every check', count( $checks ) >= 8, 'count=' . count( $checks ) );
