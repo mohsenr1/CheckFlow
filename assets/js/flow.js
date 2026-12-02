@@ -137,17 +137,80 @@
 		return node;
 	}
 
-	function edgePath( from, to ) {
-		var x1 = from.x + nodeW;
-		var y1 = from.y + nodeH / 2;
-		var x2 = to.x;
-		var y2 = to.y + nodeH / 2;
-		if ( x2 < x1 ) {
-			var drop = Math.max( 60, nodeH + 30 );
-			return 'M' + x1 + ',' + y1 + ' C' + ( x1 + 70 ) + ',' + ( y1 + drop ) + ' ' + ( x2 - 70 ) + ',' + ( y2 + drop ) + ' ' + x2 + ',' + y2;
+	// Pick the side of each node the link should leave from and arrive at:
+	// rows that sit above or below each other connect top-to-bottom, everything
+	// else connects left-to-right. This keeps links out of the nodes and stops
+	// them looping off the canvas.
+	function edgeGeometry( from, to ) {
+		var fcx = from.x + nodeW / 2;
+		var fcy = from.y + nodeH / 2;
+		var tcx = to.x + nodeW / 2;
+		var tcy = to.y + nodeH / 2;
+		var dx  = tcx - fcx;
+		var dy  = tcy - fcy;
+		var bend;
+
+		if ( Math.abs( dy ) >= nodeH * 1.15 ) {
+			var down = dy > 0;
+			var y1 = down ? from.y + nodeH : from.y;
+			var y2 = down ? to.y : to.y + nodeH;
+			bend = Math.max( 24, Math.abs( y2 - y1 ) / 2 );
+			return {
+				x1: fcx,
+				y1: y1,
+				c1x: fcx,
+				c1y: down ? y1 + bend : y1 - bend,
+				c2x: tcx,
+				c2y: down ? y2 - bend : y2 + bend,
+				x2: tcx,
+				y2: y2
+			};
 		}
-		var curve = Math.max( 40, ( x2 - x1 ) / 2 );
-		return 'M' + x1 + ',' + y1 + ' C' + ( x1 + curve ) + ',' + y1 + ' ' + ( x2 - curve ) + ',' + y2 + ' ' + x2 + ',' + y2;
+
+		// A link that points back along the same row would cut through every
+		// card in between, so it loops underneath the row instead.
+		if ( dx < 0 ) {
+			var dip = Math.max( 34, nodeH / 2 );
+			var floor = Math.max( from.y + nodeH, to.y + nodeH ) + dip;
+			return {
+				x1: fcx,
+				y1: from.y + nodeH,
+				c1x: fcx,
+				c1y: floor,
+				c2x: tcx,
+				c2y: floor,
+				x2: tcx,
+				y2: to.y + nodeH
+			};
+		}
+
+		var x1 = from.x + nodeW;
+		var x2 = to.x;
+		bend = Math.max( 24, Math.abs( x2 - x1 ) / 2 );
+		return {
+			x1: x1,
+			y1: fcy,
+			c1x: x1 + bend,
+			c1y: fcy,
+			c2x: x2 - bend,
+			c2y: tcy,
+			x2: x2,
+			y2: tcy
+		};
+	}
+
+	function edgePath( from, to ) {
+		var geo = edgeGeometry( from, to );
+		return 'M' + geo.x1 + ',' + geo.y1 + ' C' + geo.c1x + ',' + geo.c1y + ' ' + geo.c2x + ',' + geo.c2y + ' ' + geo.x2 + ',' + geo.y2;
+	}
+
+	// Midpoint of the curve, so a branch label sits on its own link instead of
+	// halfway between the two nodes.
+	function edgeMidpoint( geo ) {
+		return {
+			x: 0.125 * geo.x1 + 0.375 * geo.c1x + 0.375 * geo.c2x + 0.125 * geo.x2,
+			y: 0.125 * geo.y1 + 0.375 * geo.c1y + 0.375 * geo.c2y + 0.125 * geo.y2
+		};
 	}
 
 	function render() {
@@ -169,6 +232,8 @@
 			maxX = Math.max( maxX, node.position.x + nodeW + padX );
 			maxY = Math.max( maxY, node.position.y + nodeH + padY );
 		} );
+		// Back links loop below their row; leave room for the curve and its arrow.
+		maxY += 40;
 
 		svgEl = el( 'svg', {
 			class: 'checkflow-flow__svg',
@@ -221,9 +286,14 @@
 				branchPath.setAttribute( 'data-kind', 'branch' );
 				branches.appendChild( branchPath );
 
-				var midX = ( node.position.x + nodeW + branchTarget.position.x ) / 2;
-				var midY = ( node.position.y + branchTarget.position.y ) / 2 + nodeH / 2 - 6;
-				branches.appendChild( label( midX, midY, repeat( branch.label || i18n.branch || 'Branch', 20 ), 'checkflow-flow__edge-label' ) );
+				var branchGeo = edgeGeometry( node.position, branchTarget.position );
+				var branchMid = edgeMidpoint( branchGeo );
+				var upright    = Math.abs( branchGeo.x2 - branchGeo.x1 ) < 1;
+				var branchText = label( branchMid.x + ( upright ? 8 : 0 ), branchMid.y + ( upright ? 4 : -6 ), repeat( branch.label || i18n.branch || 'Branch', 20 ), 'checkflow-flow__edge-label' );
+				if ( upright ) {
+					branchText.style.textAnchor = 'start';
+				}
+				branches.appendChild( branchText );
 			} );
 		} );
 
@@ -267,9 +337,12 @@
 		if ( ! scale || ! isFinite( scale ) ) {
 			scale = 1;
 		}
+		// preserveAspectRatio is xMidYMin, so spare room is split left/right and
+		// the drawing is pinned to the top; subtracting half the spare height
+		// made drags drift once the diagram was taller than it was wide.
 		return {
 			x: ( event.clientX - rect.left - ( rect.width - box.width * scale ) / 2 ) / scale,
-			y: ( event.clientY - rect.top - ( rect.height - box.height * scale ) / 2 ) / scale
+			y: ( event.clientY - rect.top ) / scale
 		};
 	}
 
@@ -359,8 +432,13 @@
 	document.addEventListener( 'pointerup', function ( event ) {
 		if ( link ) {
 			var target = nodeAt( event );
+			if ( ghost && ghost.parentNode ) {
+				ghost.parentNode.removeChild( ghost );
+			}
+			ghost = null;
 			if ( target ) {
 				setNext( link.from.id, target.getAttribute( 'data-id' ) );
+				render();
 			}
 			link = null;
 			return;

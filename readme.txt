@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.5.3
+Stable tag: 0.5.4
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -64,6 +64,11 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed) and captured checkout carts. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.5.4 =
+* Flow diagram links now leave and join the nearest side of each step: a link to a step on another row drops into its top or rises into its bottom, and a link that points back along a row loops underneath the cards instead of running through them. Branch labels sit on their own link and beside it when the link is vertical.
+* Dropping a link redraws the diagram straight away and clears the preview line, which previously stayed on the canvas until the next edit.
+* The preview line follows the pointer when the diagram is wider than it is tall.
 
 = 0.5.3 =
 * Per-variant scheduling: a variant can carry a UTC start and end date. Outside that window it takes no new visitors, while preview links still open it; when every variant is closed the step falls back to its default content.

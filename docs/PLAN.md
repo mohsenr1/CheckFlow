@@ -262,6 +262,11 @@ clears it, and branch edges come from the step's branch rows (double-click
 removes the branch). Nothing is persisted through a second endpoint, so saving
 the funnel save exactly what the diagram shows.
 
+Edges leave and enter the nearest side of each node — top/bottom when the target
+sits on another row, a loop underneath the row for a link that points backwards —
+so a link never runs through the cards between its ends. A dropped link redraws
+the diagram immediately, and branch labels ride their own curve.
+
 ## 11. Admin UX
 
 **Checkflow → Funnels** — list with journey preview, status, priority.

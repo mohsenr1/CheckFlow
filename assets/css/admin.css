@@ -676,6 +676,11 @@
 .checkflow-flow__edge-label {
 	font-size: 11px;
 	fill: #5b21b6;
+	text-anchor: middle;
+	paint-order: stroke;
+	stroke: #fbfcfe;
+	stroke-width: 3px;
+	stroke-linejoin: round;
 }
 
 #checkflow-flow-arrow path {
