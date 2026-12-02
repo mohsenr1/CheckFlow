@@ -138,6 +138,7 @@ class Checkflow_Schema {
 				attempts int(11) NOT NULL DEFAULT 0,
 				channel varchar(20) NOT NULL DEFAULT '',
 				updated_at datetime NOT NULL DEFAULT '0000-00-00 00:00:00',
+				token varchar(64) NOT NULL DEFAULT '',
 				reminded_at datetime NULL DEFAULT NULL,
 				recovered_order_id bigint(20) unsigned NOT NULL DEFAULT 0,
 				PRIMARY KEY  (id),
@@ -147,6 +148,12 @@ class Checkflow_Schema {
 		);
 
 		self::migrate_events_to_utc();
+
+		// Rows written before the resume token column existed need one, or
+		// their reminder links cannot be authorised.
+		if ( class_exists( 'Checkflow_Recovery' ) ) {
+			Checkflow_Recovery::backfill_tokens();
+		}
 
 		update_option( 'checkflow_db_version', CHECKFLOW_DB_VERSION );
 	}

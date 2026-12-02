@@ -188,6 +188,26 @@ class Checkflow_Recovery {
 	}
 
 	/**
+	 * Fill the resume token for rows captured before the column was added.
+	 *
+	 * @return void
+	 */
+	public static function backfill_tokens() {
+		global $wpdb;
+		$table = Checkflow_Schema::table( 'recoveries' );
+		$rows  = $wpdb->get_results( "SELECT id, session_id FROM {$table} WHERE token = '' LIMIT 1000" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		foreach ( (array) $rows as $row ) {
+			$wpdb->update(
+				$table,
+				array( 'token' => self::token( $row->session_id ) ),
+				array( 'id' => (int) $row->id ),
+				array( '%s' ),
+				array( '%d' )
+			);
+		}
+	}
+
+	/**
 	 * Send reminders for carts that have been idle long enough.
 	 *
 	 * @return void

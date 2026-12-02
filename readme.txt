@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.5.1
+Stable tag: 0.5.2
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -62,6 +62,9 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed) and captured checkout carts. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.5.2 =
+* Abandoned checkout recovery works again on an existing install: the recoveries table was created without the resume-token column that capture, reminders and the resume link all use, so every snapshot failed to save and no reminder link could be authorised. The column is now part of the schema, is added in place on upgrade, and rows captured before the fix get their token backfilled.
 
 = 0.5.1 =
 * Saving a funnel no longer duplicates its payment, shipping or step-condition rules. The advanced JSON boxes used to be prefilled with every stored rule, including the ones the rows above already showed, and the next save appended the rows to them again — so each save added another copy. Now those boxes hold only the rules the builder cannot show as rows, and a save merges the two halves with duplicates removed, so the stored rules stop growing. A funnel that already collected duplicates collapses back to one of each the next time it is saved, and deleting a builder row now actually removes the rule.
