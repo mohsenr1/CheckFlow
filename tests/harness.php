@@ -477,6 +477,27 @@ cf_test_assert(
 	'source=' . Checkflow_Attribution::source()
 );
 
+// ---------------------------------------------------------------------------
+// 26b. Skip conditions remove a step; show conditions still gate it.
+// ---------------------------------------------------------------------------
+$skip_step       = new Checkflow_Step();
+$skip_step->key  = 'upsell';
+$skip_step->settings = array(
+	'skip_conditions' => array( 'all' => array( array( 'source' => 'data.plan', 'operator' => 'is', 'value' => 'free' ) ) ),
+);
+$show_step       = new Checkflow_Step();
+$show_step->key  = 'pro_offer';
+$show_step->settings = array(
+	'conditions' => array( 'all' => array( array( 'source' => 'data.plan', 'operator' => 'is', 'value' => 'pro' ) ) ),
+);
+$step_context          = Checkflow_Conditions::context();
+$step_context['data']  = array( 'plan' => 'free' );
+cf_test_assert( 'a matching skip condition hides the step', false === Checkflow_Conditions::step_matches( $skip_step, $step_context ), 'plan=free' );
+cf_test_assert( 'a non-matching show condition hides the step', false === Checkflow_Conditions::step_matches( $show_step, $step_context ), 'plan=free' );
+$step_context['data'] = array( 'plan' => 'pro' );
+cf_test_assert( 'a non-matching skip condition keeps the step', true === Checkflow_Conditions::step_matches( $skip_step, $step_context ), 'plan=pro' );
+cf_test_assert( 'a matching show condition keeps the step', true === Checkflow_Conditions::step_matches( $show_step, $step_context ), 'plan=pro' );
+
 $wpdb->delete( $events_table, array( 'funnel_id' => $source_funnel ) );
 
 // ---------------------------------------------------------------------------

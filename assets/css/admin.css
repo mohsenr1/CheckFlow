@@ -796,3 +796,135 @@
 .checkflow-flow__node.is-linking rect { stroke: #2271b1; stroke-width: 3; }
 .checkflow-flow__status { min-height: 1.4em; margin-top: 6px; }
 .checkflow-export { margin-left: 8px; }
+
+/* --------------------------------------------------------------------------
+ * Condition builder: one sentence per rule, picked from lists.
+ * ------------------------------------------------------------------------ */
+.checkflow-condition-row {
+	display: block;
+	padding: 10px 12px;
+	border: 1px solid #dcdcde;
+	border-radius: 8px;
+	background: #fff;
+}
+
+.checkflow-condition-row + .checkflow-condition-row {
+	margin-top: 8px;
+}
+
+.checkflow-condition {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 8px;
+}
+
+.checkflow-condition__prefix {
+	font-weight: 600;
+	color: #50575e;
+	font-size: 12px;
+	text-transform: uppercase;
+	letter-spacing: 0.02em;
+}
+
+.checkflow-condition__source-wrap {
+	flex: 1 1 220px;
+	min-width: 180px;
+	display: flex;
+	gap: 6px;
+}
+
+.checkflow-condition__source-wrap select {
+	flex: 1 1 auto;
+	max-width: 100%;
+}
+
+.checkflow-condition__custom[hidden] {
+	display: none;
+}
+
+.checkflow-condition__op,
+.checkflow-condition__value,
+.checkflow-condition__action,
+.checkflow-condition__field-pick,
+.checkflow-condition__code {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	margin: 0;
+}
+
+.checkflow-condition__code span,
+.checkflow-condition__targets-label {
+	font-size: 12px;
+	color: #50575e;
+}
+
+.checkflow-condition__targets {
+	display: flex;
+	align-items: flex-start;
+	gap: 6px;
+	flex: 1 1 100%;
+}
+
+.checkflow-condition__targets select {
+	min-width: 240px;
+	max-width: 420px;
+}
+
+.checkflow-condition__summary {
+	margin: 6px 0 0;
+	padding: 4px 8px;
+	border-radius: 5px;
+	background: #f0f6fc;
+	color: #0a4b78;
+	font-size: 12px;
+}
+
+.checkflow-condition__summary[hidden] {
+	display: none;
+}
+
+.checkflow-condition__value[hidden] {
+	display: none;
+}
+
+.checkflow-shortcodes {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	margin: 6px 0 12px;
+}
+
+.checkflow-shortcodes .description {
+	flex: 1 1 100%;
+	margin: 0;
+}
+
+.checkflow-conditions .checkflow-label {
+	margin-top: 14px;
+}
+
+.checkflow-pill--muted {
+	background: #f0f0f1;
+	color: #50575e;
+}
+
+.checkflow-pill--warn {
+	background: #fcf0e4;
+	color: #8a4b00;
+}
+
+.checkflow-flow__edge.is-skip {
+	stroke: #b26a00;
+	stroke-dasharray: 5 5;
+}
+
+.checkflow-flow__edge-label.is-skip {
+	fill: #8a4b00;
+}
+
+.checkflow-flow__node.has-skips rect {
+	stroke-dasharray: 6 4;
+}

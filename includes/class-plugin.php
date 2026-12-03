@@ -71,6 +71,7 @@ class Checkflow_Plugin {
 		Checkflow_Blocks::boot();
 		Checkflow_Privacy::boot();
 		Checkflow_Shortcodes::boot();
+		Checkflow_Invoice::boot();
 		Checkflow_Assets::boot();
 		Checkflow_Rest::boot();
 

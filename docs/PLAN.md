@@ -230,7 +230,7 @@ Applied to:
 
 | target | hook | format |
 | --- | --- | --- |
-| step visibility | `Checkflow_Funnel::next_step()` + `Checkflow_Branches::maybe_skip_step()` | `settings.conditions` |
+| step visibility | `Checkflow_Funnel::next_step()` + `Checkflow_Branches::maybe_skip_step()` | `settings.conditions` (show when all match) and `settings.skip_conditions` (hide when any matches) |
 | order bumps | per bump | `bump.rules` |
 | offers | per offer | `offer.rules` |
 | payment gateways | `woocommerce_available_payment_gateways` | `[{"rules":…,"hide":["cod"],"allow":[]}]` |
@@ -271,11 +271,17 @@ the diagram immediately, and branch labels ride their own curve.
 
 **Checkflow → Funnels** — list with journey preview, status, priority.
 **Editor** — funnel identity + override switches, login wall/provider matrix, a
-flow diagram of the journey, then step cards: key, title, type, page assignment,
-content, next step, collapsible sections for bumps, offers, A/B variants,
-field/payment/shipping/step rule rows, with add / remove repeaters and
-icon-labelled controls. Advanced JSON is still available for custom fields and
-hand-written rule sets.
+flow diagram of the journey, then step cards: title, type, page assignment,
+content (with shortcode chips), next step, a Conditions panel with separate
+“skip this step when” and “show this step only when” lists, and collapsible
+sections for bumps, offers, A/B variants and field/payment/shipping/coupon
+rules. Every condition is a sentence built from dropdowns — source, operator,
+value — and step targets are dropdowns instead of keys. The step key auto-fills
+from the title. Advanced JSON is still available for custom fields and
+hand-written rule sets. The diagram shows each conditional step's rule and
+draws the dashed bypass a skip rule creates.
+**Invoice** — Settings → Invoice designs the `[checkflow_invoice]` / 
+`[checkflow_invoice_button]` output (heading, accent, logo, SKU, footer, note).
 **Statistics** — KPI cards, per-step tables, per-variant traffic bars, CVR,
 uplift and confidence.
 **Settings** — SMS gateway (log/HTTP) with header+body templates, JWT config,
@@ -452,6 +458,71 @@ shipping, coupons or branches for the rest of the visit. Rows written before
 0.6.0 keep an empty source and are reported as “Unknown” rather than being
 folded into direct traffic.
 
+## 15c. 0.7.0 — phase 4: builder UX (research, design, implementation)
+
+### What the audit found
+
+The builder exposed the condition engine's schema instead of the author's job.
+Five problems accounted for most of the friction:
+
+1. **Typing machine keys.** “When” was a free-text field with a datalist of
+   source ids (`data.plan`, `cart.subtotal`). Authors had to know that an
+   answer on step 1 is stored as `data.<field>`, and the field-condition hint
+   named the bare checkout key (`billing_company`) even though rules read
+   `data.billing_company`, so a correct-looking rule silently never matched.
+2. **Only positive rules.** Step conditions meant “show when”, so the common
+   mental model (“skip the upsell for free plans”) required inverting the
+   operator and hoping. There was no way to read a rule as its author thinks.
+3. **Rules were buried.** Step conditions lived inside a panel named “Fields,
+   payment, shipping & step conditions”, below a 22-row field table, three
+   other rule lists and an advanced JSON block.
+4. **The diagram was decorative.** A conditional step showed “◆ 2”; the rule,
+   and the bypass it creates, were invisible.
+5. **Typing where a choice exists.** Next step, branch target, offer target,
+   entry step, gateways and shipping rates were free-text inputs that accepted
+   typos; step keys had to be invented; invoice/receipt copy had to be built
+   by hand.
+
+### Design decisions
+
+* **One sentence per rule.** A row reads left to right:
+  `If [source ▾] [operator ▾] [value ▾]`. Sources are grouped by where the
+  answer comes from: each step's collected fields first (“Answers ·
+  Survey”), then checkout fields, cart, customer, location, request, traffic,
+  time, current step and order. The value control is a dropdown built from
+  the selected source's own options (field options, countries, Yes/No) and
+  falls back to text for free values, comma-separated for “is one of”.
+  A summary line restates the rule in words and feeds the diagram.
+* **Show and skip are siblings.** “Skip this step when…” is stored as
+  `settings.skip_conditions` and evaluated before `conditions` in
+  `Checkflow_Conditions::step_matches()`: any match removes the step; show
+  rules keep the “all must match” semantics. Both accept `data.<field>` from
+  any earlier step, so a field on any step can decide a later step. Field
+  conditions stay field-local (“Show [field] when …”).
+* **Pick, don't type.** Step targets are dropdowns of the funnel's steps,
+  with a “(missing step)” marker for stale keys. Payment and shipping targets
+  are multi-selects of the store's gateways and zone rates. The step key
+  auto-slugs from the title until edited. Advanced JSON stays available for
+  rule shapes the rows cannot express, and both editors remain disjoint on
+  save.
+* **The diagram shows the rules.** Conditional nodes carry the first rule as
+  a badge (full rule on hover, and in the accessible name), and skip rules
+  draw a dashed bypass from the step before to the step after, labelled with
+  the rule.
+* **Invoices are content, not code.** `[checkflow_invoice]` renders the order
+  with the design configured under Settings → Invoice (heading, accent,
+  logo, SKU, footer, note); `[checkflow_invoice_button]` adds the print /
+  save-as-PDF action alone. Both work on any builder page and appear as
+  one-click chips in the step content editor. Access requires the order key,
+  the order's customer or a manager.
+
+### Not done yet (next UX pass)
+
+* Evaluate a rule against a real session from the editor (“test this rule”).
+* Drag-to-connect on the diagram writing `skip_conditions` directly.
+* Named, reusable rule sets shared across steps.
+* Server-side PDF generation (print / save-as-PDF is the current path).
+
 ## 16. File map
 
 ```
@@ -479,6 +550,7 @@ includes/class-events.php     analytics writes + retention
 includes/class-stats.php      KPIs, per-variant stats, z-test
 includes/class-resolver.php   current funnel/step + WooCommerce conditionals
 includes/class-steps.php      shell/content/progress/gate rendering
+includes/class-invoice.php    printable invoice shortcodes
 includes/class-router.php     rewrites + native page redirects
 includes/class-shortcodes.php builder shortcodes
 includes/class-rest.php       REST endpoints

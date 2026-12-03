@@ -81,6 +81,9 @@
 				return branch.redirect;
 			} );
 
+			var showRows = Array.prototype.slice.call( card.querySelectorAll( '.checkflow-stepcond-rows .checkflow-rule-row' ) );
+			var skipRows = Array.prototype.slice.call( card.querySelectorAll( '.checkflow-skipcond-rows .checkflow-rule-row' ) );
+
 			return {
 				card: card,
 				id: String( card.getAttribute( 'data-index' ) || index ),
@@ -90,7 +93,10 @@
 				type: value( card, '[type]' ) || 'custom',
 				next: value( card, '[next_step]' ).trim(),
 				branches: branches,
-				conditions: card.querySelectorAll( '.checkflow-stepcond-rows .checkflow-rule-row' ).length,
+				conditions: showRows.length,
+				conditionText: rowSummary( showRows[ 0 ] ),
+				skips: skipRows.length,
+				skipText: rowSummary( skipRows[ 0 ] ),
 				position: null
 			};
 		} );
@@ -103,6 +109,28 @@
 				node.position = autoPosition( index );
 			}
 		} );
+	}
+
+	// The condition row writes a plain-English summary; read it so the
+	// diagram shows the rule, not just a count.
+	function rowSummary( row ) {
+		if ( ! row ) {
+			return '';
+		}
+		var stored = row.getAttribute( 'data-condition-summary-text' );
+		if ( stored ) {
+			return stored;
+		}
+		var source = row.querySelector( '[data-condition-source]' );
+		var operator = row.querySelector( '[data-condition-operator]' );
+		var input = row.querySelector( '[data-condition-value]' );
+		if ( ! source || ! source.value ) {
+			return '';
+		}
+		var label = source.options[ source.selectedIndex ] ? source.options[ source.selectedIndex ].textContent : source.value;
+		var op = operator && operator.options[ operator.selectedIndex ] ? operator.options[ operator.selectedIndex ].textContent : '';
+		var val = input ? input.value : '';
+		return 'If ' + label + ' ' + op + ( val ? ' ' + val : '' );
 	}
 
 	function autoPosition( index ) {
@@ -252,8 +280,37 @@
 		var branches = el( 'g', { class: 'checkflow-flow__edges checkflow-flow__edges--branch' } );
 		var implicit = el( 'g', { class: 'checkflow-flow__edges checkflow-flow__edges--implicit' } );
 
+		var skips = el( 'g', { class: 'checkflow-flow__edges checkflow-flow__edges--skip' } );
+
 		nodes.forEach( function ( node, index ) {
 			var target = node.next ? byKey( node.next ) : nodes[ index + 1 ];
+
+			// A skip rule removes this step: draw the bypass from the step
+			// before it to whatever would follow, so the false path is visible.
+			if ( node.skips ) {
+				var previous = null;
+				nodes.forEach( function ( other ) {
+					if ( other.next === node.key ) {
+						previous = other;
+					}
+				} );
+				if ( ! previous && index > 0 ) {
+					previous = nodes[ index - 1 ];
+				}
+				if ( previous && target && target !== previous && target !== node ) {
+					var skipPath = el( 'path', {
+						d: edgePath( previous.position, target.position ),
+						class: 'checkflow-flow__edge is-skip',
+						'marker-end': 'url(#checkflow-flow-arrow-branch)'
+					} );
+					skipPath.setAttribute( 'data-kind', 'skip' );
+					skips.appendChild( skipPath );
+					var skipGeo = edgeGeometry( previous.position, target.position );
+					var skipMid = edgeMidpoint( skipGeo );
+					skips.appendChild( label( skipMid.x, skipMid.y - 6, repeat( node.skipText || i18n.skip || 'Skip', 22 ), 'checkflow-flow__edge-label is-skip' ) );
+				}
+			}
+
 			if ( ! target || target === node ) {
 				return;
 			}
@@ -298,24 +355,31 @@
 		} );
 
 		svgEl.appendChild( implicit );
+		svgEl.appendChild( skips );
 		svgEl.appendChild( edges );
 		svgEl.appendChild( branches );
 
 		var group = el( 'g', { class: 'checkflow-flow__nodes' } );
 		nodes.forEach( function ( node ) {
 			var g = el( 'g', {
-				class: 'checkflow-flow__node checkflow-flow__node--' + node.type + ( node.conditions ? ' has-conditions' : '' ),
+				class: 'checkflow-flow__node checkflow-flow__node--' + node.type + ( node.conditions || node.skips ? ' has-conditions' : '' ) + ( node.skips ? ' has-skips' : '' ),
 				transform: 'translate(' + node.position.x + ',' + node.position.y + ')',
 				'data-id': node.id,
 				tabindex: '0',
 				role: 'button',
-				'aria-label': node.title + ' — ' + node.type + ', next: ' + ( node.next || 'none' )
+				'aria-label': node.title + ' — ' + node.type + ', next: ' + ( node.next || 'none' ) +
+					( node.conditionText ? '. Show when: ' + node.conditionText : '' ) +
+					( node.skipText ? '. Skip when: ' + node.skipText : '' )
 			} );
 			g.appendChild( el( 'rect', { width: nodeW, height: nodeH, rx: 10, ry: 10 } ) );
+			var title = el( 'title' );
+			title.textContent = node.title + ( node.conditionText ? '\nShow when: ' + node.conditionText : '' ) + ( node.skipText ? '\nSkip when: ' + node.skipText : '' );
+			g.appendChild( title );
 			g.appendChild( label( 16, 26, repeat( node.title, 24 ), 'checkflow-flow__node-title' ) );
 			g.appendChild( label( 16, 46, repeat( node.type + ' · ' + node.key, 30 ), 'checkflow-flow__node-meta' ) );
-			if ( node.conditions ) {
-				g.appendChild( label( 16, 62, '◆ ' + node.conditions, 'checkflow-flow__node-flag' ) );
+			if ( node.conditionText || node.skipText ) {
+				var flagText = node.skipText ? '⤼ ' + node.skipText : '◆ ' + node.conditionText;
+				g.appendChild( label( 16, 62, repeat( flagText, 28 ), 'checkflow-flow__node-flag' ) );
 			}
 			g.appendChild( el( 'circle', { cx: nodeW, cy: nodeH / 2, r: 7, class: 'checkflow-flow__port' } ) );
 			group.appendChild( g );

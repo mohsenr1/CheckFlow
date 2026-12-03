@@ -376,10 +376,20 @@ class Checkflow_Conditions {
 		}
 		$variant  = Checkflow_Variants::for_step( $step );
 		$settings = $step->settings_for( $variant );
+		$resolved = $context ? $context : self::context();
+
+		// "Skip this step when …" is the inverse of "show this step when …",
+		// so the two read naturally in the builder and can be combined.
+		if ( ! empty( $settings['skip_conditions'] ) && is_array( $settings['skip_conditions'] ) ) {
+			if ( self::evaluate( $settings['skip_conditions'], $resolved ) ) {
+				return false;
+			}
+		}
+
 		if ( empty( $settings['conditions'] ) || ! is_array( $settings['conditions'] ) ) {
 			return true;
 		}
-		return self::evaluate( $settings['conditions'], $context ? $context : self::context() );
+		return self::evaluate( $settings['conditions'], $resolved );
 	}
 
 	/**

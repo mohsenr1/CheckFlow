@@ -829,3 +829,210 @@
 .checkflow-blocks-bump__name { font-weight: 600; }
 .checkflow-blocks-bump__desc { font-size: .875em; opacity: .75; }
 .checkflow-blocks-bump__price { white-space: nowrap; font-weight: 600; }
+
+/* --------------------------------------------------------------------------
+ * Invoice shortcode: [checkflow_invoice]
+ * ------------------------------------------------------------------------ */
+.checkflow-invoice {
+	--checkflow-invoice-accent: #0b5cff;
+	margin: 24px 0;
+	color: #1d2327;
+}
+
+.checkflow-invoice__sheet {
+	border: 1px solid #dcdcde;
+	border-radius: 12px;
+	background: #fff;
+	padding: 28px 30px;
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.checkflow-invoice__head {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 16px;
+	align-items: flex-start;
+	justify-content: space-between;
+	border-bottom: 3px solid var(--checkflow-invoice-accent);
+	padding-bottom: 16px;
+	margin-bottom: 18px;
+}
+
+.checkflow-invoice__brand {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+.checkflow-invoice__logo img {
+	max-height: 56px;
+	width: auto;
+}
+
+.checkflow-invoice__store {
+	font-size: 18px;
+}
+
+.checkflow-invoice__title {
+	text-align: end;
+}
+
+.checkflow-invoice__title h2 {
+	margin: 0;
+	font-size: 26px;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--checkflow-invoice-accent);
+}
+
+.checkflow-invoice__number {
+	margin: 4px 0 0;
+	font-size: 14px;
+}
+
+.checkflow-invoice__number span {
+	color: #646970;
+	margin-inline-end: 4px;
+}
+
+.checkflow-invoice__meta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 18px 32px;
+	margin-bottom: 18px;
+	font-size: 14px;
+}
+
+.checkflow-invoice__label {
+	display: block;
+	font-size: 11px;
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+	color: #646970;
+	margin-bottom: 2px;
+}
+
+.checkflow-invoice__parties {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 18px 48px;
+	margin-bottom: 20px;
+}
+
+.checkflow-invoice__parties address {
+	font-style: normal;
+	line-height: 1.55;
+}
+
+.checkflow-invoice__items {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 14px;
+}
+
+.checkflow-invoice__items th,
+.checkflow-invoice__items td {
+	padding: 10px 8px;
+	border-bottom: 1px solid #e5e5e5;
+	text-align: start;
+	vertical-align: top;
+}
+
+.checkflow-invoice__items thead th {
+	font-size: 11px;
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+	color: #646970;
+	border-bottom: 2px solid #dcdcde;
+}
+
+.checkflow-invoice__num {
+	text-align: end !important;
+	white-space: nowrap;
+}
+
+.checkflow-invoice__item-meta {
+	font-size: 12px;
+	color: #646970;
+}
+
+.checkflow-invoice__totals {
+	display: flex;
+	justify-content: flex-end;
+	margin-top: 16px;
+}
+
+.checkflow-invoice__totals table {
+	min-width: 260px;
+	border-collapse: collapse;
+	font-size: 14px;
+}
+
+.checkflow-invoice__totals th,
+.checkflow-invoice__totals td {
+	padding: 6px 8px;
+	text-align: start;
+	font-weight: 400;
+}
+
+.checkflow-invoice__totals td {
+	text-align: end;
+	white-space: nowrap;
+}
+
+.checkflow-invoice__grand th,
+.checkflow-invoice__grand td {
+	border-top: 2px solid var(--checkflow-invoice-accent);
+	font-weight: 700;
+	font-size: 16px;
+	padding-top: 10px;
+}
+
+.checkflow-invoice__note {
+	margin: 18px 0 0;
+	padding: 10px 12px;
+	border-inline-start: 3px solid var(--checkflow-invoice-accent);
+	background: #f6f7f7;
+	font-size: 13px;
+}
+
+.checkflow-invoice__footer {
+	margin-top: 18px;
+	padding-top: 12px;
+	border-top: 1px solid #e5e5e5;
+	font-size: 12px;
+	color: #646970;
+}
+
+.checkflow-invoice__actions {
+	margin: 14px 0 0;
+}
+
+@media print {
+	body.checkflow-invoice-printing * {
+		visibility: hidden;
+	}
+
+	body.checkflow-invoice-printing .checkflow-invoice.is-printing,
+	body.checkflow-invoice-printing .checkflow-invoice.is-printing * {
+		visibility: visible;
+	}
+
+	body.checkflow-invoice-printing .checkflow-invoice.is-printing {
+		position: absolute;
+		inset-inline-start: 0;
+		top: 0;
+		width: 100%;
+		margin: 0;
+	}
+
+	body.checkflow-invoice-printing .checkflow-invoice__actions {
+		display: none !important;
+	}
+
+	body.checkflow-invoice-printing .checkflow-invoice__sheet {
+		border: 0;
+		box-shadow: none;
+		padding: 0;
+	}
+}

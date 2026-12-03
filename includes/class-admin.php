@@ -12,6 +12,12 @@ defined( 'ABSPATH' ) || exit;
  */
 class Checkflow_Admin {
 
+	/** @var Checkflow_Step[] Steps of the funnel being edited. */
+	protected static $editor_steps = array();
+
+	/** @var array<string,array> Condition sources grouped for the picker. */
+	protected static $source_catalogue = array();
+
 	/**
 	 * Register hooks.
 	 *
@@ -81,6 +87,7 @@ class Checkflow_Admin {
 					'branch'     => __( 'Branch', 'checkflow' ),
 					'next'       => __( 'Next', 'checkflow' ),
 					'entry'      => __( 'Entry', 'checkflow' ),
+					'skip'       => __( 'Skip', 'checkflow' ),
 				),
 			)
 		);
@@ -193,6 +200,9 @@ class Checkflow_Admin {
 		$auth   = $funnel ? Checkflow_Auth::config( $funnel ) : Checkflow_Auth::config( new Checkflow_Funnel() );
 		$steps  = $funnel ? array_values( $funnel->steps ) : array();
 		$keys   = $funnel ? array_keys( $funnel->steps ) : array();
+
+		self::$editor_steps     = $steps;
+		self::$source_catalogue = self::build_source_catalogue( $steps );
 		?>
 		<div class="wrap checkflow-admin">
 			<h1 class="checkflow-title">
@@ -229,7 +239,7 @@ class Checkflow_Admin {
 							<input type="number" name="priority" value="<?php echo esc_attr( (string) ( $funnel ? $funnel->priority : 10 ) ); ?>">
 						</label>
 						<label><?php esc_html_e( 'Entry step', 'checkflow' ); ?>
-							<input type="text" name="entry_step" list="checkflow-step-keys" value="<?php echo esc_attr( (string) ( $funnel ? $funnel->setting( 'entry_step', '' ) : 'cart' ) ); ?>">
+							<?php echo self::step_select( 'entry_step', (string) ( $funnel ? $funnel->setting( 'entry_step', '' ) : 'cart' ), __( '— First step —', 'checkflow' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 						</label>
 					</div>
 					<datalist id="checkflow-step-keys">
@@ -331,6 +341,197 @@ class Checkflow_Admin {
 	}
 
 	/**
+	 * Everything a condition can test, grouped for the picker.
+	 *
+	 * The first groups are the answers the funnel itself collects, labelled
+	 * with the step that collects them, so authors pick a field by name instead
+	 * of remembering its machine key. Built-in sources (cart, customer, geo,
+	 * request, time, order) follow.
+	 *
+	 * @param Checkflow_Step[] $steps Funnel steps.
+	 * @return array
+	 */
+	protected static function build_source_catalogue( $steps ) {
+		$groups = array();
+		$add    = function ( $group, $group_label, $source, $label, $type = 'text', $options = array() ) use ( &$groups ) {
+			if ( ! isset( $groups[ $group ] ) ) {
+				$groups[ $group ] = array( 'label' => $group_label, 'sources' => array() );
+			}
+			$groups[ $group ]['sources'][ $source ] = array( 'label' => $label, 'type' => $type, 'options' => $options );
+		};
+
+		foreach ( $steps as $step ) {
+			$fields = isset( $step->settings['form_fields'] ) && is_array( $step->settings['form_fields'] ) ? $step->settings['form_fields'] : array();
+			foreach ( $fields as $field ) {
+				$name = isset( $field['name'] ) ? sanitize_key( (string) $field['name'] ) : '';
+				if ( ! $name ) {
+					continue;
+				}
+				$options = array();
+				if ( ! empty( $field['options'] ) && is_string( $field['options'] ) ) {
+					foreach ( preg_split( '/\r\n|\r|\n/', $field['options'] ) as $line ) {
+						$line = trim( $line );
+						if ( '' === $line ) {
+							continue;
+						}
+						$parts = array_map( 'trim', explode( '|', $line ) );
+						$options[ isset( $parts[1] ) && '' !== $parts[1] ? $parts[1] : $parts[0] ] = $parts[0];
+					}
+				}
+				$label = isset( $field['label'] ) && '' !== (string) $field['label'] ? (string) $field['label'] : $name;
+				$add(
+					'step:' . $step->key,
+					/* translators: %s step title */
+					sprintf( __( 'Answers · %s', 'checkflow' ), $step->title ? $step->title : $step->key ),
+					'data.' . $name,
+					$label,
+					isset( $field['type'] ) ? (string) $field['type'] : 'text',
+					$options
+				);
+			}
+		}
+
+		$countries = array();
+		if ( function_exists( 'WC' ) && WC()->countries ) {
+			$countries = (array) WC()->countries->get_countries();
+		}
+		foreach ( Checkflow_Fields::known_fields() as $key => $label ) {
+			$options = in_array( $key, array( 'billing_country', 'shipping_country' ), true ) ? $countries : array();
+			$add( 'checkout', __( 'Checkout fields', 'checkflow' ), 'data.' . $key, $label, $options ? 'select' : 'text', $options );
+		}
+
+		$prefix_labels = array(
+			'cart'     => __( 'Cart', 'checkflow' ),
+			'customer' => __( 'Customer', 'checkflow' ),
+			'geo'      => __( 'Location', 'checkflow' ),
+			'request'  => __( 'Request', 'checkflow' ),
+			'time'     => __( 'Time', 'checkflow' ),
+			'order'    => __( 'Order', 'checkflow' ),
+			'step'     => __( 'Current step', 'checkflow' ),
+			'funnel'   => __( 'Funnel', 'checkflow' ),
+			'visitor'  => __( 'Traffic', 'checkflow' ),
+		);
+		foreach ( Checkflow_Conditions::sources() as $source => $meta ) {
+			$parts  = explode( '.', $source );
+			$prefix = $parts[0];
+			$type   = isset( $meta['type'] ) ? (string) $meta['type'] : 'text';
+			$option_list = array();
+			if ( 'bool' === $type ) {
+				$option_list = array( '1' => __( 'Yes', 'checkflow' ), '0' => __( 'No', 'checkflow' ) );
+			} elseif ( 'geo.country' === $source && $countries ) {
+				$option_list = $countries;
+			}
+			$add(
+				'builtin:' . $prefix,
+				isset( $prefix_labels[ $prefix ] ) ? $prefix_labels[ $prefix ] : ucfirst( $prefix ),
+				$source,
+				isset( $meta['label'] ) ? $meta['label'] : $source,
+				$type,
+				$option_list
+			);
+		}
+
+		foreach ( array( 'email', 'phone', 'name', 'plan', 'company' ) as $common ) {
+			$add( 'common', __( 'Answers', 'checkflow' ), 'data.' . $common, 'data.' . $common );
+		}
+
+		return $groups;
+	}
+
+	/**
+	 * Source picker for one condition.
+	 *
+	 * @param string $name   Field name prefix.
+	 * @param string $source Stored source.
+	 * @return string
+	 */
+	protected static function source_select( $name, $source ) {
+		$known = false;
+		foreach ( self::$source_catalogue as $group ) {
+			if ( isset( $group['sources'][ $source ] ) ) {
+				$known = true;
+				break;
+			}
+		}
+		ob_start();
+		?>
+		<select class="checkflow-condition__source" name="<?php echo esc_attr( $name ); ?>[source]" data-condition-source>
+			<option value=""><?php esc_html_e( '— Pick a field or value —', 'checkflow' ); ?></option>
+			<?php foreach ( self::$source_catalogue as $group ) : ?>
+				<optgroup label="<?php echo esc_attr( $group['label'] ); ?>">
+					<?php foreach ( $group['sources'] as $key => $meta ) : ?>
+						<option value="<?php echo esc_attr( $key ); ?>"
+							data-type="<?php echo esc_attr( $meta['type'] ); ?>"
+							data-options="<?php echo esc_attr( $meta['options'] ? (string) wp_json_encode( $meta['options'] ) : '' ); ?>"
+							<?php selected( $source, $key ); ?>><?php echo esc_html( $meta['label'] ); ?></option>
+					<?php endforeach; ?>
+				</optgroup>
+			<?php endforeach; ?>
+			<option value="__custom" <?php selected( ! $known && '' !== $source ); ?>><?php esc_html_e( 'Custom key…', 'checkflow' ); ?></option>
+		</select>
+		<input type="text" class="checkflow-mono checkflow-condition__custom" name="<?php echo esc_attr( $name ); ?>[source_custom]" value="<?php echo esc_attr( $known ? '' : $source ); ?>" placeholder="data.plan" <?php echo $known ? 'hidden' : ''; ?>>
+		<?php
+		return ob_get_clean();
+	}
+
+	/**
+	 * Operator + value controls shared by every condition row.
+	 *
+	 * @param string $name Field name prefix.
+	 * @param array  $rule Rule values.
+	 * @return string
+	 */
+	protected static function condition_controls( $name, $rule ) {
+		$operator = isset( $rule['operator'] ) ? (string) $rule['operator'] : 'is';
+		$value    = isset( $rule['value'] ) ? $rule['value'] : '';
+		if ( is_array( $value ) ) {
+			$value = implode( ', ', array_map( 'strval', $value ) );
+		}
+		ob_start();
+		?>
+		<label class="checkflow-condition__op">
+			<span class="screen-reader-text"><?php esc_html_e( 'Comparison', 'checkflow' ); ?></span>
+			<select name="<?php echo esc_attr( $name ); ?>[operator]" data-condition-operator>
+				<?php foreach ( Checkflow_Conditions::operators() as $op_key => $op_label ) : ?>
+					<option value="<?php echo esc_attr( $op_key ); ?>" <?php selected( $operator, $op_key ); ?>><?php echo esc_html( $op_label ); ?></option>
+				<?php endforeach; ?>
+			</select>
+		</label>
+		<label class="checkflow-condition__value" data-condition-value-wrap>
+			<span class="screen-reader-text"><?php esc_html_e( 'Value', 'checkflow' ); ?></span>
+			<input type="text" name="<?php echo esc_attr( $name ); ?>[value]" value="<?php echo esc_attr( (string) $value ); ?>" placeholder="<?php esc_attr_e( 'Value', 'checkflow' ); ?>" data-condition-value>
+		</label>
+		<?php
+		return ob_get_clean();
+	}
+
+	/**
+	 * Step picker (next step, branch target, offer target, entry step).
+	 *
+	 * @param string $name        Field name.
+	 * @param string $value       Selected key.
+	 * @param string $placeholder Empty option label.
+	 * @return string
+	 */
+	protected static function step_select( $name, $value, $placeholder ) {
+		$found = false;
+		ob_start();
+		?>
+		<select name="<?php echo esc_attr( $name ); ?>" class="checkflow-step-select">
+			<option value=""><?php echo esc_html( $placeholder ); ?></option>
+			<?php foreach ( self::$editor_steps as $step ) : ?>
+				<?php $found = $found || $step->key === $value; ?>
+				<option value="<?php echo esc_attr( $step->key ); ?>" <?php selected( $value, $step->key ); ?>><?php echo esc_html( $step->title ? $step->title . ' (' . $step->key . ')' : $step->key ); ?></option>
+			<?php endforeach; ?>
+			<?php if ( '' !== (string) $value && ! $found ) : ?>
+				<option value="<?php echo esc_attr( $value ); ?>" selected><?php echo esc_html( $value . ' ' . __( '(missing step)', 'checkflow' ) ); ?></option>
+			<?php endif; ?>
+		</select>
+		<?php
+		return ob_get_clean();
+	}
+
+	/**
 	 * Step card markup (also used as the JS template).
 	 *
 	 * @param int|string           $i    Index.
@@ -398,15 +599,60 @@ class Checkflow_Admin {
 					);
 					?>
 				</label>
-				<label><?php esc_html_e( 'Next step key', 'checkflow' ); ?>
-					<input type="text" name="steps[<?php echo esc_attr( (string) $i ); ?>][next_step]" list="checkflow-step-keys" value="<?php echo esc_attr( isset( $settings['next_step'] ) ? $settings['next_step'] : '' ); ?>" placeholder="thankyou">
+				<label><?php esc_html_e( 'Then go to', 'checkflow' ); ?>
+					<?php echo self::step_select( 'steps[' . $i . '][next_step]', isset( $settings['next_step'] ) ? (string) $settings['next_step'] : '', __( '— The next step in order —', 'checkflow' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 				</label>
 			</div>
 
 			<label class="checkflow-textarea"><?php esc_html_e( 'Step content (HTML or any builder shortcodes)', 'checkflow' ); ?>
-				<textarea name="steps[<?php echo esc_attr( (string) $i ); ?>][body]" rows="3" placeholder="&lt;h2&gt;Almost there&lt;/h2&gt;"><?php echo esc_textarea( $body ); ?></textarea>
+				<textarea name="steps[<?php echo esc_attr( (string) $i ); ?>][body]" rows="3" data-checkflow-body placeholder="&lt;h2&gt;Almost there&lt;/h2&gt;"><?php echo esc_textarea( $body ); ?></textarea>
 			</label>
+			<p class="checkflow-shortcodes">
+				<span><?php esc_html_e( 'Insert:', 'checkflow' ); ?></span>
+				<button type="button" class="button button-small checkflow-insert-shortcode" data-checkflow-insert="[checkflow_invoice]">[checkflow_invoice]</button>
+				<button type="button" class="button button-small checkflow-insert-shortcode" data-checkflow-insert="[checkflow_invoice_button]" data-checkflow-insert-into="invoice">[checkflow_invoice_button]</button>
+				<button type="button" class="button button-small checkflow-insert-shortcode" data-checkflow-insert="[checkflow_progress]">[checkflow_progress]</button>
+				<button type="button" class="button button-small checkflow-insert-shortcode" data-checkflow-insert="[checkflow_continue]">[checkflow_continue]</button>
+				<span class="description"><?php esc_html_e( 'Invoice shortcodes print the order with the design under Checkflow → Settings → Invoice.', 'checkflow' ); ?></span>
+			</p>
 			<label class="checkflow-switch"><input type="checkbox" name="steps[<?php echo esc_attr( (string) $i ); ?>][hide_default]" value="1" <?php checked( ! empty( $settings['hide_default'] ) ); ?>><span></span><?php esc_html_e( 'Hide the default cart/checkout component (fully custom layout)', 'checkflow' ); ?></label>
+
+			<?php
+			$step_rows = self::rules_to_rows( isset( $settings['conditions'] ) ? $settings['conditions'] : array(), false );
+			$skip_rows = self::rules_to_rows( isset( $settings['skip_conditions'] ) ? $settings['skip_conditions'] : array(), false );
+			?>
+			<details class="checkflow-details checkflow-conditions" <?php echo ( $step_rows || $skip_rows ) ? 'open' : ''; ?>>
+				<summary><span class="dashicons dashicons-filter" aria-hidden="true"></span> <?php esc_html_e( 'Conditions', 'checkflow' ); ?>
+					<small data-condition-count><?php echo esc_html( (string) ( count( $step_rows ) + count( $skip_rows ) ) ); ?></small>
+					<?php if ( $step_rows ) : ?><span class="checkflow-pill checkflow-pill--muted"><?php esc_html_e( 'show rules', 'checkflow' ); ?></span><?php endif; ?>
+					<?php if ( $skip_rows ) : ?><span class="checkflow-pill checkflow-pill--warn"><?php esc_html_e( 'skip rules', 'checkflow' ); ?></span><?php endif; ?>
+				</summary>
+				<p class="description"><?php esc_html_e( 'Conditions can read any answer collected on an earlier step (the “Answers” groups), the checkout fields, the cart, the customer, location, request or time. Step conditions decide whether this step is shown at all. An input from a page builder appears under “Custom key…” once you enter the name it submits (for example data.plan).', 'checkflow' ); ?></p>
+
+				<p class="checkflow-label"><?php esc_html_e( 'Skip this step when…', 'checkflow' ); ?></p>
+				<p class="description"><?php esc_html_e( 'Any matching rule removes the step from the journey: the shopper moves on to the next visible step. Use this for “if plan is Free, skip the upsell”.', 'checkflow' ); ?></p>
+				<div class="checkflow-skipcond-rows">
+					<?php foreach ( $skip_rows as $sc_index => $rule_row ) : ?>
+						<?php self::rule_row( $i, 'skip_condition_rows', $rule_row, $sc_index, false ); ?>
+					<?php endforeach; ?>
+				</div>
+				<div class="checkflow-row-template" hidden>
+					<?php self::rule_row( $i, 'skip_condition_rows', null, '{{r}}', false ); ?>
+				</div>
+				<button type="button" class="button checkflow-add-skipcond"><span class="dashicons dashicons-plus" aria-hidden="true"></span> <?php esc_html_e( 'Add skip rule', 'checkflow' ); ?></button>
+
+				<p class="checkflow-label"><?php esc_html_e( 'Show this step only when…', 'checkflow' ); ?></p>
+				<p class="description"><?php esc_html_e( 'Every rule here must match; otherwise the shopper is sent straight to the next visible step.', 'checkflow' ); ?></p>
+				<div class="checkflow-stepcond-rows">
+					<?php foreach ( $step_rows as $sc_index => $rule_row ) : ?>
+						<?php self::rule_row( $i, 'step_conditions', $rule_row, $sc_index, false ); ?>
+					<?php endforeach; ?>
+				</div>
+				<div class="checkflow-row-template" hidden>
+					<?php self::rule_row( $i, 'step_conditions', null, '{{r}}', false ); ?>
+				</div>
+				<button type="button" class="button checkflow-add-stepcond"><span class="dashicons dashicons-plus" aria-hidden="true"></span> <?php esc_html_e( 'Add show rule', 'checkflow' ); ?></button>
+			</details>
 
 			<details class="checkflow-details">
 				<summary><span class="dashicons dashicons-tag" aria-hidden="true"></span> <?php esc_html_e( 'Order bumps', 'checkflow' ); ?> <small><?php echo esc_html( (string) count( $bumps ) ); ?></small></summary>
@@ -555,11 +801,10 @@ class Checkflow_Admin {
 			$field_conds   = isset( $field_rules['conditional'] ) ? (array) $field_rules['conditional'] : array();
 			$payment_rows  = self::rules_to_rows( isset( $settings['payment_rules'] ) ? $settings['payment_rules'] : array(), true );
 			$shipping_rows = self::rules_to_rows( isset( $settings['shipping_rules'] ) ? $settings['shipping_rules'] : array(), true );
-			$step_rows     = self::rules_to_rows( isset( $settings['conditions'] ) ? $settings['conditions'] : array(), false );
 			$coupon_rows   = self::coupon_rows( isset( $settings['coupon_rules'] ) ? $settings['coupon_rules'] : array() );
 			?>
 			<details class="checkflow-details" <?php echo 'checkout' === $type ? 'open' : ''; ?>>
-				<summary><span class="dashicons dashicons-filter" aria-hidden="true"></span> <?php esc_html_e( 'Fields, payment, shipping & step conditions', 'checkflow' ); ?></summary>
+				<summary><span class="dashicons dashicons-editor-table" aria-hidden="true"></span> <?php esc_html_e( 'Checkout fields, payment, shipping & coupons', 'checkflow' ); ?></summary>
 
 				<p class="checkflow-label"><?php esc_html_e( 'Checkout fields', 'checkflow' ); ?></p>
 				<p class="description"><?php esc_html_e( 'Hide a field, mark it required or optional, rename it, or fill it in. Hiding a field does not lose the value: set a default and it is written to the order anyway, so the checkout still validates.', 'checkflow' ); ?></p>
@@ -659,18 +904,6 @@ class Checkflow_Admin {
 				</div>
 				<button type="button" class="button checkflow-add-couponrule"><span class="dashicons dashicons-plus" aria-hidden="true"></span> <?php esc_html_e( 'Add coupon rule', 'checkflow' ); ?></button>
 
-				<p class="checkflow-label"><?php esc_html_e( 'Step conditions', 'checkflow' ); ?></p>
-				<p class="description"><?php esc_html_e( 'All conditions must match for this step to be shown. When they do not, the shopper is sent straight to the next visible step.', 'checkflow' ); ?></p>
-				<div class="checkflow-stepcond-rows">
-					<?php foreach ( $step_rows as $sc_index => $rule_row ) : ?>
-						<?php self::rule_row( $i, 'step_conditions', $rule_row, $sc_index, false ); ?>
-					<?php endforeach; ?>
-				</div>
-				<div class="checkflow-row-template" hidden>
-					<?php self::rule_row( $i, 'step_conditions', null, '{{r}}', false ); ?>
-				</div>
-				<button type="button" class="button checkflow-add-stepcond"><span class="dashicons dashicons-plus" aria-hidden="true"></span> <?php esc_html_e( 'Add step condition', 'checkflow' ); ?></button>
-
 				<details class="checkflow-details checkflow-details--small">
 					<summary><?php esc_html_e( 'Advanced JSON', 'checkflow' ); ?></summary>
 					<p class="description"><?php esc_html_e( 'Optional. Custom checkout fields and hand-written rule sets live here. Rules that already appear as rows above are shown only there, so the two editors never store the same rule twice.', 'checkflow' ); ?></p>
@@ -684,8 +917,11 @@ class Checkflow_Admin {
 						<label><?php esc_html_e( 'Extra shipping rules (JSON)', 'checkflow' ); ?>
 							<textarea name="steps[<?php echo esc_attr( (string) $i ); ?>][shipping_rules]" rows="3" class="checkflow-mono"><?php echo esc_textarea( self::json_text( self::rules_remainder( isset( $settings['shipping_rules'] ) ? $settings['shipping_rules'] : array(), true ) ) ); ?></textarea>
 						</label>
-						<label><?php esc_html_e( 'Extra step conditions (JSON)', 'checkflow' ); ?>
+						<label><?php esc_html_e( 'Extra show conditions (JSON)', 'checkflow' ); ?>
 							<textarea name="steps[<?php echo esc_attr( (string) $i ); ?>][conditions]" rows="3" class="checkflow-mono"><?php echo esc_textarea( self::json_text( self::rules_remainder( isset( $settings['conditions'] ) ? $settings['conditions'] : array(), false ) ) ); ?></textarea>
+						</label>
+						<label><?php esc_html_e( 'Extra skip conditions (JSON)', 'checkflow' ); ?>
+							<textarea name="steps[<?php echo esc_attr( (string) $i ); ?>][skip_conditions]" rows="3" class="checkflow-mono"><?php echo esc_textarea( self::json_text( self::rules_remainder( isset( $settings['skip_conditions'] ) ? $settings['skip_conditions'] : array(), false ) ) ); ?></textarea>
 						</label>
 					</div>
 				</details>
@@ -743,8 +979,8 @@ class Checkflow_Admin {
 			</label>
 			<label><?php esc_html_e( 'Title', 'checkflow' ); ?><input type="text" name="steps[<?php echo esc_attr( (string) $i ); ?>][offers][{{o}}][title]" value="<?php echo esc_attr( isset( $offer['title'] ) ? $offer['title'] : '' ); ?>"></label>
 			<label><?php esc_html_e( 'Price', 'checkflow' ); ?><input type="number" step="0.01" name="steps[<?php echo esc_attr( (string) $i ); ?>][offers][{{o}}][price]" value="<?php echo esc_attr( isset( $offer['price'] ) ? $offer['price'] : '' ); ?>" placeholder="<?php esc_attr_e( 'product price', 'checkflow' ); ?>"></label>
-			<label><?php esc_html_e( 'Accept → step', 'checkflow' ); ?><input type="text" name="steps[<?php echo esc_attr( (string) $i ); ?>][offers][{{o}}][accept_step]" list="checkflow-step-keys" value="<?php echo esc_attr( isset( $offer['accept_step'] ) ? $offer['accept_step'] : '' ); ?>"></label>
-			<label><?php esc_html_e( 'Decline → step', 'checkflow' ); ?><input type="text" name="steps[<?php echo esc_attr( (string) $i ); ?>][offers][{{o}}][decline_step]" list="checkflow-step-keys" value="<?php echo esc_attr( isset( $offer['decline_step'] ) ? $offer['decline_step'] : '' ); ?>"></label>
+			<label><?php esc_html_e( 'Accept → step', 'checkflow' ); ?><?php echo self::step_select( 'steps[' . $i . '][offers][{{o}}][accept_step]', isset( $offer['accept_step'] ) ? (string) $offer['accept_step'] : '', __( '— Next step —', 'checkflow' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></label>
+			<label><?php esc_html_e( 'Decline → step', 'checkflow' ); ?><?php echo self::step_select( 'steps[' . $i . '][offers][{{o}}][decline_step]', isset( $offer['decline_step'] ) ? (string) $offer['decline_step'] : '', __( '— Next step —', 'checkflow' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></label>
 			<label class="checkflow-wide"><?php esc_html_e( 'Description', 'checkflow' ); ?><input type="text" name="steps[<?php echo esc_attr( (string) $i ); ?>][offers][{{o}}][description]" value="<?php echo esc_attr( isset( $offer['description'] ) ? $offer['description'] : '' ); ?>"></label>
 			<label class="checkflow-wide"><?php esc_html_e( 'Rules (JSON, optional)', 'checkflow' ); ?><input type="text" class="checkflow-mono" name="steps[<?php echo esc_attr( (string) $i ); ?>][offers][{{o}}][rules]" value="<?php echo esc_attr( isset( $offer['rules'] ) ? self::json_text( $offer['rules'] ) : '' ); ?>"></label>
 			<button type="button" class="button-link checkflow-remove-row"><span class="dashicons dashicons-trash" aria-hidden="true"></span></button>
@@ -969,7 +1205,7 @@ class Checkflow_Admin {
 				<input type="text" name="steps[<?php echo esc_attr( (string) $i ); ?>][branches][{{br}}][label]" value="<?php echo esc_attr( isset( $branch['label'] ) ? $branch['label'] : '' ); ?>" placeholder="Pro lead">
 			</label>
 			<label><?php esc_html_e( 'Then go to step', 'checkflow' ); ?>
-				<input type="text" name="steps[<?php echo esc_attr( (string) $i ); ?>][branches][{{br}}][redirect_step]" list="checkflow-step-keys" value="<?php echo esc_attr( isset( $branch['redirect_step'] ) ? $branch['redirect_step'] : '' ); ?>" placeholder="checkout">
+				<?php echo self::step_select( 'steps[' . $i . '][branches][{{br}}][redirect_step]', isset( $branch['redirect_step'] ) ? (string) $branch['redirect_step'] : '', __( '— Keep the normal next step —', 'checkflow' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 			</label>
 			<label><?php esc_html_e( 'Webhook URL', 'checkflow' ); ?>
 				<input type="url" name="steps[<?php echo esc_attr( (string) $i ); ?>][branches][{{br}}][webhook_url]" value="<?php echo esc_attr( isset( $branch['webhook_url'] ) ? $branch['webhook_url'] : '' ); ?>" placeholder="https://example.com/hooks/lead">
@@ -1226,41 +1462,46 @@ class Checkflow_Admin {
 	 * @return void
 	 */
 	protected static function rule_row( $i, $group, $rule, $row_key = '{{r}}', $with_target = false ) {
-		$rule     = is_array( $rule ) ? $rule : array();
-		$source   = isset( $rule['source'] ) ? $rule['source'] : '';
-		$operator = isset( $rule['operator'] ) ? $rule['operator'] : 'is';
-		$value    = isset( $rule['value'] ) ? $rule['value'] : '';
-		$action   = isset( $rule['action'] ) ? $rule['action'] : 'hide';
-		$targets  = isset( $rule['targets'] ) ? $rule['targets'] : '';
-		$name     = 'steps[' . $i . '][' . $group . '][{{r}}]';
+		$rule    = is_array( $rule ) ? $rule : array();
+		$source  = isset( $rule['source'] ) ? (string) $rule['source'] : '';
+		$action  = isset( $rule['action'] ) ? (string) $rule['action'] : 'hide';
+		$targets = isset( $rule['targets'] ) ? $rule['targets'] : '';
+		$targets = is_array( $targets ) ? $targets : array_filter( array_map( 'trim', explode( ',', (string) $targets ) ) );
+		$choices = array();
+		if ( $with_target ) {
+			$choices = 'payment_rows' === $group ? Checkflow_Rules::gateway_choices() : Checkflow_Rules::shipping_choices();
+		}
+		$name = 'steps[' . $i . '][' . $group . '][{{r}}]';
 		ob_start();
 		?>
-		<div class="checkflow-repeater-row checkflow-rule-row">
-			<label><?php esc_html_e( 'When', 'checkflow' ); ?>
-				<input type="text" class="checkflow-mono" list="checkflow-source-keys" name="<?php echo esc_attr( $name ); ?>[source]" value="<?php echo esc_attr( $source ); ?>" placeholder="data.plan">
-			</label>
-			<label><?php esc_html_e( 'Operator', 'checkflow' ); ?>
-				<select name="<?php echo esc_attr( $name ); ?>[operator]">
-					<?php foreach ( Checkflow_Conditions::operators() as $op_key => $op_label ) : ?>
-						<option value="<?php echo esc_attr( $op_key ); ?>" <?php selected( $operator, $op_key ); ?>><?php echo esc_html( $op_label ); ?></option>
-					<?php endforeach; ?>
-				</select>
-			</label>
-			<label><?php esc_html_e( 'Value', 'checkflow' ); ?>
-				<input type="text" name="<?php echo esc_attr( $name ); ?>[value]" value="<?php echo esc_attr( $value ); ?>" placeholder="pro">
-			</label>
-			<?php if ( $with_target ) : ?>
-			<label><?php esc_html_e( 'Action', 'checkflow' ); ?>
-				<select name="<?php echo esc_attr( $name ); ?>[action]">
-					<option value="hide" <?php selected( $action, 'hide' ); ?>><?php esc_html_e( 'Hide these', 'checkflow' ); ?></option>
-					<option value="allow" <?php selected( $action, 'allow' ); ?>><?php esc_html_e( 'Only allow these', 'checkflow' ); ?></option>
-				</select>
-			</label>
-			<label class="checkflow-wide"><?php esc_html_e( 'Gateways / methods (comma separated ids)', 'checkflow' ); ?>
-				<input type="text" class="checkflow-mono" list="checkflow-target-keys" name="<?php echo esc_attr( $name ); ?>[targets]" value="<?php echo esc_attr( $targets ); ?>" placeholder="cod, flat_rate:3">
-			</label>
-			<?php endif; ?>
-			<button type="button" class="button-link checkflow-remove-row"><span class="dashicons dashicons-trash" aria-hidden="true"></span></button>
+		<div class="checkflow-repeater-row checkflow-rule-row checkflow-condition-row">
+			<div class="checkflow-condition">
+				<span class="checkflow-condition__prefix"><?php esc_html_e( 'If', 'checkflow' ); ?></span>
+				<label class="checkflow-condition__source-wrap">
+					<span class="screen-reader-text"><?php esc_html_e( 'Field or value', 'checkflow' ); ?></span>
+					<?php echo self::source_select( $name, $source ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+				</label>
+				<?php echo self::condition_controls( $name, $rule ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+				<?php if ( $with_target ) : ?>
+					<label class="checkflow-condition__action">
+						<span class="screen-reader-text"><?php esc_html_e( 'Action', 'checkflow' ); ?></span>
+						<select name="<?php echo esc_attr( $name ); ?>[action]">
+							<option value="hide" <?php selected( $action, 'hide' ); ?>><?php esc_html_e( 'hide', 'checkflow' ); ?></option>
+							<option value="allow" <?php selected( $action, 'allow' ); ?>><?php esc_html_e( 'allow only', 'checkflow' ); ?></option>
+						</select>
+					</label>
+					<label class="checkflow-condition__targets">
+						<span class="checkflow-condition__targets-label"><?php esc_html_e( 'Methods', 'checkflow' ); ?></span>
+						<select multiple size="<?php echo esc_attr( (string) min( 5, max( 2, count( $choices ) ) ) ); ?>" name="<?php echo esc_attr( $name ); ?>[targets][]">
+							<?php foreach ( $choices as $choice_id => $choice_label ) : ?>
+								<option value="<?php echo esc_attr( $choice_id ); ?>" <?php selected( in_array( $choice_id, $targets, true ) ); ?>><?php echo esc_html( $choice_label ); ?></option>
+							<?php endforeach; ?>
+						</select>
+					</label>
+				<?php endif; ?>
+				<button type="button" class="button-link checkflow-remove-row"><span class="dashicons dashicons-trash" aria-hidden="true"></span> <span class="screen-reader-text"><?php esc_html_e( 'Remove rule', 'checkflow' ); ?></span></button>
+			</div>
+			<p class="checkflow-condition__summary" data-condition-summary aria-live="polite"></p>
 		</div>
 		<?php
 		echo str_replace( '{{r}}', esc_attr( (string) $row_key ), ob_get_clean() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
@@ -1301,32 +1542,26 @@ class Checkflow_Admin {
 	 * @return void
 	 */
 	protected static function coupon_row( $i, $row, $cr = '{{r}}' ) {
-		$row      = is_array( $row ) ? $row : array();
-		$source   = isset( $row['source'] ) ? $row['source'] : '';
-		$operator = isset( $row['operator'] ) ? $row['operator'] : 'is';
-		$value    = isset( $row['value'] ) ? $row['value'] : '';
-		$code     = isset( $row['code'] ) ? $row['code'] : '';
-		$name     = 'steps[' . $i . '][coupon_rows][{{r}}]';
+		$row   = is_array( $row ) ? $row : array();
+		$code  = isset( $row['code'] ) ? (string) $row['code'] : '';
+		$name  = 'steps[' . $i . '][coupon_rows][{{r}}]';
 		ob_start();
 		?>
-		<div class="checkflow-repeater-row checkflow-rule-row checkflow-coupon-row">
-			<label><?php esc_html_e( 'When', 'checkflow' ); ?>
-				<input type="text" class="checkflow-mono" list="checkflow-source-keys" name="<?php echo esc_attr( $name ); ?>[source]" value="<?php echo esc_attr( $source ); ?>" placeholder="cart.subtotal">
-			</label>
-			<label><?php esc_html_e( 'Operator', 'checkflow' ); ?>
-				<select name="<?php echo esc_attr( $name ); ?>[operator]">
-					<?php foreach ( Checkflow_Conditions::operators() as $op_key => $op_label ) : ?>
-						<option value="<?php echo esc_attr( $op_key ); ?>" <?php selected( $operator, $op_key ); ?>><?php echo esc_html( $op_label ); ?></option>
-					<?php endforeach; ?>
-				</select>
-			</label>
-			<label><?php esc_html_e( 'Value', 'checkflow' ); ?>
-				<input type="text" name="<?php echo esc_attr( $name ); ?>[value]" value="<?php echo esc_attr( $value ); ?>" placeholder="100">
-			</label>
-			<label><?php esc_html_e( 'Coupon code', 'checkflow' ); ?>
-				<input type="text" class="checkflow-mono" name="<?php echo esc_attr( $name ); ?>[code]" value="<?php echo esc_attr( $code ); ?>" placeholder="SAVE10">
-			</label>
-			<button type="button" class="button-link checkflow-remove-row"><span class="dashicons dashicons-trash" aria-hidden="true"></span></button>
+		<div class="checkflow-repeater-row checkflow-rule-row checkflow-coupon-row checkflow-condition-row">
+			<div class="checkflow-condition">
+				<span class="checkflow-condition__prefix"><?php esc_html_e( 'If', 'checkflow' ); ?></span>
+				<label class="checkflow-condition__source-wrap">
+					<span class="screen-reader-text"><?php esc_html_e( 'Field or value', 'checkflow' ); ?></span>
+					<?php echo self::source_select( $name, isset( $row['source'] ) ? (string) $row['source'] : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+				</label>
+				<?php echo self::condition_controls( $name, $row ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+				<label class="checkflow-condition__code">
+					<span><?php esc_html_e( 'apply coupon', 'checkflow' ); ?></span>
+					<input type="text" class="checkflow-mono" name="<?php echo esc_attr( $name ); ?>[code]" value="<?php echo esc_attr( $code ); ?>" placeholder="SAVE10">
+				</label>
+				<button type="button" class="button-link checkflow-remove-row"><span class="dashicons dashicons-trash" aria-hidden="true"></span> <span class="screen-reader-text"><?php esc_html_e( 'Remove rule', 'checkflow' ); ?></span></button>
+			</div>
+			<p class="checkflow-condition__summary" data-condition-summary aria-live="polite"></p>
 		</div>
 		<?php
 		echo str_replace( '{{r}}', esc_attr( (string) $cr ), ob_get_clean() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
@@ -1341,37 +1576,32 @@ class Checkflow_Admin {
 	 * @return void
 	 */
 	protected static function field_condition_row( $i, $row, $fc = '{{fc}}' ) {
-		$row      = is_array( $row ) ? $row : array();
-		$field    = isset( $row['field'] ) ? $row['field'] : '';
-		$source   = isset( $row['source'] ) ? $row['source'] : '';
-		$operator = isset( $row['operator'] ) ? $row['operator'] : 'is';
-		$value    = isset( $row['value'] ) ? $row['value'] : '';
-		$name     = 'steps[' . $i . '][field_rules][conditional][{{fc}}]';
+		$row   = is_array( $row ) ? $row : array();
+		$field = isset( $row['field'] ) ? (string) $row['field'] : '';
+		$name  = 'steps[' . $i . '][field_rules][conditional][{{fc}}]';
 		ob_start();
 		?>
-		<div class="checkflow-repeater-row checkflow-rule-row checkflow-fieldcond-row">
-			<label><?php esc_html_e( 'Show this field', 'checkflow' ); ?>
-				<select name="<?php echo esc_attr( $name ); ?>[field]">
-					<option value=""><?php esc_html_e( '— Select —', 'checkflow' ); ?></option>
-					<?php foreach ( Checkflow_Fields::known_fields() as $field_key => $field_label ) : ?>
-						<option value="<?php echo esc_attr( $field_key ); ?>" <?php selected( $field, $field_key ); ?>><?php echo esc_html( $field_label ); ?></option>
-					<?php endforeach; ?>
-				</select>
-			</label>
-			<label><?php esc_html_e( 'When', 'checkflow' ); ?>
-				<input type="text" class="checkflow-mono" list="checkflow-source-keys" name="<?php echo esc_attr( $name ); ?>[source]" value="<?php echo esc_attr( $source ); ?>" placeholder="billing_company">
-			</label>
-			<label><?php esc_html_e( 'Operator', 'checkflow' ); ?>
-				<select name="<?php echo esc_attr( $name ); ?>[operator]">
-					<?php foreach ( Checkflow_Conditions::operators() as $op_key => $op_label ) : ?>
-						<option value="<?php echo esc_attr( $op_key ); ?>" <?php selected( $operator, $op_key ); ?>><?php echo esc_html( $op_label ); ?></option>
-					<?php endforeach; ?>
-				</select>
-			</label>
-			<label><?php esc_html_e( 'Value', 'checkflow' ); ?>
-				<input type="text" name="<?php echo esc_attr( $name ); ?>[value]" value="<?php echo esc_attr( $value ); ?>">
-			</label>
-			<button type="button" class="button-link checkflow-remove-row"><span class="dashicons dashicons-trash" aria-hidden="true"></span></button>
+		<div class="checkflow-repeater-row checkflow-rule-row checkflow-fieldcond-row checkflow-condition-row">
+			<div class="checkflow-condition">
+				<span class="checkflow-condition__prefix"><?php esc_html_e( 'Show', 'checkflow' ); ?></span>
+				<label class="checkflow-condition__field-pick">
+					<span class="screen-reader-text"><?php esc_html_e( 'Checkout field', 'checkflow' ); ?></span>
+					<select name="<?php echo esc_attr( $name ); ?>[field]">
+						<option value=""><?php esc_html_e( '— Pick a field —', 'checkflow' ); ?></option>
+						<?php foreach ( Checkflow_Fields::known_fields() as $field_key => $field_label ) : ?>
+							<option value="<?php echo esc_attr( $field_key ); ?>" <?php selected( $field, $field_key ); ?>><?php echo esc_html( $field_label ); ?></option>
+						<?php endforeach; ?>
+					</select>
+				</label>
+				<span class="checkflow-condition__prefix"><?php esc_html_e( 'when', 'checkflow' ); ?></span>
+				<label class="checkflow-condition__source-wrap">
+					<span class="screen-reader-text"><?php esc_html_e( 'Field or value', 'checkflow' ); ?></span>
+					<?php echo self::source_select( $name, isset( $row['source'] ) ? (string) $row['source'] : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+				</label>
+				<?php echo self::condition_controls( $name, $row ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+				<button type="button" class="button-link checkflow-remove-row"><span class="dashicons dashicons-trash" aria-hidden="true"></span> <span class="screen-reader-text"><?php esc_html_e( 'Remove rule', 'checkflow' ); ?></span></button>
+			</div>
+			<p class="checkflow-condition__summary" data-condition-summary aria-live="polite"></p>
 		</div>
 		<?php
 		echo str_replace( '{{fc}}', esc_attr( (string) $fc ), ob_get_clean() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
@@ -1746,6 +1976,30 @@ class Checkflow_Admin {
 				</div>
 
 				<div class="checkflow-card">
+					<h2><span class="dashicons dashicons-media-text" aria-hidden="true"></span> <?php esc_html_e( 'Invoice designer', 'checkflow' ); ?></h2>
+					<p class="description"><?php esc_html_e( 'Place [checkflow_invoice] on a thank-you or order-received step. The shortcode renders this design with the order it belongs to, plus a download / print button; [checkflow_invoice_button] adds only the button.', 'checkflow' ); ?></p>
+					<div class="checkflow-grid">
+						<label><?php esc_html_e( 'Invoice heading', 'checkflow' ); ?>
+							<input type="text" name="settings[invoice_heading]" value="<?php echo esc_attr( $settings['invoice_heading'] ); ?>" placeholder="<?php esc_attr_e( 'Invoice', 'checkflow' ); ?>">
+						</label>
+						<label><?php esc_html_e( 'Accent colour', 'checkflow' ); ?>
+							<input type="color" name="settings[invoice_accent]" value="<?php echo esc_attr( $settings['invoice_accent'] ); ?>">
+						</label>
+						<label><?php esc_html_e( 'Footer line', 'checkflow' ); ?>
+							<input type="text" name="settings[invoice_footer]" value="<?php echo esc_attr( $settings['invoice_footer'] ); ?>" placeholder="<?php echo esc_attr( sprintf( /* translators: %s store name */ __( 'Thank you for shopping at %s', 'checkflow' ), get_bloginfo( 'name' ) ) ); ?>">
+						</label>
+					</div>
+					<label class="checkflow-textarea"><?php esc_html_e( 'Note under the totals', 'checkflow' ); ?>
+						<textarea name="settings[invoice_note]" rows="2" placeholder="<?php esc_attr_e( 'Payment is due on receipt. Keep this invoice for your records.', 'checkflow' ); ?>"><?php echo esc_textarea( $settings['invoice_note'] ); ?></textarea>
+					</label>
+					<div class="checkflow-grid">
+						<label class="checkflow-switch"><input type="checkbox" name="settings[invoice_show_logo]" value="1" <?php checked( ! empty( $settings['invoice_show_logo'] ) ); ?>><span></span><?php esc_html_e( 'Show the site logo (or the store name)', 'checkflow' ); ?></label>
+						<label class="checkflow-switch"><input type="checkbox" name="settings[invoice_show_sku]" value="1" <?php checked( ! empty( $settings['invoice_show_sku'] ) ); ?>><span></span><?php esc_html_e( 'Show product SKUs', 'checkflow' ); ?></label>
+					</div>
+					<p class="description"><?php esc_html_e( 'Shopper safety: the invoice only renders for the order key in the URL, the order’s customer, or a store manager. Add it to the thank-you step content and it appears as soon as the order exists.', 'checkflow' ); ?></p>
+				</div>
+
+				<div class="checkflow-card">
 					<h2><span class="dashicons dashicons-database" aria-hidden="true"></span> <?php esc_html_e( 'Data', 'checkflow' ); ?></h2>
 					<div class="checkflow-grid">
 						<label><?php esc_html_e( 'Guest email domain', 'checkflow' ); ?>
@@ -1818,6 +2072,7 @@ class Checkflow_Admin {
 				'hide_default'    => ! empty( $row['hide_default'] ) ? 1 : 0,
 				'next_step'       => isset( $row['next_step'] ) ? sanitize_key( $row['next_step'] ) : '',
 				'conditions'      => self::parse_step_conditions( $row, $errors ),
+				'skip_conditions' => self::parse_skip_conditions( $row, $errors ),
 				'field_rules'     => self::parse_field_rules( $row, $errors ),
 				'payment_rules'   => self::parse_gateway_rules( $row, 'payment', $errors ),
 				'shipping_rules'  => self::parse_gateway_rules( $row, 'shipping', $errors ),
@@ -2004,6 +2259,12 @@ class Checkflow_Admin {
 			'recovery_sms'         => isset( $input['recovery_sms'] ) ? sanitize_textarea_field( $input['recovery_sms'] ) : '',
 			'recovery_retention_days' => isset( $input['recovery_retention_days'] ) ? max( 1, (int) $input['recovery_retention_days'] ) : 30,
 			'event_retention_days' => isset( $input['event_retention_days'] ) ? max( 7, (int) $input['event_retention_days'] ) : 180,
+			'invoice_heading'      => isset( $input['invoice_heading'] ) ? sanitize_text_field( $input['invoice_heading'] ) : __( 'Invoice', 'checkflow' ),
+			'invoice_note'         => isset( $input['invoice_note'] ) ? sanitize_textarea_field( $input['invoice_note'] ) : '',
+			'invoice_footer'       => isset( $input['invoice_footer'] ) ? sanitize_text_field( $input['invoice_footer'] ) : '',
+			'invoice_accent'       => isset( $input['invoice_accent'] ) && preg_match( '/^#[0-9a-fA-F]{6}$/', (string) $input['invoice_accent'] ) ? (string) $input['invoice_accent'] : '#0b5cff',
+			'invoice_show_logo'    => ! empty( $input['invoice_show_logo'] ) ? 1 : 0,
+			'invoice_show_sku'     => ! empty( $input['invoice_show_sku'] ) ? 1 : 0,
 			'delete_data'          => ! empty( $input['delete_data'] ) ? 1 : 0,
 		);
 
@@ -2027,6 +2288,9 @@ class Checkflow_Admin {
 			return array();
 		}
 		$source = isset( $item['source'] ) ? trim( (string) $item['source'] ) : '';
+		if ( '__custom' === $source && ! empty( $item['source_custom'] ) ) {
+			$source = trim( (string) $item['source_custom'] );
+		}
 		$source = preg_replace( '/[^A-Za-z0-9_.\-]/', '', $source );
 		if ( '' === $source ) {
 			return array();
@@ -2055,10 +2319,35 @@ class Checkflow_Admin {
 	 * @return array
 	 */
 	protected static function parse_step_conditions( $row, &$errors ) {
-		$rules = self::parse_json_field( $row, 'conditions', $errors );
+		return self::parse_condition_list( $row, 'step_conditions', 'conditions', $errors );
+	}
+
+	/**
+	 * Parse the “skip this step when” rules.
+	 *
+	 * @param array $row    Step row.
+	 * @param array $errors Error collector.
+	 * @return array
+	 */
+	protected static function parse_skip_conditions( $row, &$errors ) {
+		return self::parse_condition_list( $row, 'skip_condition_rows', 'skip_conditions', $errors );
+	}
+
+	/**
+	 * Parse a rule repeater into an `all` rule set, keeping any hand-written
+	 * JSON that the rows do not already cover.
+	 *
+	 * @param array  $row      Step row.
+	 * @param string $rows_key Repeater key.
+	 * @param string $json_key Advanced JSON key.
+	 * @param array  $errors   Error collector.
+	 * @return array
+	 */
+	protected static function parse_condition_list( $row, $rows_key, $json_key, &$errors ) {
+		$rules = self::parse_json_field( $row, $json_key, $errors );
 		$rows  = array();
-		if ( ! empty( $row['step_conditions'] ) && is_array( $row['step_conditions'] ) ) {
-			foreach ( $row['step_conditions'] as $item ) {
+		if ( ! empty( $row[ $rows_key ] ) && is_array( $row[ $rows_key ] ) ) {
+			foreach ( $row[ $rows_key ] as $item ) {
 				$rule = self::parse_rule_from_item( $item );
 				if ( $rule ) {
 					$rows[] = $rule;
@@ -2230,12 +2519,12 @@ class Checkflow_Admin {
 					continue;
 				}
 				$targets = array();
-				if ( ! empty( $item['targets'] ) ) {
-					foreach ( explode( ',', (string) $item['targets'] ) as $target ) {
-						$target = preg_replace( '/[^A-Za-z0-9_:\-\.]/', '', trim( (string) $target ) );
-						if ( '' !== $target ) {
-							$targets[] = $target;
-						}
+				$raw_targets = isset( $item['targets'] ) ? $item['targets'] : array();
+				$raw_targets = is_array( $raw_targets ) ? $raw_targets : explode( ',', (string) $raw_targets );
+				foreach ( $raw_targets as $target ) {
+					$target = preg_replace( '/[^A-Za-z0-9_:\-\.]/', '', trim( (string) $target ) );
+					if ( '' !== $target ) {
+						$targets[] = $target;
 					}
 				}
 				$entry = array( 'rules' => array( 'all' => array( $rule ) ) );

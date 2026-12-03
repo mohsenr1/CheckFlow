@@ -50,6 +50,12 @@ class Checkflow_Settings {
 			'jwt_provision_users'  => 0,
 			'jwt_require_exp'      => 1,
 			'guest_email_domain'   => 'no-email.invalid',
+			'invoice_heading'      => 'Invoice',
+			'invoice_note'         => '',
+			'invoice_footer'       => '',
+			'invoice_accent'       => '#0b5cff',
+			'invoice_show_logo'    => 1,
+			'invoice_show_sku'     => 1,
 			'delete_data'          => 0,
 			'event_retention_days' => 180,
 		);
