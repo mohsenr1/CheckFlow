@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.6.0
+Stable tag: 0.6.1
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -65,6 +65,11 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed) and captured checkout carts. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.6.1 =
+* Shopper-facing polish for the cart and checkout steps: the payment panel and its method description use the funnel's card styling instead of the theme's dark panel and tooltip arrow, and the coupon toggle is a normal bordered box rather than a stray full-width divider.
+* The cart coupon row is one inline group again (the theme floated the input to ~80px, clipping the placeholder and stacking the button), and on phones the coupon and quantity controls span the card so nothing is clipped.
+* The progress bar keeps only the current step's label on small screens and gives that step the leftover room, so the label is no longer cut off; the checkout icon now renders (the theme's Dashicons build has no credit-card glyph) and the current step carries `aria-current="step"`.
 
 = 0.6.0 =
 * Traffic-source attribution: the first front-end request stores a 30-day `checkflow_source` cookie built from `utm_source` (plus `utm_medium`) or the external referrer; every analytics event, including `order_created`, carries it, so the Statistics screen now reports visitors, orders, CVR and revenue per source. Events recorded before this version have no source and are labelled “Unknown”.

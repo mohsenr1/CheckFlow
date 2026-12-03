@@ -32,9 +32,11 @@ foreach ( $steps as $index => $step ) {
 		<?php foreach ( $steps as $index => $step ) : ?>
 			<?php
 			$state = $index < $current_index ? 'is-complete' : ( $index === $current_index ? 'is-current' : 'is-upcoming' );
-			$icon  = $index < $current_index ? 'dashicons-yes' : ( 'checkout' === $step->type ? 'dashicons-credit-card' : ( 'thankyou' === $step->type ? 'dashicons-heart' : ( 'offer' === $step->type ? 'dashicons-tag' : 'dashicons-cart' ) ) );
+			// dashicons-credit-card no longer exists in current WordPress
+			// builds, which left the checkout step as an empty circle.
+			$icon  = $index < $current_index ? 'dashicons-yes' : ( 'checkout' === $step->type ? 'dashicons-money-alt' : ( 'thankyou' === $step->type ? 'dashicons-heart' : ( 'offer' === $step->type ? 'dashicons-tag' : 'dashicons-cart' ) ) );
 			?>
-			<li class="<?php echo esc_attr( $state ); ?>">
+			<li class="<?php echo esc_attr( $state ); ?>"<?php echo 'is-current' === $state ? ' aria-current="step"' : ''; ?>>
 				<?php if ( $index < $current_index ) : ?>
 					<a href="<?php echo esc_url( $step->url() ); ?>" aria-label="<?php echo esc_attr( $step->title ); ?>">
 				<?php else : ?>

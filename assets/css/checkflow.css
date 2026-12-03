@@ -579,6 +579,83 @@
 	border-color: #12b76a;
 }
 
+/* Checkout: the coupon toggle and the payment panel are the two places where
+   the theme's defaults (thick top border, dark panel, tooltip arrow) break the
+   card's alignment. */
+.checkflow .woocommerce-form-coupon-toggle .woocommerce-info {
+	border: 1px solid var(--cf-line);
+	border-radius: 12px;
+	background: #f8fafc;
+	padding: 14px 16px 14px 44px;
+}
+
+.checkflow .woocommerce-form-coupon-toggle .woocommerce-info::before {
+	top: 14px;
+	left: 15px;
+}
+
+.checkflow .woocommerce-checkout #payment {
+	background: #f8fafc;
+	border: 1px solid var(--cf-line);
+	border-radius: 12px;
+}
+
+.checkflow .woocommerce-checkout #payment ul.payment_methods {
+	border-bottom: 1px solid var(--cf-line);
+	padding: 16px;
+}
+
+.checkflow .woocommerce-checkout #payment div.payment_box {
+	background: #fff;
+	border: 1px solid var(--cf-line);
+	border-radius: 8px;
+	color: var(--cf-muted);
+}
+
+.checkflow .woocommerce-checkout #payment div.payment_box::before {
+	display: none;
+}
+
+.checkflow .woocommerce-checkout #payment div.place-order {
+	padding: 16px;
+}
+
+/* Cart coupon row: WooCommerce floats the input and the button at 48% each,
+   which leaves the input at ~80px and clips the placeholder. The selectors
+   below match WooCommerce's specificity so the row becomes one inline group. */
+.checkflow .woocommerce table.cart td.actions {
+	text-align: left;
+}
+
+.checkflow .woocommerce table.cart td.actions .button[name="update_cart"] {
+	float: right;
+}
+
+.checkflow .woocommerce table.cart td.actions .coupon {
+	display: inline-flex;
+	float: none;
+	width: auto;
+	max-width: 100%;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.checkflow .woocommerce table.cart td.actions .coupon .input-text {
+	flex: 1 1 180px;
+	width: 200px;
+	min-width: 0;
+	max-width: 260px;
+	margin: 0;
+	float: none;
+}
+
+.checkflow .woocommerce table.cart td.actions .coupon .button {
+	width: auto;
+	margin: 0;
+	float: none;
+}
+
 @media (max-width: 720px) {
 	.checkflow__inner {
 		padding: 20px;
@@ -590,13 +667,54 @@
 	.checkflow-progress ol {
 		gap: 2px;
 	}
+	/* Only the current step shows a label, so let it take the leftover room
+	   instead of splitting the bar into four equal, clipped pills. */
+	.checkflow-progress li {
+		flex: 0 0 auto;
+	}
+	.checkflow-progress .is-current {
+		flex: 1 1 auto;
+	}
 	.checkflow-progress li > a,
 	.checkflow-progress li > span {
 		padding: 8px;
 		font-size: 12px;
 	}
+	/* Icons alone are ambiguous on a phone, so the current label stays
+	   visible; the others stay in the accessibility tree. */
 	.checkflow-progress__label {
-		display: none;
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+		border: 0;
+	}
+	.checkflow-progress .is-current .checkflow-progress__label {
+		position: static;
+		width: auto;
+		height: auto;
+		margin: 0;
+		overflow: visible;
+		clip: auto;
+	}
+	.checkflow .woocommerce table.cart td.actions .coupon .input-text {
+		flex: 0 0 100%;
+		width: 100%;
+		max-width: none;
+	}
+	.checkflow .woocommerce table.cart td.actions .coupon .button {
+		width: 100%;
+	}
+	/* A floated full-width button does not add height to the cell, so it was
+	   touching the table's bottom border on phones. */
+	.checkflow .woocommerce table.cart td.actions .button[name="update_cart"] {
+		float: none;
+		width: 100%;
+		margin-top: 8px;
 	}
 	.checkflow-auth__row {
 		flex-direction: column;
