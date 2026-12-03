@@ -296,6 +296,17 @@ REST: `POST /checkflow/v1/auth/otp`, `/auth/verify`, `/auth/logout`,
 ## 13. Compatibility notes
 
 * **HPOS** declared compatible; only order CRUD APIs are used.
+* **WPML / multilingual**: WooCommerce resolves its pages from single options,
+  so `includes/class-wpml.php` maps shop/cart/checkout/account IDs through
+  `wpml_object_id` when WooCommerce Multilingual is not installed. That keeps
+  `wc_get_checkout_url()` and the native-checkout override in the active
+  language (Persian cart → `/fa/checkout/`). Step titles and bodies are
+  registered with String Translation under the “Checkflow funnels” domain (a
+  variant that inherits the step copy shares the step string), and
+  `wpml-config.xml` exposes the recovery message options. Cart, checkout and
+  progress styles use logical properties so the coupon row, coupon toggle and
+  payment panel mirror correctly in RTL; the Persian shopper strings ship in
+  `languages/checkflow-fa_IR.{po,mo}`.
 * **WPML / multi-currency**: prices go through WooCommerce APIs; offer and bump
   price overrides are stored per funnel. When a currency switcher changes the
   active currency, fixed overrides are converted with

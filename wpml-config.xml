@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Funnel step titles and bodies live in Checkflow's own tables, which WPML
+  cannot read from this file; they are registered with WPML String Translation
+  in includes/class-wpml.php (domain "Checkflow funnels"). This config covers
+  the customer-facing message templates that are stored as plugin options.
+
+  Strings: recovery subject, recovery message, recovery SMS.
+-->
+<wpml-config>
+	<admin-texts>
+		<key name="checkflow_settings">
+			<key name="recovery_subject" />
+			<key name="recovery_message" />
+			<key name="recovery_sms" />
+		</key>
+	</admin-texts>
+</wpml-config>

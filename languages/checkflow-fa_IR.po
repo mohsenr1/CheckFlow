@@ -1,0 +1,131 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Checkflow 0.6.2\n"
+"Language: fa_IR\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "Secure checkout · encrypted connection"
+msgstr "پرداخت امن · اتصال رمزنگاری‌شده"
+
+msgid "Continue shopping"
+msgstr "ادامه خرید"
+
+msgid "Checkout progress"
+msgstr "مراحل پرداخت"
+
+msgid "Your cart is empty."
+msgstr "سبد خرید شما خالی است."
+
+msgid "Browse products"
+msgstr "مشاهده محصولات"
+
+msgid "Thank you. Your order is confirmed."
+msgstr "سپاسگزاریم. سفارش شما تأیید شد."
+
+msgid "Order #%s"
+msgstr "سفارش شماره %s"
+
+msgid "We could not find that order. If you just paid, check your email for the receipt."
+msgstr "این سفارش پیدا نشد. اگر همین حالا پرداخت کرده‌اید، رسید را در ایمیل خود بررسی کنید."
+
+msgid "Sign in to continue to checkout."
+msgstr "برای ادامه به پرداخت، وارد شوید."
+
+msgid "Sign in to continue"
+msgstr "برای ادامه وارد شوید"
+
+msgid "Sign in with your phone"
+msgstr "با شماره تلفن وارد شوید"
+
+msgid "No password needed — we will text you a code."
+msgstr "نیازی به رمز عبور نیست — کد را برای شما پیامک می‌کنیم."
+
+msgid "You are signed in as %s, but this funnel needs a verified phone number."
+msgstr "شما با %s وارد شده‌اید، اما این قیف به شماره تلفن تأییدشده نیاز دارد."
+
+msgid "Phone"
+msgstr "تلفن"
+
+msgid "Password"
+msgstr "رمز عبور"
+
+msgid "Access token"
+msgstr "توکن دسترسی"
+
+msgid "Phone number"
+msgstr "شماره تلفن"
+
+msgid "Send code"
+msgstr "ارسال کد"
+
+msgid "Verification code"
+msgstr "کد تأیید"
+
+msgid "Verify and continue"
+msgstr "تأیید و ادامه"
+
+msgid "Resend code"
+msgstr "ارسال دوباره کد"
+
+msgid "Phone, username or email"
+msgstr "تلفن، نام کاربری یا ایمیل"
+
+msgid "Sign in"
+msgstr "ورود"
+
+msgid "Forgot password?"
+msgstr "رمز عبور را فراموش کرده‌اید؟"
+
+msgid "Verify token"
+msgstr "تأیید توکن"
+
+msgid "Paste the signed token issued by your account API or SSO provider."
+msgstr "توکن امضاشده‌ای که API یا سرویس SSO شما صادر کرده را اینجا جای‌گذاری کنید."
+
+msgid "Continue as guest"
+msgstr "ادامه به‌عنوان مهمان"
+
+msgid "Add to your order"
+msgstr "افزودن به سفارش"
+
+msgid "No thanks"
+msgstr "نه، ممنون"
+
+msgid "Continue"
+msgstr "ادامه"
+
+msgid "That code is not correct."
+msgstr "این کد درست نیست."
+
+msgid "That code expired. Request a new one."
+msgstr "این کد منقضی شده است. کد جدید بگیرید."
+
+msgid "Too many attempts. Request a new code."
+msgstr "تلاش‌های بیش از حد. کد جدید بگیرید."
+
+msgid "Too many requests. Please wait a few minutes and try again."
+msgstr "درخواست‌های بیش از حد. چند دقیقه صبر کنید و دوباره تلاش کنید."
+
+msgid "Enter a valid phone number."
+msgstr "یک شماره تلفن معتبر وارد کنید."
+
+msgid "No account found for this phone number."
+msgstr "حسابی با این شماره تلفن پیدا نشد."
+
+msgid "Those credentials are not correct."
+msgstr "این اطلاعات ورود درست نیست."
+
+msgid "The offer product is unavailable."
+msgstr "محصول این پیشنهاد موجود نیست."
+
+msgid "This offer is no longer available."
+msgstr "این پیشنهاد دیگر در دسترس نیست."
+
+msgid "This offer is already being applied. Please reload the page."
+msgstr "این پیشنهاد در حال اعمال است. صفحه را دوباره بارگذاری کنید."
+
+msgid "This offer was already applied to the order."
+msgstr "این پیشنهاد قبلاً به سفارش اضافه شده است."

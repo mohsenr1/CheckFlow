@@ -219,6 +219,31 @@ function checkflow_sanitize_css( $css ) {
 }
 
 /**
+ * Step title or body in the active WPML language.
+ *
+ * Funnel content lives in the plugin's own tables, so WPML cannot pick it up
+ * from a config file; the strings are registered with String Translation and
+ * read back through this helper.
+ *
+ * @param Checkflow_Step $step       Step.
+ * @param string         $text       Source text.
+ * @param string         $field      title|body.
+ * @param int            $variant_id Variant whose override is rendered, if any.
+ * @return string
+ */
+function checkflow_step_string( $step, $text, $field = 'title', $variant_id = 0 ) {
+	$text = (string) $text;
+	if ( '' === $text || ! is_object( $step ) || empty( $step->id ) || ! class_exists( 'Checkflow_WPML' ) ) {
+		return $text;
+	}
+	$name = 'step-' . (int) $step->id . '-' . $field;
+	if ( $variant_id ) {
+		$name .= '-v' . (int) $variant_id;
+	}
+	return Checkflow_WPML::translate( $text, $name, 'body' === $field );
+}
+
+/**
  * Native WooCommerce page URL (cart, checkout, my-account…).
  *
  * @param string $page Page key.

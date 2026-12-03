@@ -539,13 +539,13 @@
 
 .checkflow-thankyou .woocommerce-order-details,
 .checkflow-thankyou .woocommerce-order-downloads {
-	text-align: left;
+	text-align: start;
 }
 
 /* WooCommerce light alignment */
 .checkflow .woocommerce {
 	margin: 0;
-	text-align: left;
+	text-align: start;
 }
 
 .checkflow .woocommerce table.shop_table {
@@ -586,12 +586,14 @@
 	border: 1px solid var(--cf-line);
 	border-radius: 12px;
 	background: #f8fafc;
-	padding: 14px 16px 14px 44px;
+	padding-block: 14px;
+	padding-inline: 44px 16px;
 }
 
 .checkflow .woocommerce-form-coupon-toggle .woocommerce-info::before {
-	top: 14px;
-	left: 15px;
+	inset-block-start: 14px;
+	inset-inline-start: 15px;
+	inset-inline-end: auto;
 }
 
 .checkflow .woocommerce-checkout #payment {
@@ -624,11 +626,12 @@
    which leaves the input at ~80px and clips the placeholder. The selectors
    below match WooCommerce's specificity so the row becomes one inline group. */
 .checkflow .woocommerce table.cart td.actions {
-	text-align: left;
+	text-align: start;
 }
 
 .checkflow .woocommerce table.cart td.actions .button[name="update_cart"] {
 	float: right;
+	float: inline-end;
 }
 
 .checkflow .woocommerce table.cart td.actions .coupon {
@@ -654,6 +657,11 @@
 	width: auto;
 	margin: 0;
 	float: none;
+}
+
+/* RTL: `float: inline-end` is recent, so mirror the fallback explicitly. */
+[dir="rtl"] .checkflow .woocommerce table.cart td.actions .button[name="update_cart"] {
+	float: left;
 }
 
 @media (max-width: 720px) {

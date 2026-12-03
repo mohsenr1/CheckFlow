@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.6.1
+Stable tag: 0.6.2
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -65,6 +65,12 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed) and captured checkout carts. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.6.2 =
+* Multilingual checkout: WooCommerce page IDs are resolved in the active WPML language when WooCommerce Multilingual is absent, so a Persian cart now sends shoppers to `/fa/checkout/` and the funnel's native-checkout override renders there instead of falling back to the default-language page. The Checkout page ships with a Persian translation on this site.
+* Funnel step titles and bodies are registered with WPML String Translation (domain “Checkflow funnels”), so the progress bar and step copy can be translated without duplicating funnels; a variant that inherits the step body shares the step's string. `wpml-config.xml` exposes the recovery subject/message/SMS options.
+* Cart, checkout and progress styles use logical properties, with a small RTL fallback for the Update cart button, so the coupon row, coupon toggle icon and payment panel mirror correctly on right-to-left storefronts.
+* Added Persian (`fa_IR`) translations for the shopper-facing strings: secure-checkout line, continue shopping, login/OTP flow, empty cart, thank-you and offer notices.
 
 = 0.6.1 =
 * Shopper-facing polish for the cart and checkout steps: the payment panel and its method description use the funnel's card styling instead of the theme's dark panel and tooltip arrow, and the coupon toggle is a normal bordered box rather than a stray full-width divider.

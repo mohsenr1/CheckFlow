@@ -58,14 +58,24 @@ class Checkflow_Steps {
 		$settings = $step->settings_for( $variant );
 		$order    = self::order_for_step( $step );
 
+		// Step copy is authored in the funnel editor, so the translated body
+		// (when WPML has one) replaces it before shortcodes run. A variant that
+		// keeps the inherited copy shares the step's string rather than needing
+		// its own translation.
+		$body         = isset( $settings['body'] ) ? (string) $settings['body'] : '';
+		$body_variant = $variant && ! empty( $variant->settings['body'] ) ? (int) $variant->id : 0;
+		if ( '' !== $body ) {
+			$body = checkflow_step_string( $step, $body, 'body', $body_variant );
+		}
+
 		$content = '';
 		if ( Checkflow_Auth::required( $funnel ) ) {
 			$content = self::auth_screen( $funnel, $step, __( 'Sign in to continue to checkout.', 'checkflow' ) );
 		} elseif ( 'login' === $step->type ) {
-			$content = self::auth_screen( $funnel, $step, isset( $settings['body'] ) && $settings['body'] ? $settings['body'] : '' );
+			$content = self::auth_screen( $funnel, $step, $body );
 		} else {
-			if ( ! empty( $settings['body'] ) ) {
-				$content .= '<div class="checkflow-step__body">' . self::render_content( $settings['body'] ) . '</div>';
+			if ( '' !== $body ) {
+				$content .= '<div class="checkflow-step__body">' . self::render_content( $body ) . '</div>';
 			}
 			// hide_default only hides WooCommerce components; a landing step's
 			// own form or button is its content, not a default component.

@@ -38,12 +38,12 @@ foreach ( $steps as $index => $step ) {
 			?>
 			<li class="<?php echo esc_attr( $state ); ?>"<?php echo 'is-current' === $state ? ' aria-current="step"' : ''; ?>>
 				<?php if ( $index < $current_index ) : ?>
-					<a href="<?php echo esc_url( $step->url() ); ?>" aria-label="<?php echo esc_attr( $step->title ); ?>">
+					<a href="<?php echo esc_url( $step->url() ); ?>" aria-label="<?php echo esc_attr( checkflow_step_string( $step, $step->title ) ); ?>">
 				<?php else : ?>
 					<span>
 				<?php endif; ?>
 					<span class="checkflow-progress__icon"><span class="dashicons <?php echo esc_attr( $icon ); ?>" aria-hidden="true"></span></span>
-					<span class="checkflow-progress__label"><?php echo esc_html( $step->title ); ?></span>
+					<span class="checkflow-progress__label"><?php echo esc_html( checkflow_step_string( $step, $step->title ) ); ?></span>
 				<?php if ( $index < $current_index ) : ?>
 					</a>
 				<?php else : ?>
