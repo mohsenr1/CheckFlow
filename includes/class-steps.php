@@ -179,11 +179,13 @@ class Checkflow_Steps {
 		echo '<h2 class="checkflow-thankyou__title">' . esc_html__( 'Thank you. Your order is confirmed.', 'checkflow' ) . '</h2>';
 		echo '<p class="checkflow-thankyou__meta">' . sprintf( /* translators: %s order number */ esc_html__( 'Order #%s', 'checkflow' ), esc_html( $order->get_order_number() ) ) . '</p>';
 		wc_print_notices();
+		// WooCommerce prints the downloads heading and table headers whenever
+		// show_downloads is on, even for an order with nothing to download.
 		wc_get_template(
 			'order/order-details.php',
 			array(
 				'order_id'       => $order->get_id(),
-				'show_downloads' => true,
+				'show_downloads' => (bool) $order->get_downloadable_items(),
 			)
 		);
 		echo Checkflow_Offers::render( $step, $order ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped

@@ -82,6 +82,25 @@ class Checkflow_WPML {
 	}
 
 	/**
+	 * Add the active language prefix to a plugin-generated URL.
+	 *
+	 * Funnel step URLs are built from home_url(), which WPML does not rewrite,
+	 * so redirects and progress links would otherwise leave the language.
+	 *
+	 * @param string $url URL.
+	 * @return string
+	 */
+	public static function localize_url( $url ) {
+		$url = (string) $url;
+		if ( '' === $url || ! has_filter( 'wpml_permalink' ) ) {
+			return $url;
+		}
+		$language  = apply_filters( 'wpml_current_language', null );
+		$localized = apply_filters( 'wpml_permalink', $url, $language );
+		return is_string( $localized ) && '' !== $localized ? $localized : $url;
+	}
+
+	/**
 	 * Register every step title and body so translators see them without
 	 * visiting each funnel first.
 	 *

@@ -300,14 +300,23 @@ class Checkflow_Step {
 			return $args ? add_query_arg( $args, $url ) : $url;
 		}
 		if ( $this->funnel ) {
-			$home = home_url( '/' );
 			if ( get_option( 'permalink_structure' ) ) {
 				$path = 'checkflow/' . rawurlencode( $this->funnel->slug ) . '/' . rawurlencode( $this->key ) . '/';
-				return add_query_arg( $args, home_url( user_trailingslashit( $path ) ) );
+				return add_query_arg( $args, self::localized( home_url( user_trailingslashit( $path ) ) ) );
 			}
 		}
 		$args = $this->funnel ? array( 'cf_funnel' => $this->funnel->slug, 'cf_step' => $this->key ) + $args : $args;
-		return add_query_arg( $args, home_url( '/' ) );
+		return add_query_arg( $args, self::localized( home_url( '/' ) ) );
+	}
+
+	/**
+	 * Funnel URLs are built from home_url(), so add the WPML language prefix.
+	 *
+	 * @param string $url URL.
+	 * @return string
+	 */
+	protected static function localized( $url ) {
+		return class_exists( 'Checkflow_WPML' ) ? Checkflow_WPML::localize_url( $url ) : $url;
 	}
 
 	/**
