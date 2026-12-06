@@ -278,34 +278,31 @@ class Checkflow_Conditions {
 			$cart['coupons']    = array_values( array_map( 'strtolower', WC()->cart->get_applied_coupons() ) );
 		}
 
-		$geo = array(
-			'country'  => '',
-			'state'    => '',
-			'postcode' => '',
-			'city'     => '',
-		);
+		$geo = array_fill_keys( array( 'country', 'state', 'postcode', 'city' ), '' );
 		if ( function_exists( 'WC' ) && WC()->customer ) {
 			$customer = WC()->customer;
-			$billing  = array(
+			$geo      = array(
 				'country'  => $customer->get_billing_country(),
 				'state'    => $customer->get_billing_state(),
 				'postcode' => $customer->get_billing_postcode(),
 				'city'     => $customer->get_billing_city(),
 			);
-			// The address the order is placed with: the shipping address
-			// when the cart needs shipping, the billing address otherwise.
-			// Until the shopper fills a shipping field, WooCommerce ships
-			// to the billing address (ship to the same address), so the
+			// The order ships to the shipping address when the cart needs
+			// shipping; until the shopper fills a shipping field WooCommerce
+			// ships to the billing address (ship to the same address), so the
 			// billing value applies there too.
-			$shipping = ! empty( $cart['needs_shipping'] ) ? array(
-				'country'  => $customer->get_shipping_country(),
-				'state'    => $customer->get_shipping_state(),
-				'postcode' => $customer->get_shipping_postcode(),
-				'city'     => $customer->get_shipping_city(),
-			) : array();
-			foreach ( $geo as $key => $empty ) {
-				$value       = isset( $shipping[ $key ] ) ? (string) $shipping[ $key ] : '';
-				$geo[ $key ] = '' !== $value ? $value : (string) $billing[ $key ];
+			if ( ! empty( $cart['needs_shipping'] ) ) {
+				$shipping = array(
+					'country'  => $customer->get_shipping_country(),
+					'state'    => $customer->get_shipping_state(),
+					'postcode' => $customer->get_shipping_postcode(),
+					'city'     => $customer->get_shipping_city(),
+				);
+				foreach ( $shipping as $key => $value ) {
+					if ( '' !== (string) $value ) {
+						$geo[ $key ] = $value;
+					}
+				}
 			}
 		}
 

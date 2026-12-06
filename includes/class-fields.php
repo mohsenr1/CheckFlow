@@ -836,29 +836,33 @@ class Checkflow_Fields {
 	 * @return array
 	 */
 	protected static function block_address_schema( $field, $leaf ) {
-		$compare = function ( $rule ) use ( $field ) {
-			return array( 'properties' => array( $field => $rule ) );
+		$at     = function ( $address, $rule ) use ( $field ) {
+			return array( $address => array( 'properties' => array( $field => $rule ) ) );
 		};
-		$branch  = function ( $shipping ) use ( $compare, $leaf ) {
+		$branch = function ( $needs_shipping, $addresses ) {
 			return array(
 				'properties' => array(
-					'cart'     => array( 'properties' => array( 'needs_shipping' => array( 'const' => $shipping ) ) ),
-					'customer' => array( 'properties' => array( $shipping ? 'shipping_address' : 'billing_address' => $compare( $leaf ) ) ),
+					'cart'     => array( 'properties' => array( 'needs_shipping' => array( 'const' => $needs_shipping ) ) ),
+					'customer' => array( 'properties' => $addresses ),
 				),
 			);
 		};
-		$billing = array(
-			'properties' => array(
-				'cart'     => array( 'properties' => array( 'needs_shipping' => array( 'const' => true ) ) ),
-				'customer' => array(
-					'properties' => array(
-						'shipping_address' => $compare( array( 'const' => '' ) ),
-						'billing_address'  => $compare( $leaf ),
-					),
+		return array(
+			'anyOf' => array(
+				// No shipping: the order uses the billing address.
+				$branch( false, $at( 'billing_address', $leaf ) ),
+				// Shipping is filled: the order uses the shipping address.
+				$branch( true, $at( 'shipping_address', $leaf ) ),
+				// Shipping is still empty: WooCommerce ships to billing.
+				$branch(
+					true,
+					array_merge(
+						$at( 'shipping_address', array( 'const' => '' ) ),
+						$at( 'billing_address', $leaf )
+					)
 				),
 			),
 		);
-		return array( 'anyOf' => array( $branch( false ), $branch( true ), $billing ) );
 	}
 
 	/**
