@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.9.8
+Stable tag: 0.10.0
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -30,7 +30,7 @@ Checkflow turns the WooCommerce cart → checkout → thank-you flow into an edi
 * **Branch email destinations** — a branch can email the lead to your CRM or inbox as well as post a webhook, with `{{step}}`, `{{funnel}}` and `{{data.key}}` tokens in the subject and body; the same tokens feed both.
 * **Rule tester** — “Test show rules” and “Test skip rules” in a step’s Conditions evaluate the rules you are editing against the current request, before the funnel is saved.
 * **Scheduled variants** — give an A/B variant a start and end date so a test can run for a fixed window.
-* **Funnel export and import** — move a journey between staging and live as one JSON file, or start from a bundled template.
+* **Funnel export and import** — move a journey between staging and live as one JSON file, or start from the template library: three checkout starters plus lead-capture, webinar and waitlist starters, with a filter template packs use to add their own.
 * **Traffic-source attribution** — the first visit's `utm_source`/`utm_medium` or external referrer is remembered for 30 days, recorded on every event, reported as revenue per source, and available to rules as `visitor.source`.
 
 == Installation ==
@@ -70,6 +70,11 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed) and captured checkout carts. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.0 =
+* Template library: starting a funnel now shows every starter as a card with its description, step chain and a “Use this template” button, above the JSON/file import.
+* Three new starters beyond the three checkout funnels: a lead-capture landing page, a webinar registration and a waitlist with a survey question. They use the plugin’s landing forms and confirmation steps, so a store that sells nothing can still run a funnel.
+* `checkflow_funnel_templates` lets a template pack (an add-on, a marketplace source or a site’s own code) register starters in the same map the gallery and import read; a malformed template returns a clear error instead of a PHP warning.
 
 = 0.9.9 =
 * **Your fields in the Checkout block.** Fields added under Checkout fields are now registered with WooCommerce's Additional Fields API, so they appear in the block checkout's Order information section, keep their labels, types, select options and required flags, and are saved on the order under the same `_checkflow_<key>` meta the classic checkout and the emails already read. “Show this field when” rules now work for added fields too: the picker lists them, and a rule on the address the order is placed with — the shipping address when the cart needs shipping, the billing address otherwise — or on the cart item count/total or another added field is evaluated in the block's own schema, so the field hides and is required live and the required flag is checked again on the server at checkout. A rule the schema cannot describe (a grouped `any`/`none` set or another source) leaves the field in place. Hiding or requiring WooCommerce's own fields still needs the classic checkout, because the API can only add fields.

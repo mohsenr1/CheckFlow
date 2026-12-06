@@ -235,7 +235,7 @@ class Checkflow_Portability {
 		);
 		$control  = array( array( 'label' => __( 'Control', 'checkflow' ), 'weight' => 100, 'settings' => array() ) );
 
-		return array(
+		$templates = array(
 			'single-product' => array(
 				'label'       => __( 'Single-product checkout', 'checkflow' ),
 				'description' => __( 'Cart → checkout → thank you with the progress bar, ready for a one-product store.', 'checkflow' ),
@@ -295,7 +295,149 @@ class Checkflow_Portability {
 					$thankyou,
 				),
 			),
+			'lead-capture'   => array(
+				'label'       => __( 'Lead-capture landing page', 'checkflow' ),
+				'description' => __( 'A landing page with an email form, then a confirmation. No cart or checkout — for guides, waitlists and lead magnets.', 'checkflow' ),
+				'funnel'      => array(
+					'name'     => __( 'Lead capture', 'checkflow' ),
+					'slug'     => 'lead-capture',
+					'settings' => array( 'progress' => 0, 'entry_step' => 'landing' ),
+				),
+				'steps'       => array(
+					array(
+						'key'      => 'landing',
+						'type'     => 'landing',
+						'title'    => __( 'Get the guide', 'checkflow' ),
+						'settings' => array(
+							'next_step'   => 'thankyou',
+							'body'        => '<h2>Get the free guide</h2><p>Tell us where to send it and the download link will arrive by email.</p>',
+							'form_fields' => array(
+								array(
+									'name'        => 'email',
+									'label'       => __( 'Email address', 'checkflow' ),
+									'type'        => 'email',
+									'required'    => 1,
+									'placeholder' => 'you@example.com',
+								),
+							),
+							'button'      => array(
+								'label'  => __( 'Send me the guide', 'checkflow' ),
+								'method' => 'post',
+							),
+						),
+					),
+					array(
+						'key'      => 'thankyou',
+						'type'     => 'thankyou',
+						'title'    => __( 'Thank you', 'checkflow' ),
+						'settings' => array(
+							'body' => '<h2>Check your inbox</h2><p>The guide is on its way. If it does not arrive, look in the spam or promotions folder.</p>',
+						),
+					),
+				),
+			),
+			'webinar'        => array(
+				'label'       => __( 'Webinar registration', 'checkflow' ),
+				'description' => __( 'A registration form for a live session, with name and email, followed by a confirmation step.', 'checkflow' ),
+				'funnel'      => array(
+					'name'     => __( 'Webinar registration', 'checkflow' ),
+					'slug'     => 'webinar',
+					'settings' => array( 'progress' => 0, 'entry_step' => 'landing' ),
+				),
+				'steps'       => array(
+					array(
+						'key'      => 'landing',
+						'type'     => 'landing',
+						'title'    => __( 'Save your seat', 'checkflow' ),
+						'settings' => array(
+							'next_step'   => 'thankyou',
+							'body'        => '<h2>Save your seat</h2><p>Join the live session. We will email the joining link before it starts.</p>',
+							'form_fields' => array(
+								array(
+									'name'        => 'name',
+									'label'       => __( 'Your name', 'checkflow' ),
+									'type'        => 'text',
+									'required'    => 1,
+									'placeholder' => '',
+								),
+								array(
+									'name'        => 'email',
+									'label'       => __( 'Email address', 'checkflow' ),
+									'type'        => 'email',
+									'required'    => 1,
+									'placeholder' => 'you@example.com',
+								),
+							),
+							'button'      => array(
+								'label'  => __( 'Register', 'checkflow' ),
+								'method' => 'post',
+							),
+						),
+					),
+					array(
+						'key'      => 'thankyou',
+						'type'     => 'thankyou',
+						'title'    => __( 'You are registered', 'checkflow' ),
+						'settings' => array(
+							'body' => '<h2>You are registered</h2><p>Watch your inbox for the joining link and a reminder on the day.</p>',
+						),
+					),
+				),
+			),
+			'waitlist'       => array(
+				'label'       => __( 'Waitlist with a survey', 'checkflow' ),
+				'description' => __( 'Collect an email and one multiple-choice answer, then confirm. Handy for a launch waitlist that also tells you what people want.', 'checkflow' ),
+				'funnel'      => array(
+					'name'     => __( 'Waitlist', 'checkflow' ),
+					'slug'     => 'waitlist',
+					'settings' => array( 'progress' => 0, 'entry_step' => 'landing' ),
+				),
+				'steps'       => array(
+					array(
+						'key'      => 'landing',
+						'type'     => 'landing',
+						'title'    => __( 'Join the waitlist', 'checkflow' ),
+						'settings' => array(
+							'next_step'   => 'thankyou',
+							'body'        => '<h2>Join the waitlist</h2><p>Be first through the door when we open.</p>',
+							'form_fields' => array(
+								array(
+									'name'        => 'email',
+									'label'       => __( 'Email address', 'checkflow' ),
+									'type'        => 'email',
+									'required'    => 1,
+									'placeholder' => 'you@example.com',
+								),
+								array(
+									'name'        => 'interest',
+									'label'       => __( 'What are you interested in?', 'checkflow' ),
+									'type'        => 'select',
+									'required'    => 1,
+									'options'     => __( 'Starter, Pro, Team', 'checkflow' ),
+									'placeholder' => '',
+								),
+							),
+							'button'      => array(
+								'label'  => __( 'Join the waitlist', 'checkflow' ),
+								'method' => 'post',
+							),
+						),
+					),
+					array(
+						'key'      => 'thankyou',
+						'type'     => 'thankyou',
+						'title'    => __( 'You are on the list', 'checkflow' ),
+						'settings' => array(
+							'body' => '<h2>You are on the list</h2><p>We will email you the moment the doors open.</p>',
+						),
+					),
+				),
+			),
 		);
+
+		$templates = apply_filters( 'checkflow_funnel_templates', $templates );
+
+		return is_array( $templates ) ? $templates : array();
 	}
 
 	/**
@@ -310,8 +452,14 @@ class Checkflow_Portability {
 			return new WP_Error( 'checkflow_template', __( 'Unknown starter funnel.', 'checkflow' ) );
 		}
 		$template = $templates[ $id ];
-		$steps    = array();
+		if ( ! is_array( $template ) || empty( $template['funnel'] ) || ! is_array( $template['funnel'] ) || empty( $template['steps'] ) || ! is_array( $template['steps'] ) ) {
+			return new WP_Error( 'checkflow_template', __( 'That template is not complete.', 'checkflow' ) );
+		}
+		$steps = array();
 		foreach ( $template['steps'] as $step ) {
+			if ( ! is_array( $step ) ) {
+				return new WP_Error( 'checkflow_template', __( 'That template is not complete.', 'checkflow' ) );
+			}
 			$step['page_id']  = 0;
 			$step['variants'] = array( array( 'label' => __( 'Control', 'checkflow' ), 'weight' => 100, 'settings' => array() ) );
 			$steps[]          = $step;

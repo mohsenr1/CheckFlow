@@ -59,6 +59,39 @@
 	grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
 }
 
+.checkflow-templates {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+	gap: 14px;
+	margin: 16px 0 4px;
+}
+
+.checkflow-template {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	border: 1px solid #dcdcde;
+	border-radius: 8px;
+	padding: 14px;
+	background: #fff;
+}
+
+.checkflow-template h3 {
+	margin: 0;
+	font-size: 14px;
+}
+
+.checkflow-template p {
+	margin: 0;
+	color: #50575e;
+	font-size: 12px;
+}
+
+.checkflow-template .button {
+	align-self: flex-start;
+	margin-top: auto;
+}
+
 .checkflow-grid label,
 .checkflow-textarea,
 .checkflow-repeater-row label {

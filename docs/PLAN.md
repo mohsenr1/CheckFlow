@@ -290,6 +290,7 @@ guest email domain, retention, data deletion.
 ## 12. Extension points
 
 `checkflow_sms_send`, `checkflow_auth_providers`, `checkflow_condition_sources`,
+`checkflow_funnel_templates`,
 `checkflow_condition_context`, `checkflow_step_types` (filter) and
 `checkflow_register_step_type()` (function), `checkflow_verify_sso`,
 `checkflow_require_email_on_signup`, `checkflow_charge_upsell` (action),
@@ -728,7 +729,10 @@ classic checkout, because that API only adds fields (§26).
 
 ### Phase 4 — remaining
 
-* Funnel templates marketplace beyond the three bundled starters.
+* A hosted funnel templates marketplace. The template library (0.10.0)
+  ships the gallery, three more starters and the `checkflow_funnel_templates`
+  filter a pack registers through; browsing and installing packs from a
+  remote catalogue is still to come.
 * AI copy variants (needs an external model; step copy is written by hand).
 * One-click post-purchase charging per gateway (`checkflow_charge_upsell`
   exists; each gateway still has to implement the charge).
@@ -738,9 +742,9 @@ classic checkout, because that API only adds fields (§26).
 
 Shipped from this list: add-on step types and self-stopping experiments
 in 0.9.0, audience segments in 0.9.4, branch email destinations and the
-editor rule tester in 0.9.5, store-wide audience segments in 0.9.6, the
-segment blast radius in 0.9.7, the segment review in 0.9.8, and the custom
-and conditional checkout fields in the Checkout block in 0.9.9.
+editor rule tester in 0.9.5, store-wide audience segments in 0.9.6, the segment blast radius in 0.9.7, the segment review in 0.9.8, the custom
+and conditional checkout fields in the Checkout block in 0.9.9, and the template
+library in 0.10.0.
 
 Branch email destinations and the editor rule tester were re-verified after
 the interrupted turn: `php -l` is clean on the touched PHP files,
@@ -961,3 +965,39 @@ rule cannot be enforced on the server.
 exports keep reading one meta key. Hiding or requiring WooCommerce’s own
 fields is untouched: the API can only add fields, so those rules keep
 their classic-only note.
+
+## 27. 0.10.0 — phase 4: the template library
+
+Phase 4 starts with the first item on §19's list: templates beyond the three
+checkout starters. The template library lists every starter as a card (label,
+description, step chain and a “Use this template” button) above the JSON/file
+import, so a template creates a draft funnel without the merchant picking a
+funnel name or building steps by hand.
+
+`Checkflow_Portability::templates()` now ends with
+`apply_filters( 'checkflow_funnel_templates', $templates )`: a template pack
+(a marketplace source, an add-on or a site's own code) returns the same map
+of id → `label`, `description`, `funnel` and `steps`, and
+`create_from_template()` resolves the filtered map before importing. The
+gallery and the import handler both read that one function, so a template
+appears and imports from the same list. A malformed entry returns the same
+`checkflow_template` error as an unknown id instead of a PHP warning.
+
+Three starters join the three checkout templates:
+
+* **Lead-capture landing page** — a landing step with an email field, then a
+  confirmation; no cart or checkout.
+* **Webinar registration** — name and email on a landing step, then the
+  confirmation.
+* **Waitlist** — email and a multiple-choice question, then the confirmation.
+
+They use only the plugin's own landing forms and thank-you steps, so a store
+that sells nothing (or sells elsewhere) can still run a funnel, and a checkout
+template is not the only starting point. The remote marketplace catalogue is
+not implemented: the filter is the seam a hosted pack would use, and a pack's
+templates still import through `import_funnel()`.
+
+The harness proves the library shape (every template has a label, description,
+funnel and keyed/typed steps), that lead-capture imports a landing step with
+an email field and a thank-you step, and that the filter can add a template
+that then imports.

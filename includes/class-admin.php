@@ -302,23 +302,32 @@ class Checkflow_Admin {
 			<?php endif; ?>
 
 			<div class="checkflow-card">
+				<h2><span class="dashicons dashicons-layout" aria-hidden="true"></span> <?php esc_html_e( 'Start from a template', 'checkflow' ); ?></h2>
+				<p class="description"><?php esc_html_e( 'Each template creates a new draft funnel with its steps, copy and settings already in place. Nothing goes live until you publish it and give it the checkout override.', 'checkflow' ); ?></p>
+				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+					<?php wp_nonce_field( 'checkflow_import_funnel' ); ?>
+					<input type="hidden" name="action" value="checkflow_import_funnel">
+					<div class="checkflow-templates">
+						<?php foreach ( Checkflow_Portability::templates() as $template_id => $template ) : ?>
+							<div class="checkflow-template">
+								<h3><?php echo esc_html( isset( $template['label'] ) ? $template['label'] : $template_id ); ?></h3>
+								<p><?php echo esc_html( isset( $template['description'] ) ? $template['description'] : '' ); ?></p>
+								<p class="checkflow-template__steps checkflow-mono"><?php echo esc_html( self::template_steps( $template ) ); ?></p>
+								<button class="button" type="submit" name="checkflow_template" value="<?php echo esc_attr( $template_id ); ?>"><?php esc_html_e( 'Use this template', 'checkflow' ); ?></button>
+							</div>
+						<?php endforeach; ?>
+					</div>
+				</form>
+			</div>
+
+			<div class="checkflow-card">
 				<h2><span class="dashicons dashicons-download" aria-hidden="true"></span> <?php esc_html_e( 'Import a funnel', 'checkflow' ); ?></h2>
 				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" enctype="multipart/form-data">
 					<?php wp_nonce_field( 'checkflow_import_funnel' ); ?>
 					<input type="hidden" name="action" value="checkflow_import_funnel">
-					<div class="checkflow-grid">
-						<label><?php esc_html_e( 'Export file (.json)', 'checkflow' ); ?>
-							<input type="file" name="checkflow_file" accept="application/json,.json">
-						</label>
-						<label><?php esc_html_e( 'Starter template', 'checkflow' ); ?>
-							<select name="checkflow_template">
-								<option value=""><?php esc_html_e( 'Choose…', 'checkflow' ); ?></option>
-								<?php foreach ( Checkflow_Portability::templates() as $template_id => $template ) : ?>
-									<option value="<?php echo esc_attr( $template_id ); ?>"><?php echo esc_html( $template['label'] ); ?></option>
-								<?php endforeach; ?>
-							</select>
-						</label>
-					</div>
+					<label><?php esc_html_e( 'Export file (.json)', 'checkflow' ); ?>
+						<input type="file" name="checkflow_file" accept="application/json,.json">
+					</label>
 					<label class="checkflow-textarea"><?php esc_html_e( '…or paste the JSON', 'checkflow' ); ?>
 						<textarea name="checkflow_json" rows="4" class="checkflow-mono" placeholder='{"format":1,"funnel":{…},"steps":[…]}'></textarea>
 					</label>
@@ -328,6 +337,23 @@ class Checkflow_Admin {
 			</div>
 		</div>
 		<?php
+	}
+
+	/**
+	 * One-line journey preview for a starter template.
+	 *
+	 * @param array $template Template definition.
+	 * @return string
+	 */
+	protected static function template_steps( $template ) {
+		$rows = isset( $template['steps'] ) ? (array) $template['steps'] : array();
+		$out  = array();
+		foreach ( $rows as $step ) {
+			if ( is_array( $step ) && ! empty( $step['title'] ) ) {
+				$out[] = $step['title'];
+			}
+		}
+		return implode( ' → ', $out );
 	}
 
 	/**

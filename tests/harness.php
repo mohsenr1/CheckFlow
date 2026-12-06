@@ -171,6 +171,52 @@ if ( $template ) {
 	Checkflow_Repository::delete( $template_id );
 }
 
+$library = Checkflow_Portability::templates();
+cf_test_assert( 'the template library has more than the three checkout starters', count( $library ) >= 6, 'templates=' . count( $library ) );
+$library_ok = true;
+foreach ( $library as $library_template ) {
+	if ( ! is_array( $library_template ) || empty( $library_template['label'] ) || empty( $library_template['description'] ) || empty( $library_template['funnel'] ) || empty( $library_template['steps'] ) ) {
+		$library_ok = false;
+		break;
+	}
+	foreach ( $library_template['steps'] as $library_step ) {
+		if ( ! is_array( $library_step ) || empty( $library_step['key'] ) || empty( $library_step['type'] ) ) {
+			$library_ok = false;
+			break 2;
+		}
+	}
+}
+cf_test_assert( 'every template has a label, description, funnel and keyed steps', $library_ok );
+
+$lead_id = Checkflow_Portability::create_from_template( 'lead-capture' );
+$lead    = is_int( $lead_id ) ? Checkflow_Repository::get( $lead_id ) : null;
+cf_test_assert( 'the lead-capture template creates a landing form and a confirmation', $lead && isset( $lead->steps['landing'], $lead->steps['thankyou'] ) && 'landing' === $lead->steps['landing']->type );
+cf_test_eq( 'the lead-capture form collects an email', $lead && isset( $lead->steps['landing']->settings['form_fields'][0]['name'] ) ? $lead->steps['landing']->settings['form_fields'][0]['name'] : '', 'email' );
+if ( $lead ) {
+	Checkflow_Repository::delete( $lead_id );
+}
+
+$library_pack = function ( $templates ) {
+	$templates['harness-pack'] = array(
+		'label'       => 'Harness pack',
+		'description' => 'A template registered by a pack.',
+		'funnel'      => array( 'name' => 'Harness pack', 'slug' => 'harness-pack', 'settings' => array( 'entry_step' => 'landing' ) ),
+		'steps'       => array(
+			array( 'key' => 'landing', 'type' => 'landing', 'title' => 'Harness landing', 'settings' => array() ),
+		),
+	);
+	return $templates;
+};
+add_filter( 'checkflow_funnel_templates', $library_pack );
+cf_test_assert( 'a template pack can add a template', isset( Checkflow_Portability::templates()['harness-pack'] ) );
+$pack_id = Checkflow_Portability::create_from_template( 'harness-pack' );
+$pack    = is_int( $pack_id ) ? Checkflow_Repository::get( $pack_id ) : null;
+cf_test_assert( 'a template registered by a pack imports', $pack && isset( $pack->steps['landing'] ) );
+if ( $pack ) {
+	Checkflow_Repository::delete( $pack_id );
+}
+remove_filter( 'checkflow_funnel_templates', $library_pack );
+
 // ---------------------------------------------------------------------------
 // 5. Abandoned checkout: capture, remind, convert, erase.
 // ---------------------------------------------------------------------------
