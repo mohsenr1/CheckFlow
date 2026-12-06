@@ -50,7 +50,7 @@ class Checkflow_Conditions {
 		}
 
 		if ( isset( $rules['source'] ) ) {
-			return self::evaluate_rule( $rules, $context );
+			return self::evaluate_rule( $rules, $context, $depth );
 		}
 
 		foreach ( $rules as $rule ) {
@@ -66,11 +66,24 @@ class Checkflow_Conditions {
 	 *
 	 * @param array $rule    Rule.
 	 * @param array $context Context.
+	 * @param int   $depth   Recursion guard.
 	 * @return bool
 	 */
-	protected static function evaluate_rule( $rule, $context ) {
+	protected static function evaluate_rule( $rule, $context, $depth = 0 ) {
 		$source   = isset( $rule['source'] ) ? (string) $rule['source'] : '';
 		$operator = isset( $rule['operator'] ) ? (string) $rule['operator'] : 'is';
+
+		// An audience segment is a named rule set saved on the funnel, so a
+		// rule that names one evaluates those rules with the same context
+		// as a rule written inline would get.
+		if ( 0 === strpos( $source, 'segment.' ) ) {
+			$matches = Checkflow_Segments::matches( substr( $source, 8 ), $context, $depth );
+			if ( 'is_not' === $operator ) {
+				return ! $matches;
+			}
+			return 'is' === $operator ? $matches : false;
+		}
+
 		$expected = array_key_exists( 'value', $rule ) ? $rule['value'] : '';
 		$actual   = self::value( $source, $context );
 
@@ -327,6 +340,12 @@ class Checkflow_Conditions {
 			$context['funnel']['id']   = $funnel->id;
 			$context['funnel']['slug'] = $funnel->slug;
 		}
+
+		// Store-wide rule sets resolve from the context alone, so every rule
+		// set that names one (a step's conditions, an offer, a bump, a coupon
+		// rule, a branch) in every funnel shares the definition and an edit
+		// applies to all of them.
+		$context['segments'] = Checkflow_Segments::rules();
 		if ( $step ) {
 			$context['step']['key']  = $step->key;
 			$context['step']['type'] = $step->type;

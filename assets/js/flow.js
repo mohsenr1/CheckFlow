@@ -18,7 +18,10 @@
 	var SVG = 'http://www.w3.org/2000/svg';
 	var i18n = ( window.CheckflowFlow && CheckflowFlow.i18n ) || {};
 	var nodeW = 200;
-	var nodeH = 74;
+	var nodeH = 88;
+	// A card with both a rule line and a hook line grows by one line, so the
+	// hook clears the rounded bottom corner instead of sitting on it.
+	var nodeLine = 18;
 	var gapX = 72;
 	var gapY = 48;
 	var padX = 28;
@@ -66,6 +69,12 @@
 		return text.length > max ? text.slice( 0, max - 1 ) + '…' : text;
 	}
 
+	// Webhook URLs read better without the scheme, and the diagram has room
+	// for one line per hook.
+	function prettyHook( url ) {
+		return String( url || '' ).replace( /^https?:\/\//i, '' ).replace( /\/$/, '' );
+	}
+
 	function readModel() {
 		nodes = cards().map( function ( card, index ) {
 			var key = value( card, '[key]' ).trim();
@@ -75,14 +84,32 @@
 					row: row,
 					index: branchIndex,
 					label: value( row, '[label]' ).trim(),
-					redirect: value( row, '[redirect_step]' ).trim()
+					redirect: value( row, '[redirect_step]' ).trim(),
+					hook: value( row, '[webhook_url]' ).trim(),
+					method: ( value( row, '[webhook_method]' ).trim() || 'POST' ).toUpperCase()
 				};
 			} ).filter( function ( branch ) {
-				return branch.redirect;
+				return branch.redirect || branch.hook || branch.label;
 			} );
 
 			var showRows = Array.prototype.slice.call( card.querySelectorAll( '.checkflow-stepcond-rows .checkflow-rule-row' ) );
 			var skipRows = Array.prototype.slice.call( card.querySelectorAll( '.checkflow-skipcond-rows .checkflow-rule-row' ) );
+
+			// Hooks that leave this step, whether or not they also redirect.
+			var hooks = branches.filter( function ( branch ) {
+				return branch.hook;
+			} );
+			var flag  = showRows.length > 0 || skipRows.length > 0;
+
+			// The last line of text decides the card height: title and meta
+			// always, the rule when there is one, then one line per hook.
+			var lastLine = 46;
+			if ( flag ) {
+				lastLine = 62;
+			}
+			if ( hooks.length ) {
+				lastLine = ( flag ? 80 : 62 ) + ( hooks.length - 1 ) * nodeLine;
+			}
 
 			return {
 				card: card,
@@ -93,12 +120,24 @@
 				type: value( card, '[type]' ) || 'custom',
 				next: value( card, '[next_step]' ).trim(),
 				branches: branches,
+				hooks: hooks,
 				conditions: showRows.length,
 				conditionText: rowSummary( showRows[ 0 ] ),
 				skips: skipRows.length,
 				skipText: rowSummary( skipRows[ 0 ] ),
+				// The card grows until every hook has a line of its own with
+				// the same baseline-to-bottom room as the base card, so a hook
+				// never sits on the rounded bottom edge.
+				height: Math.max( nodeH, lastLine + 26 ),
 				position: null
 			};
+		} );
+
+		// Rows that hold a card with more hooks than another need the taller
+		// pitch, or the next row would start inside a grown card.
+		var rowH = nodeH;
+		nodes.forEach( function ( node ) {
+			rowH = Math.max( rowH, nodeHeight( node ) );
 		} );
 
 		nodes.forEach( function ( node, index ) {
@@ -106,7 +145,7 @@
 			if ( stored && 'number' === typeof stored.x ) {
 				node.position = { x: stored.x, y: stored.y };
 			} else {
-				node.position = autoPosition( index );
+				node.position = autoPosition( index, rowH );
 			}
 		} );
 	}
@@ -133,12 +172,12 @@
 		return 'If ' + label + ' ' + op + ( val ? ' ' + val : '' );
 	}
 
-	function autoPosition( index ) {
+	function autoPosition( index, rowH ) {
 		var width = flow.clientWidth || 900;
 		var perRow = Math.max( 1, Math.floor( ( width - padX * 2 ) / ( nodeW + gapX ) ) );
 		return {
 			x: padX + ( index % perRow ) * ( nodeW + gapX ),
-			y: padY + Math.floor( index / perRow ) * ( nodeH + gapY )
+			y: padY + Math.floor( index / perRow ) * ( ( rowH || nodeH ) + gapY )
 		};
 	}
 
@@ -165,23 +204,31 @@
 		return node;
 	}
 
+	// Card height of a node: the base card, plus a line when a rule and a
+	// hook both need one (a hook alone fits under the meta line).
+	function nodeHeight( node ) {
+		return node.height || nodeH;
+	}
+
 	// Pick the side of each node the link should leave from and arrive at:
 	// rows that sit above or below each other connect top-to-bottom, everything
 	// else connects left-to-right. This keeps links out of the nodes and stops
 	// them looping off the canvas.
 	function edgeGeometry( from, to ) {
-		var fcx = from.x + nodeW / 2;
-		var fcy = from.y + nodeH / 2;
-		var tcx = to.x + nodeW / 2;
-		var tcy = to.y + nodeH / 2;
+		var fh  = nodeHeight( from );
+		var th  = nodeHeight( to );
+		var fcx = from.position.x + nodeW / 2;
+		var fcy = from.position.y + fh / 2;
+		var tcx = to.position.x + nodeW / 2;
+		var tcy = to.position.y + th / 2;
 		var dx  = tcx - fcx;
 		var dy  = tcy - fcy;
 		var bend;
 
-		if ( Math.abs( dy ) >= nodeH * 1.15 ) {
+		if ( Math.abs( dy ) >= Math.max( fh, th ) * 1.15 ) {
 			var down = dy > 0;
-			var y1 = down ? from.y + nodeH : from.y;
-			var y2 = down ? to.y : to.y + nodeH;
+			var y1 = down ? from.position.y + fh : from.position.y;
+			var y2 = down ? to.position.y : to.position.y + th;
 			bend = Math.max( 24, Math.abs( y2 - y1 ) / 2 );
 			return {
 				x1: fcx,
@@ -196,24 +243,26 @@
 		}
 
 		// A link that points back along the same row would cut through every
-		// card in between, so it loops underneath the row instead.
+		// card in between, so it loops underneath the row instead. It leaves
+		// from the port dot on the right edge, not the bottom edge, so the
+		// dot the shopper drags from visibly connects to the loop.
 		if ( dx < 0 ) {
 			var dip = Math.max( 34, nodeH / 2 );
-			var floor = Math.max( from.y + nodeH, to.y + nodeH ) + dip;
+			var floor = Math.max( from.position.y + fh, to.position.y + th ) + dip;
 			return {
-				x1: fcx,
-				y1: from.y + nodeH,
-				c1x: fcx,
+				x1: from.position.x + nodeW,
+				y1: from.position.y + fh / 2,
+				c1x: from.position.x + nodeW + dip,
 				c1y: floor,
 				c2x: tcx,
 				c2y: floor,
 				x2: tcx,
-				y2: to.y + nodeH
+				y2: to.position.y + th
 			};
 		}
 
-		var x1 = from.x + nodeW;
-		var x2 = to.x;
+		var x1 = from.position.x + nodeW;
+		var x2 = to.position.x;
 		bend = Math.max( 24, Math.abs( x2 - x1 ) / 2 );
 		return {
 			x1: x1,
@@ -227,9 +276,25 @@
 		};
 	}
 
+	// Stop short of the target so the arrowhead sits outside the card instead
+	// of being clipped by it.
+	function edgeEnd( geo ) {
+		var dx = geo.x2 - geo.c2x;
+		var dy = geo.y2 - geo.c2y;
+		var length = Math.sqrt( dx * dx + dy * dy );
+		if ( length < 0.5 ) {
+			return { x: geo.x2, y: geo.y2 };
+		}
+		return {
+			x: geo.x2 - ( dx / length ) * 6,
+			y: geo.y2 - ( dy / length ) * 6
+		};
+	}
+
 	function edgePath( from, to ) {
 		var geo = edgeGeometry( from, to );
-		return 'M' + geo.x1 + ',' + geo.y1 + ' C' + geo.c1x + ',' + geo.c1y + ' ' + geo.c2x + ',' + geo.c2y + ' ' + geo.x2 + ',' + geo.y2;
+		var end = edgeEnd( geo );
+		return 'M' + geo.x1 + ',' + geo.y1 + ' C' + geo.c1x + ',' + geo.c1y + ' ' + geo.c2x + ',' + geo.c2y + ' ' + end.x + ',' + end.y;
 	}
 
 	// Midpoint of the curve, so a branch label sits on its own link instead of
@@ -258,7 +323,7 @@
 		var maxY = 300;
 		nodes.forEach( function ( node ) {
 			maxX = Math.max( maxX, node.position.x + nodeW + padX );
-			maxY = Math.max( maxY, node.position.y + nodeH + padY );
+			maxY = Math.max( maxY, node.position.y + nodeHeight( node ) + padY );
 		} );
 		// Back links loop below their row; leave room for the curve and its arrow.
 		maxY += 40;
@@ -272,8 +337,11 @@
 		svgEl.style.height = Math.min( 520, Math.max( 220, maxY ) ) + 'px';
 
 		var defs = el( 'defs' );
-		defs.innerHTML = '<marker id="checkflow-flow-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"></path></marker>' +
-			'<marker id="checkflow-flow-arrow-branch" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"></path></marker>';
+		// Fixed-size arrowheads: the default marker units scale with the stroke,
+		// which made the tip grow past the end of the line and tuck under the
+		// target card.
+		defs.innerHTML = '<marker id="checkflow-flow-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"></path></marker>' +
+			'<marker id="checkflow-flow-arrow-branch" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"></path></marker>';
 		svgEl.appendChild( defs );
 
 		var edges = el( 'g', { class: 'checkflow-flow__edges' } );
@@ -299,13 +367,13 @@
 				}
 				if ( previous && target && target !== previous && target !== node ) {
 					var skipPath = el( 'path', {
-						d: edgePath( previous.position, target.position ),
+						d: edgePath( previous, target ),
 						class: 'checkflow-flow__edge is-skip',
 						'marker-end': 'url(#checkflow-flow-arrow-branch)'
 					} );
 					skipPath.setAttribute( 'data-kind', 'skip' );
 					skips.appendChild( skipPath );
-					var skipGeo = edgeGeometry( previous.position, target.position );
+					var skipGeo = edgeGeometry( previous, target );
 					var skipMid = edgeMidpoint( skipGeo );
 					skips.appendChild( label( skipMid.x, skipMid.y - 6, repeat( node.skipText || i18n.skip || 'Skip', 22 ), 'checkflow-flow__edge-label is-skip' ) );
 				}
@@ -315,7 +383,7 @@
 				return;
 			}
 			var path = el( 'path', {
-				d: edgePath( node.position, target.position ),
+				d: edgePath( node, target ),
 				class: 'checkflow-flow__edge' + ( node.next ? '' : ' is-implicit' ),
 				'marker-end': 'url(#checkflow-flow-arrow)'
 			} );
@@ -334,7 +402,7 @@
 					return;
 				}
 				var branchPath = el( 'path', {
-					d: edgePath( node.position, branchTarget.position ),
+					d: edgePath( node, branchTarget ),
 					class: 'checkflow-flow__edge is-branch',
 					'marker-end': 'url(#checkflow-flow-arrow-branch)'
 				} );
@@ -343,14 +411,25 @@
 				branchPath.setAttribute( 'data-kind', 'branch' );
 				branches.appendChild( branchPath );
 
-				var branchGeo = edgeGeometry( node.position, branchTarget.position );
+				var branchGeo = edgeGeometry( node, branchTarget );
 				var branchMid = edgeMidpoint( branchGeo );
 				var upright    = Math.abs( branchGeo.x2 - branchGeo.x1 ) < 1;
-				var branchText = label( branchMid.x + ( upright ? 8 : 0 ), branchMid.y + ( upright ? 4 : -6 ), repeat( branch.label || i18n.branch || 'Branch', 20 ), 'checkflow-flow__edge-label' );
+				var labelX     = branchMid.x + ( upright ? 8 : 0 );
+				var labelY     = branchMid.y + ( upright ? 4 : -6 );
+				var branchText = label( labelX, labelY, repeat( branch.label || i18n.branch || 'Branch', 20 ), 'checkflow-flow__edge-label' );
 				if ( upright ) {
 					branchText.style.textAnchor = 'start';
 				}
 				branches.appendChild( branchText );
+
+				// The hook this branch fires when the shopper leaves the step.
+				if ( branch.hook ) {
+					var hookText = label( labelX, labelY + 12, repeat( branch.method + ' ' + prettyHook( branch.hook ), 28 ), 'checkflow-flow__edge-hook' );
+					if ( upright ) {
+						hookText.style.textAnchor = 'start';
+					}
+					branches.appendChild( hookText );
+				}
 			} );
 		} );
 
@@ -369,19 +448,31 @@
 				role: 'button',
 				'aria-label': node.title + ' — ' + node.type + ', next: ' + ( node.next || 'none' ) +
 					( node.conditionText ? '. Show when: ' + node.conditionText : '' ) +
-					( node.skipText ? '. Skip when: ' + node.skipText : '' )
+					( node.skipText ? '. Skip when: ' + node.skipText : '' ) +
+					( node.hooks.length ? '. Hooks: ' + node.hooks.length : '' )
 			} );
-			g.appendChild( el( 'rect', { width: nodeW, height: nodeH, rx: 10, ry: 10 } ) );
+			var height = nodeHeight( node );
+			g.appendChild( el( 'rect', { width: nodeW, height: height, rx: 10, ry: 10 } ) );
 			var title = el( 'title' );
-			title.textContent = node.title + ( node.conditionText ? '\nShow when: ' + node.conditionText : '' ) + ( node.skipText ? '\nSkip when: ' + node.skipText : '' );
+			title.textContent = node.title + ( node.conditionText ? '\nShow when: ' + node.conditionText : '' ) + ( node.skipText ? '\nSkip when: ' + node.skipText : '' ) +
+				( node.hooks.length ? '\nHooks: ' + node.hooks.map( function ( hook ) { return hook.method + ' ' + hook.hook; } ).join( ', ' ) : '' );
 			g.appendChild( title );
 			g.appendChild( label( 16, 26, repeat( node.title, 24 ), 'checkflow-flow__node-title' ) );
 			g.appendChild( label( 16, 46, repeat( node.type + ' · ' + node.key, 30 ), 'checkflow-flow__node-meta' ) );
-			if ( node.conditionText || node.skipText ) {
+			var hasFlag = node.conditionText || node.skipText;
+			if ( hasFlag ) {
 				var flagText = node.skipText ? '⤼ ' + node.skipText : '◆ ' + node.conditionText;
 				g.appendChild( label( 16, 62, repeat( flagText, 28 ), 'checkflow-flow__node-flag' ) );
 			}
-			g.appendChild( el( 'circle', { cx: nodeW, cy: nodeH / 2, r: 7, class: 'checkflow-flow__port' } ) );
+			// The hooks this step fires when a shopper leaves it: one line per
+			// hook under the rule when there is one. The card grew for those
+			// lines, so the last hook clears the rounded bottom corner.
+			var hookY = hasFlag ? 80 : 62;
+			node.hooks.forEach( function ( hook, index ) {
+				var hookLine = hook.method + ' ' + prettyHook( hook.hook );
+				g.appendChild( label( 16, hookY + index * nodeLine, repeat( hookLine, 30 ), 'checkflow-flow__node-hook' ) );
+			} );
+			g.appendChild( el( 'circle', { cx: nodeW, cy: height / 2, r: 7, class: 'checkflow-flow__port' } ) );
 			group.appendChild( g );
 		} );
 		svgEl.appendChild( group );
@@ -419,7 +510,7 @@
 		link = {
 			from: node,
 			x: node.position.x + nodeW,
-			y: node.position.y + nodeH / 2
+			y: node.position.y + nodeHeight( node ) / 2
 		};
 		ghost = el( 'path', { class: 'checkflow-flow__ghost' } );
 		svgEl.appendChild( ghost );

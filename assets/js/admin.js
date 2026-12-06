@@ -125,8 +125,92 @@
 		return target.lastElementChild;
 	}
 
+	// ---------------------------------------------------------------------
+	// Rule tester: evaluates the rules being edited against the current
+	// request, so “plan is pro” can be checked before the funnel is saved.
+	// Nothing is saved and nothing is sent; the funnel supplies its segments.
+	// ---------------------------------------------------------------------
+	function collectRuleRows( container ) {
+		var rules = [];
+		var rows = container ? container.querySelectorAll( '.checkflow-rule-row' ) : [];
+		Array.prototype.forEach.call( rows, function ( row ) {
+			var source = row.querySelector( '[data-condition-source]' );
+			var operator = row.querySelector( '[data-condition-operator]' );
+			var value = row.querySelector( '[data-condition-value]' );
+			if ( ! source || ! source.value ) {
+				return;
+			}
+			rules.push( {
+				source: source.value,
+				operator: operator ? operator.value : 'is',
+				value: value ? value.value : '',
+			} );
+		} );
+		return { all: rules };
+	}
+
+	function setRuleTest( card, selector, message ) {
+		var output = card ? card.querySelector( '[data-rule-test="' + selector + '"]' ) : null;
+		if ( output ) {
+			output.hidden = false;
+			output.textContent = message;
+		}
+	}
+
+	function runRuleTest( button ) {
+		var card = button.closest( '.checkflow-step' );
+		var selector = button.getAttribute( 'data-test-rules' );
+		var container = card ? card.querySelector( selector ) : null;
+		if ( ! container ) {
+			return;
+		}
+		var rules = collectRuleRows( container );
+		var i18n = ( window.CheckflowAdmin && CheckflowAdmin.i18n ) || {};
+		if ( ! rules.all.length ) {
+			setRuleTest( card, selector, i18n.ruleEmpty || 'Add a rule first.' );
+			return;
+		}
+
+		var data = new FormData();
+		data.append( 'action', 'checkflow_test_rule' );
+		data.append( 'nonce', CheckflowAdmin.testRuleNonce || '' );
+		data.append( 'rules', JSON.stringify( rules ) );
+
+		button.disabled = true;
+		setRuleTest( card, selector, i18n.ruleTesting || 'Testing…' );
+		window.fetch( CheckflowAdmin.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: data } )
+			.then( function ( response ) { return response.json(); } )
+			.then( function ( result ) {
+				if ( ! result || ! result.success ) {
+					var payload = result && result.data ? result.data : {};
+					setRuleTest( card, selector, payload.message || i18n.ruleFailed || 'Could not test these rules.' );
+					return;
+				}
+				var matched = result.data && result.data.matched;
+				setRuleTest( card, selector, matched ? ( i18n.ruleMatch || 'Matches.' ) : ( i18n.ruleMiss || 'Does not match.' ) );
+			} )
+			.catch( function () {
+				setRuleTest( card, selector, i18n.ruleFailed || 'Could not test these rules.' );
+			} )
+			.then( function () { button.disabled = false; } );
+	}
+
 	function notifyFlow() {
 		document.dispatchEvent( new CustomEvent( 'checkflow:steps-changed' ) );
+	}
+
+	// ---------------------------------------------------------------------
+	// Audience segments: the editor lives on Settings, so a funnel's rule
+	// pickers are rendered by PHP with the current segments. Typing a name
+	// here only refreshes the id shown next to it until the card is saved.
+	// ---------------------------------------------------------------------
+	function refreshSegmentSlug( field ) {
+		var segment = field.closest( '.checkflow-segment' );
+		var idField = segment && segment.querySelector( '[data-segment-id]' );
+		var slug = segment && segment.querySelector( '[data-segment-slug]' );
+		if ( slug && idField ) {
+			slug.textContent = idField.value ? 'segment.' + idField.value : '';
+		}
 	}
 
 	// ---------------------------------------------------------------------
@@ -165,6 +249,23 @@
 		var custom = row.querySelector( '.checkflow-condition__custom' );
 		if ( custom ) {
 			custom.hidden = source.value !== '__custom';
+		}
+
+		var isSegment = 0 === String( source.value ).indexOf( 'segment.' );
+		if ( operator ) {
+			Array.prototype.slice.call( operator.options ).forEach( function ( option ) {
+				option.hidden = isSegment && 'is' !== option.value && 'is_not' !== option.value;
+			} );
+			if ( isSegment && 'is' !== operator.value && 'is_not' !== operator.value ) {
+				operator.value = 'is';
+			}
+		}
+		if ( isSegment ) {
+			// A segment names the rule set, so a value box or a numeric
+			// operator would only produce a rule that cannot match.
+			wrap.hidden = true;
+			updateSummary( row );
+			return;
 		}
 
 		var operatorValue = operator ? operator.value : 'is';
@@ -251,6 +352,13 @@
 			out.textContent = '';
 			out.hidden = true;
 			row.setAttribute( 'data-condition-summary-text', '' );
+			return;
+		}
+		if ( 0 === String( source.value ).indexOf( 'segment.' ) ) {
+			var segmentText = 'If shopper is ' + ( operator && 'is_not' === operator.value ? 'not in ' : 'in ' ) + optionLabel( source );
+			out.textContent = segmentText;
+			out.hidden = false;
+			row.setAttribute( 'data-condition-summary-text', segmentText );
 			return;
 		}
 		var sourceLabel = '__custom' === source.value && custom ? custom.value : optionLabel( source );
@@ -345,34 +453,62 @@
 			return;
 		}
 
-		if ( target.classList.contains( 'checkflow-move-step' ) ) {
-			event.preventDefault();
-			var moving = target.closest( '.checkflow-step' );
-			if ( ! moving ) {
-				return;
-			}
-			if ( 'up' === target.getAttribute( 'data-direction' ) && moving.previousElementSibling ) {
-				moving.parentNode.insertBefore( moving, moving.previousElementSibling );
-			} else if ( 'down' === target.getAttribute( 'data-direction' ) && moving.nextElementSibling ) {
-				moving.parentNode.insertBefore( moving.nextElementSibling, moving );
-			}
-			renumber();
-			refreshVariants( moving );
-			notifyFlow();
-			var head = moving.querySelector( '.checkflow-step__head' );
-			if ( head ) {
-				head.scrollIntoView( { behavior: 'smooth', block: 'nearest' } );
-			}
-			return;
-		}
-
 		if ( target.classList.contains( 'checkflow-remove-row' ) ) {
 			event.preventDefault();
 			var row = target.closest( '.checkflow-repeater-row, .checkflow-variant' );
 			if ( row ) {
 				var owner = row.closest( '.checkflow-step' );
+				if ( row.classList.contains( 'checkflow-segment' ) ) {
+					var i18n = ( window.CheckflowAdmin && CheckflowAdmin.i18n ) || {};
+					var nameField = row.querySelector( '[data-segment-name]' );
+					var uses = target.getAttribute( 'data-segment-uses' );
+					var isNotUses = target.getAttribute( 'data-segment-is-not-uses' );
+					var name = nameField && nameField.value ? nameField.value : ( i18n.segmentUnknown || 'this segment' );
+					var message = uses
+						? ( i18n.removeSegment || 'Remove “%1$s”? These rules name it and would stop matching as soon as you save:\n\n%2$s' ).replace( '%1$s', name ).replace( '%2$s', uses )
+						: ( i18n.removeSegmentUnused || 'Remove “%s”?' ).replace( '%s', name );
+					if ( isNotUses ) {
+						message += '\n\n' + ( i18n.removeSegmentIsNot || 'These use “is not” and would match everyone if this segment is removed:' ) + '\n' + isNotUses;
+					}
+					if ( ! window.confirm( message ) ) {
+						return;
+					}
+				}
 				row.remove();
 				refreshVariants( owner );
+				notifyFlow();
+			}
+			return;
+		}
+
+		if ( target.classList.contains( 'checkflow-add-segment' ) ) {
+			event.preventDefault();
+			var panel = target.closest( '.checkflow-card' );
+			var segment = panel && appendRow( panel, '.checkflow-segment', '.checkflow-segments', '{{s}}', 's' );
+			if ( segment ) {
+				var idField = segment.querySelector( '[data-segment-id]' );
+				var match = idField && idField.name.match( /^segments\[([^\]]+)\]/ );
+				if ( idField && match ) {
+					idField.value = match[ 1 ];
+				}
+				refreshSegmentSlug( segment.querySelector( '[data-segment-name]' ) || segment );
+				var nameField = segment.querySelector( '[data-segment-name]' );
+				if ( nameField ) {
+					nameField.focus();
+				}
+			}
+			return;
+		}
+
+		if ( target.classList.contains( 'checkflow-add-segmentrule' ) ) {
+			event.preventDefault();
+			var segmentCard = target.closest( '.checkflow-segment' );
+			var rows = segmentCard && segmentCard.querySelector( '.checkflow-segmentrule-rows' );
+			var template = rows && rows.nextElementSibling;
+			var rowTemplate = template && template.querySelector( '.checkflow-repeater-row' );
+			if ( rowTemplate ) {
+				rows.insertAdjacentHTML( 'beforeend', rowTemplate.outerHTML.split( '{{r}}' ).join( nextId( 'sr' ) ) );
+				refreshAllConditions();
 				notifyFlow();
 			}
 			return;
@@ -444,6 +580,10 @@
 			event.preventDefault();
 			appendRuleRow( card, '.checkflow-couponrule-rows', 'cr' );
 		}
+		if ( target.classList.contains( 'checkflow-test-rules' ) ) {
+			event.preventDefault();
+			runRuleTest( target );
+		}
 	} );
 
 	document.addEventListener( 'input', function ( event ) {
@@ -464,6 +604,11 @@
 		if ( event.target.matches( '[name$="[key]"]' ) ) {
 			event.target.setAttribute( 'data-manual', '1' );
 			notifyFlow();
+			return;
+		}
+
+		if ( event.target.matches( '[data-segment-name]' ) ) {
+			refreshSegmentSlug( event.target );
 			return;
 		}
 
@@ -595,4 +740,1180 @@
 		refreshAllConditions();
 		notifyFlow();
 	} );
+} )();
+/* global CheckflowAdmin */
+/**
+ * Journey workspace: list ⇄ step, routing, save state and field summaries.
+ *
+ * The markup is usable without this script (every step is visible and the
+ * form still saves), so everything here only refines the two-pane view.
+ */
+( function () {
+	'use strict';
+
+	var root = document.getElementById( 'checkflow-journey' );
+	if ( ! root ) {
+		return;
+	}
+
+	var form = document.getElementById( 'checkflow-editor' );
+	var list = document.getElementById( 'checkflow-journeylist' );
+	var stepsBox = document.getElementById( 'checkflow-steps' );
+	var emptyNote = root.querySelector( '.checkflow-journey__empty' );
+	var heading = root.querySelector( '[data-panel-heading]' );
+	var errorBox = root.querySelector( '[data-journey-errors]' );
+	var errorList = root.querySelector( '[data-journey-error-list]' );
+	var admin = window.CheckflowAdmin || {};
+	var i18n = admin.i18n || {};
+
+	var dirty = false;
+	var submitting = false;
+	var lastCount = 0;
+
+	function t( key, fallback ) {
+		return i18n[ key ] || fallback;
+	}
+
+	function fmt( template, args ) {
+		return String( template || '' ).replace( /%(\d+)\$[sd]/g, function ( match, index ) {
+			var position = parseInt( index, 10 ) - 1;
+			return args[ position ] === undefined || args[ position ] === null ? '' : String( args[ position ] );
+		} );
+	}
+
+	function panels() {
+		return Array.prototype.slice.call( stepsBox.children ).filter( function ( element ) {
+			return element.classList && element.classList.contains( 'checkflow-step' );
+		} );
+	}
+
+	function panelByIndex( index ) {
+		var found = null;
+		panels().forEach( function ( panel ) {
+			if ( panel.getAttribute( 'data-index' ) === String( index ) ) {
+				found = panel;
+			}
+		} );
+		return found;
+	}
+
+	function activePanel() {
+		var active = null;
+		panels().forEach( function ( panel ) {
+			if ( panel.classList.contains( 'is-active' ) ) {
+				active = panel;
+			}
+		} );
+		return active || panels()[ 0 ] || null;
+	}
+
+	function inputFor( panel, suffix ) {
+		if ( ! panel ) {
+			return null;
+		}
+		if ( suffix === '[key]' ) {
+			var direct = panel.querySelector( '[data-step-key]' );
+			if ( direct ) {
+				return direct;
+			}
+		}
+		// Row templates carry placeholder names such as steps[0][prefill][{{p}}][key];
+		// never let one stand in for the step's own field.
+		var matches = Array.prototype.slice.call( panel.querySelectorAll( '[name$="' + suffix + '"]' ) ).filter( function ( input ) {
+			return ! input.closest( '.checkflow-row-template' );
+		} );
+		return matches[ 0 ] || null;
+	}
+
+	function panelKey( panel ) {
+		var input = inputFor( panel, '[key]' );
+		return input ? String( input.value || '' ).trim() : '';
+	}
+
+	function panelName( panel ) {
+		if ( ! panel ) {
+			return t( 'newStep', 'New step' );
+		}
+		var input = panel.querySelector( '[data-checkflow-step-name]' );
+		var value = input ? String( input.value || '' ).trim() : '';
+		if ( value ) {
+			return value;
+		}
+		return ( input && input.placeholder ) || t( 'newStep', 'New step' );
+	}
+
+	function panelTypeLabel( panel ) {
+		var select = panel ? panel.querySelector( 'select[data-step-type]' ) : null;
+		if ( ! select || select.selectedIndex < 0 ) {
+			return '';
+		}
+		return String( select.options[ select.selectedIndex ].textContent ).trim();
+	}
+
+	function byKey( key ) {
+		var found = null;
+		panels().forEach( function ( panel ) {
+			if ( panelKey( panel ) === key ) {
+				found = panel;
+			}
+		} );
+		return found;
+	}
+
+	function typeHelp() {
+		return i18n.help || {};
+	}
+
+	function routeState( panel, position, total ) {
+		var select = panel.querySelector( '[data-step-next]' );
+		var value = select ? String( select.value || '' ) : '';
+		if ( value ) {
+			var target = byKey( value );
+			if ( target ) {
+				return { state: 'explicit', text: fmt( t( 'routeExplicit', 'Always goes to %1$s' ), [ panelName( target ) ] ) };
+			}
+			return { state: 'broken', text: fmt( t( 'routeMissing', 'Goes to missing step “%1$s”' ), [ value ] ) };
+		}
+		if ( position < total - 1 ) {
+			return { state: 'auto', text: fmt( t( 'routeAuto', 'Next in order: %1$s' ), [ panelName( panels()[ position + 1 ] ) ] ) };
+		}
+		return { state: 'end', text: t( 'routeEnd', 'End of journey' ) };
+	}
+
+	function syncAutoOption( panel, position, total ) {
+		var option = panel.querySelector( '[data-auto-option]' );
+		if ( ! option ) {
+			return;
+		}
+		option.textContent = position < total - 1
+			? fmt( t( 'autoNext', 'Next step in order: %1$s' ), [ panelName( panels()[ position + 1 ] ) ] )
+			: t( 'autoEnd', 'End of journey (last step)' );
+	}
+
+	// ---------------------------------------------------------------------
+	// Journey list
+	// ---------------------------------------------------------------------
+	function railItems() {
+		return Array.prototype.slice.call( list.children );
+	}
+
+	function createRailItem( index ) {
+		var item = document.createElement( 'li' );
+		item.className = 'checkflow-journeylist__item';
+
+		var button = document.createElement( 'button' );
+		button.type = 'button';
+		button.className = 'checkflow-journeylist__button';
+		button.setAttribute( 'data-step-select', index );
+
+		var badge = '<span class="checkflow-journeylist__badge" hidden></span>';
+		var warn = '<span class="dashicons dashicons-warning checkflow-journeylist__warn" aria-hidden="true" hidden></span>';
+
+		button.innerHTML =
+			'<span class="checkflow-journeylist__index"></span>' +
+			'<span class="checkflow-journeylist__text">' +
+				'<span class="checkflow-journeylist__name"></span>' +
+				'<span class="checkflow-journeylist__meta"></span>' +
+			'</span>' + badge + warn;
+
+		item.appendChild( button );
+		return item;
+	}
+
+	function railItemFor( index ) {
+		var found = null;
+		railItems().forEach( function ( item ) {
+			var button = item.querySelector( '[data-step-select]' );
+			if ( button && button.getAttribute( 'data-step-select' ) === String( index ) ) {
+				found = item;
+			}
+		} );
+		return found;
+	}
+
+	function entryKey() {
+		var select = form ? form.querySelector( '[name="entry_step"]' ) : null;
+		return select ? String( select.value || '' ) : '';
+	}
+
+	function syncRail() {
+		var all = panels();
+
+		// Rebuild from the panels instead of reconciling indexes: a move
+		// renumbers every step, and rebuilding keeps the list and the
+		// journey in the same order without stale rows.
+		list.innerHTML = '';
+
+		var active = activePanel();
+		var start = entryKey() ? byKey( entryKey() ) : all[ 0 ];
+
+		all.forEach( function ( panel, position ) {
+			var item = createRailItem( panel.getAttribute( 'data-index' ) );
+			list.appendChild( item );
+
+			var button = item.querySelector( '[data-step-select]' );
+			var route = routeState( panel, position, all.length );
+
+			item.querySelector( '.checkflow-journeylist__index' ).textContent = String( position + 1 );
+			item.querySelector( '.checkflow-journeylist__name' ).textContent = panelName( panel );
+			item.querySelector( '.checkflow-journeylist__meta' ).textContent = panelTypeLabel( panel ) + ' · ' + route.text;
+
+			var badge = item.querySelector( '.checkflow-journeylist__badge' );
+			badge.hidden = ! ( start && start === panel );
+			badge.textContent = t( 'startBadge', 'Start' );
+
+			var warn = item.querySelector( '.checkflow-journeylist__warn' );
+			warn.hidden = route.state !== 'broken';
+			warn.title = route.text;
+
+			button.classList.toggle( 'is-active', panel === active );
+			if ( panel === active ) {
+				button.setAttribute( 'aria-current', 'step' );
+			} else {
+				button.removeAttribute( 'aria-current' );
+			}
+		} );
+
+		if ( emptyNote ) {
+			emptyNote.hidden = all.length > 0;
+		}
+	}
+
+	function syncPanel( panel, position ) {
+		var all = panels();
+		var route = routeState( panel, position, all.length );
+		var state = panel.querySelector( '[data-route-state]' );
+		if ( state ) {
+			state.textContent = route.text;
+			state.setAttribute( 'data-state', route.state );
+		}
+		syncAutoOption( panel, position, all.length );
+
+		var pill = panel.querySelector( '[data-panel-type]' );
+		if ( pill ) {
+			pill.textContent = panelTypeLabel( panel );
+		}
+		var name = panel.querySelector( '[data-panel-name]' );
+		if ( name ) {
+			name.textContent = panelName( panel );
+		}
+	}
+
+	// ---------------------------------------------------------------------
+	// Selection
+	// ---------------------------------------------------------------------
+	function selectPanel( panel, options ) {
+		if ( ! panel ) {
+			return;
+		}
+		options = options || {};
+		panels().forEach( function ( other ) {
+			other.classList.toggle( 'is-active', other === panel );
+		} );
+
+		if ( heading ) {
+			heading.textContent = '· ' + panelName( panel );
+		}
+
+		// Keep the diagram in step with the list: the selected node is the
+		// selected row, and clicking a node opens its step here.
+		syncFlowSelection( panel );
+
+		if ( options.detail ) {
+			root.classList.add( 'is-step-view' );
+		}
+
+		syncRail();
+
+		if ( options.focus ) {
+			window.setTimeout( function () {
+				options.focus.focus();
+			}, 30 );
+		}
+	}
+
+	function selectIndex( index, options ) {
+		selectPanel( panelByIndex( index ), options );
+	}
+
+	function syncFlowSelection( panel ) {
+		var flowEl = document.getElementById( 'checkflow-flow' );
+		if ( ! flowEl || ! panel ) {
+			return;
+		}
+		var index = panel.getAttribute( 'data-index' );
+		Array.prototype.slice.call( flowEl.querySelectorAll( '.checkflow-flow__node' ) ).forEach( function ( node ) {
+			node.classList.toggle( 'is-selected', node.getAttribute( 'data-id' ) === index );
+		} );
+	}
+
+	( function () {
+		var flowEl = document.getElementById( 'checkflow-flow' );
+		if ( ! flowEl ) {
+			return;
+		}
+		flowEl.addEventListener( 'click', function ( event ) {
+			var node = event.target.closest ? event.target.closest( '.checkflow-flow__node' ) : null;
+			if ( ! node ) {
+				return;
+			}
+			var target = panelByIndex( node.getAttribute( 'data-id' ) );
+			if ( target ) {
+				selectPanel( target );
+			}
+		} );
+	} )();
+
+	// ---------------------------------------------------------------------
+	// Add, reorder, remove
+	// ---------------------------------------------------------------------
+	function renumber() {
+		panels().forEach( function ( panel, index ) {
+			var badge = panel.querySelector( '.checkflow-step__index' );
+			if ( badge ) {
+				badge.textContent = String( index + 1 );
+			}
+			panel.setAttribute( 'data-index', String( index ) );
+		} );
+	}
+
+	// Cart comes before Checkout, which comes before Thank you. Steps between
+	// them are free, and a journey without one of the three simply has fewer
+	// fixed points.
+	var typedRank = { cart: 0, checkout: 1, thankyou: 2 };
+
+	function panelType( panel ) {
+		return panel ? String( panel.getAttribute( 'data-step-type' ) || '' ) : '';
+	}
+
+	function orderAllowed( panel, target ) {
+		var all = panels();
+		var from = all.indexOf( panel );
+		if ( from < 0 || target < 0 || target >= all.length ) {
+			return false;
+		}
+		var order = all.slice();
+		order.splice( from, 1 );
+		order.splice( target, 0, panel );
+		var rank = -1;
+		for ( var i = 0; i < order.length; i++ ) {
+			var type = panelType( order[ i ] );
+			if ( ! typedRank.hasOwnProperty( type ) ) {
+				continue;
+			}
+			if ( typedRank[ type ] < rank ) {
+				return false;
+			}
+			rank = typedRank[ type ];
+		}
+		return true;
+	}
+
+	function reorderNotice( message ) {
+		var region = root.querySelector( '[data-journey-notice]' );
+		if ( ! region ) {
+			return;
+		}
+		region.textContent = message;
+		region.hidden = false;
+	}
+
+	function clearReorderNotice() {
+		var region = root.querySelector( '[data-journey-notice]' );
+		if ( region ) {
+			region.textContent = '';
+			region.hidden = true;
+		}
+	}
+
+	function blockedMove( panel ) {
+		reorderNotice( t( 'reorderBlocked', 'Keep cart before checkout and before thank you. Other steps can go between them.' ) );
+		selectPanel( panel, { detail: true } );
+	}
+
+	function placePanel( panel, target ) {
+		var all = panels();
+		var from = all.indexOf( panel );
+		if ( from < 0 ) {
+			return false;
+		}
+		var order = all.slice();
+		order.splice( from, 1 );
+		order.splice( target, 0, panel );
+		stepsBox.insertBefore( panel, order[ target + 1 ] || null );
+		renumber();
+		dirty = true;
+		setState( 'dirty' );
+		return true;
+	}
+
+	function movePanel( panel, delta ) {
+		if ( ! panel ) {
+			return;
+		}
+		var all = panels();
+		var position = all.indexOf( panel );
+		var target = position + delta;
+		if ( position < 0 || target < 0 || target >= all.length ) {
+			return;
+		}
+		if ( ! orderAllowed( panel, target ) ) {
+			blockedMove( panel );
+			return;
+		}
+		if ( ! placePanel( panel, target ) ) {
+			return;
+		}
+		clearReorderNotice();
+		selectPanel( panel, { detail: true, focus: panel.querySelector( '.checkflow-move-step[data-direction="' + ( delta < 0 ? 'up' : 'down' ) + '"]' ) } );
+		document.dispatchEvent( new CustomEvent( 'checkflow:steps-changed' ) );
+	}
+
+	function movePanelTo( panel, target ) {
+		var from = panels().indexOf( panel );
+		if ( from < 0 || from === target ) {
+			return;
+		}
+		if ( ! orderAllowed( panel, target ) ) {
+			blockedMove( panel );
+			return;
+		}
+		if ( ! placePanel( panel, target ) ) {
+			return;
+		}
+		clearReorderNotice();
+		selectPanel( panel, { detail: true } );
+		document.dispatchEvent( new CustomEvent( 'checkflow:steps-changed' ) );
+		window.setTimeout( function () {
+			var item = railItemFor( panel.getAttribute( 'data-index' ) );
+			var button = item ? item.querySelector( '[data-step-select]' ) : null;
+			if ( button ) {
+				button.focus();
+			}
+		}, 30 );
+	}
+
+	function referencesTo( panel ) {
+		var key = panelKey( panel );
+		var routed = [];
+		var branches = [];
+		if ( ! key ) {
+			return { routed: routed, branches: branches };
+		}
+		panels().forEach( function ( other ) {
+			if ( other === panel ) {
+				return;
+			}
+			var next = other.querySelector( '[data-step-next]' );
+			if ( next && String( next.value || '' ) === key ) {
+				routed.push( panelName( other ) );
+			}
+			Array.prototype.slice.call( other.querySelectorAll( '[name$="[redirect_step]"]' ) ).forEach( function ( redirect ) {
+				if ( String( redirect.value || '' ) === key ) {
+					var row = redirect.closest( '.checkflow-branch-row' );
+					var label = row ? row.querySelector( '[name$="[label]"]' ) : null;
+					branches.push( label && label.value ? label.value : panelName( other ) );
+				}
+			} );
+		} );
+		return { routed: routed, branches: branches };
+	}
+
+	function removePanel( panel ) {
+		if ( ! panel ) {
+			return;
+		}
+
+		var all = panels();
+		var position = all.indexOf( panel );
+		var lines = [];
+		lines.push( fmt( t( 'removeTitle', 'Remove “%1$s”?' ), [ panelName( panel ) ] ) );
+
+		if ( entryKey() === panelKey( panel ) && panelKey( panel ) ) {
+			lines.push( t( 'removeEntry', 'This is where customers start.' ) );
+		}
+
+		var refs = referencesTo( panel );
+		if ( refs.routed.length ) {
+			lines.push( fmt( t( 'removeRefs', '%1$d step(s) go here by explicit routing: %2$s. They fall back to the next step in order.' ), [ refs.routed.length, refs.routed.join( ', ' ) ] ) );
+		}
+		if ( refs.branches.length ) {
+			lines.push( fmt( t( 'removeBranches', '%1$d branch(es) redirect here: %2$s.' ), [ refs.branches.length, refs.branches.join( ', ' ) ] ) );
+		}
+		lines.push( t( 'removeAsk', 'Remove the step and its settings?' ) );
+
+		if ( ! window.confirm( lines.join( '\n\n' ) ) ) {
+			return;
+		}
+
+		panel.remove();
+		renumber();
+
+		var rest = panels();
+		var next = rest[ position ] || rest[ position - 1 ] || null;
+		if ( next ) {
+			var nextItem = railItemFor( next.getAttribute( 'data-index' ) );
+			selectPanel( next, { focus: nextItem ? nextItem.querySelector( '[data-step-select]' ) : next.querySelector( '.checkflow-step__title input' ) } );
+		} else {
+			var add = document.getElementById( 'checkflow-add-step' );
+			if ( add ) {
+				add.focus();
+			}
+		}
+		if ( heading ) {
+			heading.textContent = next ? '· ' + panelName( next ) : '';
+		}
+
+		dirty = true;
+		setState( 'dirty' );
+		document.dispatchEvent( new CustomEvent( 'checkflow:steps-changed' ) );
+	}
+
+	// ---------------------------------------------------------------------
+	// Save state
+	// ---------------------------------------------------------------------
+	function setState( state ) {
+		var badge = root.querySelector( '[data-save-state]' );
+		if ( ! badge ) {
+			return;
+		}
+		badge.setAttribute( 'data-state', state );
+		if ( state === 'dirty' ) {
+			badge.textContent = t( 'unsaved', 'Unsaved changes' );
+		} else if ( state === 'saving' ) {
+			badge.textContent = t( 'saving', 'Saving…' );
+		} else if ( state === 'saved' ) {
+			badge.textContent = t( 'saved', 'Saved' );
+		}
+	}
+
+	function markDirty() {
+		if ( ! dirty ) {
+			dirty = true;
+			setState( 'dirty' );
+		}
+	}
+
+	// ---------------------------------------------------------------------
+	// Checkout field summaries
+	// ---------------------------------------------------------------------
+	function fieldRows( panel ) {
+		if ( ! panel ) {
+			return [];
+		}
+		return Array.prototype.slice.call( panel.querySelectorAll( '[data-field]' ) );
+	}
+
+	function fieldStates( row ) {
+		var states = [];
+		var hide = row.querySelector( '[data-field-hide]' );
+		var mode = row.querySelector( '[data-field-mode-input]' );
+		var texts = Array.prototype.slice.call( row.querySelectorAll( '[data-field-text]' ) );
+		var changedText = texts.some( function ( input ) {
+			return String( input.value || '' ).trim() !== '';
+		} );
+
+		if ( hide && hide.checked ) {
+			states.push( t( 'hidden', 'Hidden' ) );
+		}
+		if ( mode && mode.value === 'require' ) {
+			states.push( t( 'required', 'Required' ) );
+		} else if ( mode && mode.value === 'optional' ) {
+			states.push( t( 'optional', 'Optional' ) );
+		}
+		if ( changedText ) {
+			states.push( t( 'textChanged', 'Text changed' ) );
+		}
+		return states;
+	}
+
+	function syncField( row ) {
+		var states = fieldStates( row );
+		var label = row.querySelector( '[data-field-state-text]' );
+		if ( label ) {
+			label.textContent = states.length ? states.join( ' · ' ) : t( 'asSet', 'As set by WooCommerce' );
+		}
+		row.setAttribute( 'data-field-state', states.length ? 'custom' : 'default' );
+		var hide = row.querySelector( '[data-field-hide]' );
+		row.setAttribute( 'data-field-hidden', hide && hide.checked ? '1' : '0' );
+		var mode = row.querySelector( '[data-field-mode-input]' );
+		row.setAttribute( 'data-field-mode', mode ? mode.value : 'default' );
+		syncFieldConflict( row, hide && hide.checked, mode ? mode.value : 'default' );
+	}
+
+	// Hiding a field never switches off WooCommerce validation. When the same
+	// field is still required, checkout would reject every order because the
+	// shopper cannot fill in what is not shown, so the row says so and links
+	// straight to the requirement control.
+	function syncFieldConflict( row, hidden, mode ) {
+		var wrap = row.querySelector( '[data-field-conflict-wrap]' );
+		if ( ! wrap ) {
+			return;
+		}
+		var conflict = hidden && 'optional' !== mode;
+		wrap.hidden = ! conflict;
+		var text = row.querySelector( '[data-field-conflict-text]' );
+		if ( text ) {
+			text.textContent = conflict ? t( 'fieldConflictNote', 'Hidden, but still required: the checkout would reject every order. Set a default value or make the field optional.' ) : '';
+		}
+	}
+
+	function syncFields( panel ) {
+		var rows = fieldRows( panel );
+		var changed = 0;
+		rows.forEach( function ( row ) {
+			syncField( row );
+			if ( row.getAttribute( 'data-field-state' ) === 'custom' ) {
+				changed++;
+			}
+		} );
+		var count = panel.querySelector( '[data-field-count]' );
+		if ( count ) {
+			count.textContent = fmt( t( 'changedCount', '%1$d of %2$d changed' ), [ changed, rows.length ] );
+		}
+	}
+
+	// ---------------------------------------------------------------------
+	// Validation
+	// ---------------------------------------------------------------------
+	function controlLabel( control ) {
+		var label = control.closest( 'label' );
+		if ( ! label ) {
+			return control.name || '';
+		}
+		var first = label.firstChild;
+		var text = first && first.nodeType === 3 ? String( first.textContent || '' ).trim() : '';
+		return text || ( control.name || '' );
+	}
+
+	function collectErrors() {
+		var errors = [];
+		var seen = {};
+		var all = panels();
+
+		all.forEach( function ( panel, position ) {
+			var titleInput = panel.querySelector( '[data-checkflow-step-name]' );
+			if ( titleInput && String( titleInput.value || '' ).trim() === '' ) {
+				errors.push( { message: fmt( t( 'noTitle', 'Step %1$d has no customer-facing title.' ), [ position + 1 ] ), panel: panel, control: titleInput } );
+			}
+
+			var keyInput = inputFor( panel, '[key]' );
+			var key = panelKey( panel );
+			if ( ! key ) {
+				errors.push( { message: fmt( t( 'noKey', 'Step %1$d has no key, so it would not be saved.' ), [ position + 1 ] ), panel: panel, control: keyInput } );
+			} else {
+				if ( ! /^[a-z0-9_-]+$/i.test( key ) ) {
+					errors.push( { message: fmt( t( 'badKey', 'The key “%1$s” on step %2$d can only use letters, numbers, dashes and underscores.' ), [ key, position + 1 ] ), panel: panel, control: keyInput } );
+				}
+				if ( seen[ key ] ) {
+					errors.push( { message: fmt( t( 'duplicateKey', 'Two steps use the key “%1$s”.' ), [ key ] ), panel: panel, control: keyInput } );
+				}
+				seen[ key ] = true;
+			}
+
+			var next = panel.querySelector( '[data-step-next]' );
+			if ( next && String( next.value || '' ) !== '' && ! byKey( String( next.value ) ) ) {
+				errors.push( { message: fmt( t( 'missingNext', 'Step %1$d routes to “%2$s”, which is not in the journey.' ), [ position + 1, next.value ] ), panel: panel, control: next } );
+			}
+
+			Array.prototype.slice.call( panel.querySelectorAll( '[data-json]' ) ).forEach( function ( input ) {
+				var raw = String( input.value || '' ).trim();
+				if ( ! raw ) {
+					return;
+				}
+				try {
+					JSON.parse( raw );
+				} catch ( error ) {
+					errors.push( { message: fmt( t( 'invalidJson', 'Invalid JSON in “%1$s”.' ), [ controlLabel( input ) ] ), panel: panel, control: input } );
+				}
+			} );
+
+			Array.prototype.slice.call( panel.querySelectorAll( '[data-field]' ) ).forEach( function ( row ) {
+				var hide = row.querySelector( '[data-field-hide]' );
+				var mode = row.querySelector( '[data-field-mode-input]' );
+				var name = row.querySelector( '.checkflow-field__name' );
+				if ( hide && hide.checked && mode && mode.value === 'require' ) {
+					errors.push( {
+						message: fmt( t( 'fieldConflict', '“%1$s” is hidden and required at the same time.' ), [ name ? name.textContent : row.getAttribute( 'data-field' ) ] ),
+						panel: panel,
+						control: row.querySelector( '[data-field-hide]' )
+					} );
+				}
+			} );
+		} );
+
+		var takeover = root.querySelector( '[data-takeover]' );
+		var hasCheckout = panels().some( function ( panel ) {
+			var type = panel.querySelector( 'select[data-step-type]' );
+			return type && 'checkout' === type.value;
+		} );
+		if ( takeover && takeover.checked && ! hasCheckout ) {
+			errors.push( { message: t( 'takeoverNoStep', 'This funnel has no Checkout step, so it cannot replace the WooCommerce checkout. Add a Checkout step, or turn the takeover off.' ), pane: 'settings' } );
+		}
+		var confirmWrap = root.querySelector( '[data-takeover-confirm]' );
+		if ( takeover && takeover.checked && confirmWrap && ! confirmWrap.hidden ) {
+			var confirmInput = confirmWrap.querySelector( '[data-takeover-confirm-input]' );
+			if ( confirmInput && ! confirmInput.checked ) {
+				errors.push( { message: t( 'takeover', 'Tick the takeover confirmation in Funnel settings before replacing checkout.' ), control: takeover, pane: 'settings' } );
+			}
+		}
+
+		return errors;
+	}
+
+	function showErrors( errors ) {
+		if ( ! errorBox || ! errorList ) {
+			return;
+		}
+		errorList.innerHTML = '';
+		errors.forEach( function ( error ) {
+			var item = document.createElement( 'li' );
+			var button = document.createElement( 'button' );
+			button.type = 'button';
+			button.textContent = error.message;
+			button.addEventListener( 'click', function () {
+				if ( error.pane === 'settings' ) {
+					showPane( 'settings' );
+				}
+				if ( error.panel ) {
+					selectPanel( error.panel );
+				}
+				var control = error.control;
+				if ( control ) {
+					var details = control.closest( 'details' );
+					while ( details ) {
+						details.open = true;
+						details = details.parentElement ? details.parentElement.closest( 'details' ) : null;
+					}
+					control.focus();
+					if ( control.scrollIntoView ) {
+						control.scrollIntoView( { block: 'center' } );
+					}
+				}
+			} );
+			item.appendChild( button );
+			errorList.appendChild( item );
+		} );
+		errorBox.hidden = errors.length === 0;
+	}
+
+	// ---------------------------------------------------------------------
+	// Panes
+	// ---------------------------------------------------------------------
+	function showPane( name ) {
+		Array.prototype.slice.call( root.querySelectorAll( '[data-journey-pane]' ) ).forEach( function ( pane ) {
+			var isTarget = pane.getAttribute( 'data-journey-pane' ) === name;
+			pane.hidden = ! isTarget;
+			pane.classList.toggle( 'is-active', isTarget );
+		} );
+
+		Array.prototype.slice.call( root.querySelectorAll( '.checkflow-tabs__tab' ) ).forEach( function ( tab ) {
+			var isTarget = tab.getAttribute( 'data-journey-nav' ) === name;
+			tab.classList.toggle( 'is-active', isTarget );
+			tab.setAttribute( 'aria-selected', isTarget ? 'true' : 'false' );
+		} );
+
+		Array.prototype.slice.call( root.querySelectorAll( '.checkflow-tabs__tab' ) ).forEach( function ( tab ) {
+			var on = tab.getAttribute( 'data-journey-nav' ) === name;
+			tab.classList.toggle( 'is-active', on );
+			tab.setAttribute( 'aria-selected', on ? 'true' : 'false' );
+		} );
+
+		root.classList.toggle( 'checkflow-journey--settings', name === 'settings' );
+		root.classList.toggle( 'checkflow-journey--flow', name === 'flow' );
+
+		Array.prototype.slice.call( root.querySelectorAll( '[data-journey-nav="flow"]' ) ).forEach( function ( button ) {
+			if ( button.tagName === 'BUTTON' && button.closest( '.checkflow-journey__tools' ) ) {
+				button.setAttribute( 'aria-expanded', name === 'flow' ? 'true' : 'false' );
+			}
+		} );
+
+		if ( name === 'flow' ) {
+			document.dispatchEvent( new CustomEvent( 'checkflow:flow-refresh' ) );
+			// The diagram is drawn after the pane opens, so restore the
+			// selected node once it exists.
+			window.setTimeout( function () {
+				syncFlowSelection( activePanel() );
+			}, 80 );
+		}
+	}
+
+	// ---------------------------------------------------------------------
+	// Counts in collapsed section summaries
+	// ---------------------------------------------------------------------
+	function setCount( panel, key, count, one, many ) {
+		var section = panel.querySelector( '[data-section="' + key + '"]' );
+		if ( ! section ) {
+			return;
+		}
+		var summary = section.querySelector( 'summary' );
+		var small = summary ? summary.querySelector( 'small' ) : null;
+		if ( ! count ) {
+			if ( small ) {
+				small.remove();
+			}
+			return;
+		}
+		if ( ! small && summary ) {
+			small = document.createElement( 'small' );
+			summary.appendChild( small );
+		}
+		if ( small ) {
+			small.textContent = fmt( t( count === 1 ? one : many, '%1$d' ), [ count ] );
+		}
+	}
+
+	function syncCounts() {
+		panels().forEach( function ( panel ) {
+			setCount( panel, 'bumps', panel.querySelectorAll( '.checkflow-bumps-rows .checkflow-bump-row' ).length, 'bumpOne', 'bumpMany' );
+			setCount( panel, 'offers', panel.querySelectorAll( '.checkflow-offers-rows .checkflow-offer-row' ).length, 'offerOne', 'offerMany' );
+			// A step without variants still renders one blank row to start from,
+			// so count only rows that name a variant.
+			var configured = Array.prototype.slice.call( panel.querySelectorAll( '.checkflow-variants-rows .checkflow-variant' ) ).filter( function ( row ) {
+				var id = row.querySelector( '[name$="[id]"]' );
+				var label = row.querySelector( '.checkflow-variant__name' );
+				return ( id && String( id.value || '' ).trim() !== '' ) || ( label && String( label.value || '' ).trim() !== '' );
+			} ).length;
+			setCount( panel, 'variants', configured, 'variantOne', 'variantMany' );
+		} );
+	}
+
+	// ---------------------------------------------------------------------
+	// Wiring
+	// ---------------------------------------------------------------------
+	root.addEventListener( 'click', function ( event ) {
+		var conflictFocus = event.target.closest ? event.target.closest( '[data-field-conflict-focus]' ) : null;
+		if ( conflictFocus ) {
+			event.preventDefault();
+			var conflictRow = conflictFocus.closest( '[data-field]' );
+			var conflictMode = conflictRow ? conflictRow.querySelector( '[data-field-mode-input]' ) : null;
+			if ( conflictMode ) {
+				conflictMode.focus();
+			}
+			return;
+		}
+
+		var remove = event.target.closest ? event.target.closest( '.checkflow-remove-step' ) : null;
+		if ( remove ) {
+			event.preventDefault();
+			event.stopPropagation();
+			removePanel( remove.closest( '.checkflow-step' ) );
+			return;
+		}
+
+		var move = event.target.closest ? event.target.closest( '.checkflow-move-step' ) : null;
+		if ( move ) {
+			// Steps move only here; there is no second document-level mover.
+			event.preventDefault();
+			event.stopPropagation();
+			movePanel( move.closest( '.checkflow-step' ), 'up' === move.getAttribute( 'data-direction' ) ? -1 : 1 );
+			return;
+		}
+
+		var rail = event.target.closest ? event.target.closest( '[data-step-select]' ) : null;
+		if ( rail && list && list.contains( rail ) ) {
+			event.preventDefault();
+			// The click that follows a drag would select the row again.
+			if ( Date.now() - lastRailDrag < 350 ) {
+				return;
+			}
+			selectIndex( rail.getAttribute( 'data-step-select' ), { detail: true } );
+			var current = railItemFor( rail.getAttribute( 'data-step-select' ) );
+			if ( current ) {
+				current.querySelector( '[data-step-select]' ).focus();
+			}
+			return;
+		}
+
+		var back = event.target.closest ? event.target.closest( '[data-journey-back]' ) : null;
+		if ( back ) {
+			event.preventDefault();
+			root.classList.remove( 'is-step-view' );
+			var active = activePanel();
+			var button = active ? railItemFor( active.getAttribute( 'data-index' ) ) : null;
+			if ( button ) {
+				button.querySelector( '[data-step-select]' ).focus();
+			}
+			return;
+		}
+
+		var nav = event.target.closest ? event.target.closest( '[data-journey-nav]' ) : null;
+		if ( nav && nav.tagName === 'A' ) {
+			event.preventDefault();
+		}
+		if ( nav ) {
+			showPane( nav.getAttribute( 'data-journey-nav' ) );
+		}
+	}, true );
+
+	// Dragging a row in the list reorders the journey; the diagram redraws
+	// from steps-changed, like the arrow buttons.
+	var railDrag = null;
+	var lastRailDrag = 0;
+
+	function clearDropMarks() {
+		railItems().forEach( function ( item ) {
+			item.classList.remove( 'is-drop-before' );
+			item.classList.remove( 'is-drop-after' );
+		} );
+	}
+
+	function finishRailDrag() {
+		if ( railDrag && railDrag.item ) {
+			railDrag.item.classList.remove( 'is-dragging' );
+		}
+		root.classList.remove( 'is-reordering' );
+		clearDropMarks();
+		railDrag = null;
+	}
+
+	if ( list ) {
+		list.addEventListener( 'pointerdown', function ( event ) {
+			if ( event.button ) {
+				return;
+			}
+			var button = event.target.closest ? event.target.closest( '[data-step-select]' ) : null;
+			if ( ! button ) {
+				return;
+			}
+			railDrag = {
+				item: button.parentNode,
+				panel: panelByIndex( button.getAttribute( 'data-step-select' ) ),
+				x: event.clientX,
+				y: event.clientY,
+				active: false,
+				over: null,
+				before: false
+			};
+		} );
+	}
+
+	document.addEventListener( 'pointermove', function ( event ) {
+		if ( ! railDrag ) {
+			return;
+		}
+		if ( ! railDrag.active ) {
+			if ( Math.abs( event.clientY - railDrag.y ) < 6 && Math.abs( event.clientX - railDrag.x ) < 6 ) {
+				return;
+			}
+			railDrag.active = true;
+			railDrag.item.classList.add( 'is-dragging' );
+			root.classList.add( 'is-reordering' );
+		}
+		var over = null;
+		var before = false;
+		railItems().forEach( function ( item ) {
+			if ( item === railDrag.item ) {
+				return;
+			}
+			var rect = item.getBoundingClientRect();
+			if ( event.clientY >= rect.top && event.clientY <= rect.bottom ) {
+				over = item;
+				before = event.clientY < rect.top + rect.height / 2;
+			}
+		} );
+		railDrag.over = over;
+		railDrag.before = before;
+		clearDropMarks();
+		if ( over ) {
+			over.classList.add( before ? 'is-drop-before' : 'is-drop-after' );
+		}
+	} );
+
+	document.addEventListener( 'pointerup', function () {
+		if ( ! railDrag ) {
+			return;
+		}
+		var state = railDrag;
+		var dragged = state.active;
+		finishRailDrag();
+		if ( ! dragged || ! state.over || ! state.panel ) {
+			return;
+		}
+		lastRailDrag = Date.now();
+		var hovered = railItems().indexOf( state.over );
+		var from = panels().indexOf( state.panel );
+		if ( hovered < 0 || from < 0 ) {
+			return;
+		}
+		movePanelTo( state.panel, hovered - ( hovered > from ? 1 : 0 ) + ( state.before ? 0 : 1 ) );
+	} );
+
+	document.addEventListener( 'pointercancel', finishRailDrag );
+
+	root.addEventListener( 'keydown', function ( event ) {
+		var rail = event.target.closest ? event.target.closest( '[data-step-select]' ) : null;
+		if ( ! rail || ! list || ! list.contains( rail ) ) {
+			return;
+		}
+		if ( ! event.altKey || ( event.key !== 'ArrowUp' && event.key !== 'ArrowDown' ) ) {
+			return;
+		}
+		event.preventDefault();
+		movePanel( panelByIndex( rail.getAttribute( 'data-step-select' ) ), event.key === 'ArrowUp' ? -1 : 1 );
+	} );
+
+	if ( form ) {
+		form.addEventListener( 'input', function ( event ) {
+			markDirty();
+			var target = event.target;
+			if ( target.matches && target.matches( '[data-checkflow-step-name]' ) ) {
+				var panel = target.closest( '.checkflow-step' );
+				if ( panel && heading && activePanel() === panel ) {
+					heading.textContent = '· ' + panelName( panel );
+				}
+			}
+			if ( target.matches && target.matches( '[data-field] input, [data-field] select' ) ) {
+				var row = target.closest( '[data-field]' );
+				if ( row ) {
+					syncField( row );
+					syncFields( row.closest( '.checkflow-step' ) );
+				}
+			}
+		} );
+
+		form.addEventListener( 'change', function ( event ) {
+			markDirty();
+			var target = event.target;
+
+			if ( target.closest && target.closest( '[data-field]' ) ) {
+				var changedField = target.closest( '[data-field]' );
+				syncField( changedField );
+				syncFields( target.closest( '.checkflow-step' ) );
+			}
+
+			if ( target.matches && target.matches( 'select[data-step-type]' ) ) {
+				var panel = target.closest( '.checkflow-step' );
+				if ( panel ) {
+					panel.setAttribute( 'data-step-type', String( target.value || '' ) );
+					var help = panel.querySelector( '[data-step-typehelp]' );
+					var helpText = typeHelp()[ target.value ] || '';
+					if ( help && helpText ) {
+						help.textContent = helpText;
+					}
+				}
+			}
+
+			if ( target.matches && target.matches( '[data-step-next], [name="entry_step"]' ) ) {
+				syncAll();
+			}
+
+			if ( target.matches && ( target.matches( '[data-step-next]' ) || target.matches( '[name$="[title]"]' ) || target.matches( '[name$="[key]"]' ) ) ) {
+				syncAll();
+			}
+
+			if ( target.matches && target.matches( '[data-field-filter]' ) ) {
+				filterFields();
+			}
+
+			if ( target.matches && target.matches( '[data-takeover]' ) ) {
+				syncTakeover();
+			}
+		} );
+
+		form.addEventListener( 'submit', function ( event ) {
+			var errors = collectErrors();
+			if ( errors.length ) {
+				event.preventDefault();
+				applyFieldFilter( true );
+				showErrors( errors );
+				errorBox.scrollIntoView( { block: 'center' } );
+				return;
+			}
+			showErrors( [] );
+			submitting = true;
+			dirty = false;
+			setState( 'saving' );
+			Array.prototype.slice.call( root.querySelectorAll( '[data-save-button]' ) ).forEach( function ( button ) {
+				button.disabled = true;
+				button.textContent = t( 'saving', 'Saving…' );
+			} );
+		} );
+	}
+
+	window.addEventListener( 'beforeunload', function ( event ) {
+		if ( ! dirty || submitting ) {
+			return;
+		}
+		event.preventDefault();
+		event.returnValue = t( 'leave', 'You have unsaved changes to this funnel. Leave without saving?' );
+		return event.returnValue;
+	} );
+
+	document.addEventListener( 'checkflow:steps-changed', function () {
+		var all = panels();
+
+		if ( all.length > lastCount && all.length ) {
+			var added = all[ all.length - 1 ];
+			selectPanel( added, { detail: true, focus: added.querySelector( '[data-checkflow-step-name]' ) } );
+		} else {
+			syncRail();
+			syncAll();
+		}
+
+		lastCount = all.length;
+	} );
+
+	function filterFields() {
+		applyFieldFilter( true );
+	}
+
+	function applyFieldFilter( forceShowAll ) {
+		panels().forEach( function ( panel ) {
+			var toggle = panel.querySelector( '[data-field-filter]' );
+			var onlyCustom = ! forceShowAll && toggle && toggle.checked;
+			fieldRows( panel ).forEach( function ( row ) {
+				row.hidden = ! ! onlyCustom && row.getAttribute( 'data-field-state' ) !== 'custom';
+			} );
+		} );
+	}
+
+	function syncTakeover() {
+		var takeover = root.querySelector( '[data-takeover]' );
+		var confirmWrap = root.querySelector( '[data-takeover-confirm]' );
+		if ( ! takeover || ! confirmWrap ) {
+			return;
+		}
+		confirmWrap.hidden = ! takeover.checked;
+		var input = confirmWrap.querySelector( '[data-takeover-confirm-input]' );
+		if ( input && ! takeover.checked ) {
+			input.checked = false;
+		}
+	}
+
+	function syncStartNote() {
+		var note = root.querySelector( '[data-start-note]' );
+		var target = root.querySelector( '[data-start-name]' );
+		var start = entryKey() ? byKey( entryKey() ) : panels()[ 0 ];
+		if ( ! note || ! target || ! start ) {
+			return;
+		}
+		target.textContent = panelName( start );
+	}
+
+	function syncAll() {
+		var all = panels();
+		all.forEach( function ( panel, position ) {
+			syncPanel( panel, position );
+			syncFields( panel );
+		} );
+		syncCounts();
+		syncStartNote();
+		syncTakeover();
+		syncRail();
+	}
+
+	root.classList.add( 'checkflow-journey--js' );
+	lastCount = panels().length;
+	if ( ! root.classList.contains( 'is-step-view' ) ) {
+		root.classList.remove( 'is-step-view' );
+	}
+
+	showPane( 'journey' );
+	syncAll();
+
+	var opening = activePanel();
+	if ( opening && heading ) {
+		heading.textContent = '· ' + panelName( opening );
+	}
 } )();

@@ -683,6 +683,21 @@
 	stroke-linejoin: round;
 }
 
+.checkflow-flow__edge-hook {
+	font-size: 10px;
+	fill: #6d28d9;
+	text-anchor: middle;
+	paint-order: stroke;
+	stroke: #fbfcfe;
+	stroke-width: 3px;
+	stroke-linejoin: round;
+}
+
+.checkflow-flow__node-hook {
+	font-size: 10px;
+	fill: #5b21b6;
+}
+
 #checkflow-flow-arrow path {
 	fill: #98a6bb;
 }
@@ -701,6 +716,7 @@
 	stroke-width: 1.5;
 }
 
+.checkflow-flow__node.is-selected rect,
 .checkflow-flow__node:hover rect,
 .checkflow-flow__node:focus rect {
 	stroke: #0b5cff;
@@ -927,4 +943,1020 @@
 
 .checkflow-flow__node.has-skips rect {
 	stroke-dasharray: 6 4;
+}
+/* --------------------------------------------------------------------------
+ * Journey workspace: the funnel editor home screen.
+ * ------------------------------------------------------------------------ */
+
+.checkflow-journey {
+	max-width: 1380px;
+}
+
+.checkflow-journey__top {
+	display: flex;
+	align-items: baseline;
+	gap: 10px;
+	margin: 6px 0 4px;
+	font-size: 12px;
+}
+
+.checkflow-journey__back {
+	color: #475467;
+	text-decoration: none;
+}
+
+.checkflow-journey__back:hover,
+.checkflow-journey__back:focus {
+	color: #0b5cff;
+}
+
+.checkflow-journey__crumb {
+	color: #98a2b3;
+}
+
+.checkflow-journey__header {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 18px;
+	flex-wrap: wrap;
+	margin-top: 2px;
+}
+
+.checkflow-journey__name {
+	margin: 0;
+	font-size: 23px;
+	line-height: 1.25;
+	font-weight: 600;
+	color: #101828;
+}
+
+.checkflow-journey__statusline {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 6px;
+}
+
+.checkflow-journey__actions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.checkflow-journey__savenote {
+	margin: 6px 0 0;
+	color: #667085;
+	font-size: 12px;
+}
+
+.checkflow-pill--override {
+	background: #eef4ff;
+	color: #0b4bd6;
+	text-transform: none;
+	letter-spacing: 0;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.checkflow-pill--override .dashicons {
+	font-size: 14px;
+	width: 14px;
+	height: 14px;
+}
+
+.checkflow-pill--muted {
+	text-transform: none;
+	letter-spacing: 0;
+}
+
+.checkflow-savestate {
+	font-size: 12px;
+	font-weight: 600;
+	color: #067647;
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: #e7f6ee;
+}
+
+.checkflow-savestate[data-state="dirty"] {
+	color: #93370d;
+	background: #fff8eb;
+}
+
+.checkflow-savestate[data-state="saving"] {
+	color: #0b4bd6;
+	background: #eef4ff;
+}
+
+.checkflow-savestate[data-state="error"] {
+	color: #b42318;
+	background: #fef3f2;
+}
+
+.checkflow-journey__tabs {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	flex-wrap: wrap;
+	margin: 18px 0 0;
+	padding-bottom: 10px;
+	border-bottom: 1px solid #dcdcde;
+}
+
+.checkflow-tabs {
+	display: flex;
+	gap: 4px;
+}
+
+.checkflow-tabs__tab {
+	background: none;
+	border: 0;
+	border-bottom: 2px solid transparent;
+	padding: 8px 12px;
+	margin-bottom: -11px;
+	font-size: 14px;
+	font-weight: 600;
+	color: #475467;
+	cursor: pointer;
+	border-radius: 4px 4px 0 0;
+}
+
+.checkflow-tabs__tab:hover {
+	color: #0b5cff;
+	background: #f6f8fb;
+}
+
+.checkflow-tabs__tab.is-active {
+	color: #0b4bd6;
+	border-bottom-color: #0b5cff;
+}
+
+.checkflow-journey__tools {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.checkflow-menu {
+	position: relative;
+}
+
+.checkflow-menu > summary {
+	list-style: none;
+	cursor: pointer;
+}
+
+.checkflow-menu > summary::-webkit-details-marker {
+	display: none;
+}
+
+.checkflow-menu__list {
+	position: absolute;
+	inset-inline-end: 0;
+	top: calc(100% + 4px);
+	z-index: 20;
+	min-width: 168px;
+	display: flex;
+	flex-direction: column;
+	background: #fff;
+	border: 1px solid #dcdcde;
+	border-radius: 8px;
+	box-shadow: 0 8px 24px rgba(16, 24, 40, 0.12);
+	padding: 4px;
+}
+
+.checkflow-menu__list a {
+	display: block;
+	padding: 7px 10px;
+	border-radius: 6px;
+	color: #1d2327;
+	text-decoration: none;
+	font-size: 13px;
+}
+
+.checkflow-menu__list a:hover,
+.checkflow-menu__list a:focus {
+	background: #f0f6fc;
+	color: #0b4bd6;
+}
+
+.checkflow-journey__errors {
+	margin: 16px 0 0;
+	padding: 14px 18px;
+	border: 1px solid #f5c2c0;
+	border-inline-start: 4px solid #b42318;
+	border-radius: 8px;
+	background: #fef3f2;
+}
+
+.checkflow-journey__errors h2 {
+	margin: 0 0 8px;
+	font-size: 14px;
+	color: #b42318;
+}
+
+.checkflow-journey__errors ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.checkflow-journey__errors li {
+	margin: 0;
+}
+
+.checkflow-journey__errors button {
+	background: none;
+	border: 0;
+	padding: 0;
+	text-align: start;
+	color: #b42318;
+	text-decoration: underline;
+	cursor: pointer;
+	font-size: 13px;
+}
+
+.checkflow-journey__panes {
+	margin-top: 18px;
+}
+
+.checkflow-pane[hidden],
+.checkflow-flowpanel[hidden] {
+	display: none;
+}
+
+.checkflow-journey__workspace {
+	display: grid;
+	grid-template-columns: minmax(260px, 330px) minmax(0, 1fr);
+	gap: 20px;
+	align-items: start;
+}
+
+/* Journey list --------------------------------------------------------- */
+
+.checkflow-journey__rail {
+	position: sticky;
+	top: 42px;
+	background: #fff;
+	border: 1px solid #dcdcde;
+	border-radius: 10px;
+	padding: 14px 14px 16px;
+	box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+
+.checkflow-journey__railhead {
+	margin-bottom: 10px;
+}
+
+.checkflow-journey__railhead .checkflow-label {
+	margin: 0;
+}
+
+.checkflow-journey__start {
+	margin: 4px 0 0;
+	font-size: 12px;
+	color: #475467;
+}
+
+.checkflow-journey__takeover {
+	margin: 8px 0 0;
+	font-size: 12px;
+	color: #0b4bd6;
+	display: flex;
+	gap: 4px;
+	align-items: flex-start;
+}
+
+.checkflow-journey__takeover--off {
+	color: #667085;
+	display: block;
+}
+
+.checkflow-journey__takeover--off a {
+	color: #0b4bd6;
+}
+
+.checkflow-journeylist {
+	list-style: none;
+	margin: 0 0 12px;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.checkflow-journeylist__button {
+	width: 100%;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	background: none;
+	border: 1px solid transparent;
+	border-radius: 8px;
+	padding: 8px 10px;
+	text-align: start;
+	cursor: pointer;
+	color: #1d2327;
+}
+
+.checkflow-journeylist__button:hover {
+	background: #f6f8fb;
+}
+
+.checkflow-journeylist__button.is-active {
+	background: #f0f6fc;
+	border-color: #cfe0ff;
+}
+
+.checkflow-journeylist__button:focus-visible {
+	outline: 2px solid #0b5cff;
+	outline-offset: 1px;
+}
+
+.checkflow-journeylist__index {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+	width: 24px;
+	height: 24px;
+	border-radius: 50%;
+	background: #eef2f6;
+	color: #475467;
+	font-size: 12px;
+	font-weight: 700;
+}
+
+.checkflow-journeylist__button.is-active .checkflow-journeylist__index {
+	background: #0b5cff;
+	color: #fff;
+}
+
+.checkflow-journeylist__text {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	flex: 1;
+}
+
+.checkflow-journeylist__name {
+	font-size: 13px;
+	font-weight: 600;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.checkflow-journeylist__meta {
+	font-size: 11px;
+	color: #667085;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.checkflow-journeylist__badge {
+	flex: 0 0 auto;
+	font-size: 10px;
+	font-weight: 700;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: #067647;
+	background: #e7f6ee;
+	border-radius: 999px;
+	padding: 2px 7px;
+}
+
+.checkflow-journeylist__warn {
+	color: #b54708;
+	font-size: 16px;
+	width: 16px;
+	height: 16px;
+}
+
+.checkflow-journey__add {
+	width: 100%;
+	justify-content: center;
+	text-align: center;
+}
+
+.checkflow-journeylist__button {
+	cursor: grab;
+}
+
+.checkflow-journeylist__item.is-dragging {
+	opacity: 0.55;
+}
+
+.checkflow-journeylist__item.is-dragging .checkflow-journeylist__button {
+	cursor: grabbing;
+}
+
+.checkflow-journeylist__item.is-drop-before {
+	box-shadow: inset 0 2px 0 #0b5cff;
+}
+
+.checkflow-journeylist__item.is-drop-after {
+	box-shadow: inset 0 -2px 0 #0b5cff;
+}
+
+.checkflow-journey.is-reordering {
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+.checkflow-journey__notice {
+	margin: 8px 0 0;
+	padding: 6px 10px;
+	border-left: 3px solid #dba617;
+	background: #fcf9e8;
+	color: #6b5a00;
+	font-size: 12px;
+}
+
+.checkflow-journey__rail .description {
+	margin: 8px 0 0;
+	font-size: 11px;
+}
+
+/* Selected step -------------------------------------------------------- */
+
+.checkflow-journey__mainhead {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin-bottom: 10px;
+}
+
+.checkflow-journey__editing {
+	margin: 0;
+	font-size: 14px;
+	color: #475467;
+	font-weight: 600;
+}
+
+.checkflow-journey__editing span {
+	color: #101828;
+}
+
+.checkflow-journey__mobileback {
+	display: none;
+}
+
+.checkflow-journey__empty {
+	margin: 0;
+	padding: 24px;
+	border: 1px dashed #c3c4c7;
+	border-radius: 10px;
+	background: #fff;
+	color: #667085;
+}
+
+#checkflow-steps {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+}
+
+.checkflow-journey--js #checkflow-steps > .checkflow-step {
+	display: none;
+}
+
+.checkflow-journey--js #checkflow-steps > .checkflow-step.is-active {
+	display: block;
+}
+
+.checkflow-journey__start strong {
+	color: #101828;
+}
+
+.checkflow-step {
+	margin: 0;
+}
+
+.checkflow-step__primary {
+	padding: 16px 18px 4px;
+}
+
+.checkflow-step__title {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	font-size: 12px;
+	font-weight: 600;
+	color: #344054;
+}
+
+.checkflow-step__title input {
+	width: 100%;
+	font-size: 16px;
+	font-weight: 600;
+	padding: 7px 10px;
+	border-radius: 6px;
+	border-color: #d0d5dd;
+}
+
+.checkflow-step__meta-row {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+	gap: 14px;
+	margin-top: 14px;
+}
+
+.checkflow-step__meta-row label,
+.checkflow-routing__pick,
+.checkflow-field__grid label {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	font-size: 12px;
+	font-weight: 600;
+	color: #344054;
+}
+
+.checkflow-step__meta-row select,
+.checkflow-routing__pick select,
+.checkflow-field__grid input,
+.checkflow-field__grid select {
+	width: 100%;
+	border-radius: 6px;
+	border-color: #d0d5dd;
+}
+
+.checkflow-step__primary > .description {
+	margin: 6px 0 0;
+}
+
+.checkflow-routing {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 6px;
+	margin-top: 14px;
+	padding: 12px;
+	border: 1px solid #e4e7ec;
+	border-radius: 8px;
+	background: #fbfcfd;
+}
+
+.checkflow-routing__state {
+	margin: 0;
+	font-size: 12px;
+	color: #475467;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.checkflow-routing__state::before {
+	content: "";
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: #98a2b3;
+	flex: 0 0 auto;
+}
+
+.checkflow-routing__state[data-state="explicit"]::before {
+	background: #0b5cff;
+}
+
+.checkflow-routing__state[data-state="auto"]::before {
+	background: #12b76a;
+}
+
+.checkflow-routing__state[data-state="end"]::before {
+	background: #7a5af8;
+}
+
+.checkflow-routing__state[data-state="broken"] {
+	color: #b42318;
+}
+
+.checkflow-routing__state[data-state="broken"]::before {
+	background: #b42318;
+}
+
+.checkflow-step__sections {
+	padding: 4px 18px 18px;
+}
+
+.checkflow-section {
+	margin-top: 12px;
+	border: 1px solid #e4e7ec;
+	border-radius: 8px;
+	background: #fff;
+}
+
+.checkflow-section > summary {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 10px 12px;
+	cursor: pointer;
+	font-size: 13px;
+	font-weight: 600;
+	color: #1d2327;
+}
+
+.checkflow-section > summary::-webkit-details-marker {
+	display: none;
+}
+
+.checkflow-section > summary .dashicons {
+	color: #0b5cff;
+	font-size: 18px;
+	width: 18px;
+	height: 18px;
+}
+
+.checkflow-section__title {
+	flex: 1;
+}
+
+.checkflow-section > summary small {
+	background: #f2f4f7;
+	border-radius: 999px;
+	padding: 1px 8px;
+	font-weight: 600;
+	color: #475467;
+	font-size: 11px;
+}
+
+.checkflow-section[open] > summary {
+	border-bottom: 1px solid #f0f0f1;
+}
+
+.checkflow-section__body {
+	padding: 12px;
+}
+
+.checkflow-section__body > .description:first-child {
+	margin-top: 0;
+}
+
+.checkflow-more {
+	border: 1px dashed #d0d5dd;
+	border-radius: 8px;
+	margin-top: 16px;
+	padding: 4px 12px 12px;
+}
+
+.checkflow-more > summary {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 0;
+	cursor: pointer;
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.checkflow-more > summary::-webkit-details-marker {
+	display: none;
+}
+
+.checkflow-more > summary small {
+	background: #f2f4f7;
+	border-radius: 999px;
+	padding: 1px 8px;
+	font-weight: 600;
+	color: #475467;
+	font-size: 11px;
+}
+
+.checkflow-more .checkflow-section {
+	margin-top: 10px;
+}
+
+/* Checkout fields ------------------------------------------------------ */
+
+.checkflow-fieldlist__tools {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	flex-wrap: wrap;
+	margin: 10px 0 6px;
+}
+
+.checkflow-check {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 12px;
+	font-weight: 600;
+	color: #344054;
+}
+
+.checkflow-check input {
+	width: 16px;
+	height: 16px;
+	margin: 0;
+	accent-color: #0b5cff;
+}
+
+.checkflow-fieldgroup__title {
+	margin: 14px 0 4px;
+}
+
+.checkflow-fieldgroup {
+	border: 1px solid #e4e7ec;
+	border-radius: 8px;
+	overflow: hidden;
+}
+
+.checkflow-field {
+	margin: 0;
+	border-bottom: 1px solid #f0f0f1;
+}
+
+.checkflow-field:last-child {
+	border-bottom: 0;
+}
+
+.checkflow-field > summary {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 8px 12px;
+	cursor: pointer;
+	font-size: 13px;
+}
+
+.checkflow-field > summary::-webkit-details-marker {
+	display: none;
+}
+
+.checkflow-field[data-field-state="custom"] > summary {
+	background: #fbfcfe;
+}
+
+.checkflow-field[hidden] {
+	display: none;
+}
+
+.checkflow-field__name {
+	flex: 1;
+	font-weight: 600;
+	color: #1d2327;
+}
+
+.checkflow-field__state {
+	font-size: 11px;
+	font-weight: 600;
+	color: #667085;
+	background: #f2f4f7;
+	border-radius: 999px;
+	padding: 2px 8px;
+}
+
+.checkflow-field[data-field-state="custom"] .checkflow-field__state {
+	background: #eef4ff;
+	color: #0b4bd6;
+}
+
+.checkflow-field[data-field-hidden="1"] .checkflow-field__state {
+	background: #fef3f2;
+	color: #b42318;
+}
+
+.checkflow-field__body {
+	padding: 4px 14px 14px;
+}
+
+.checkflow-field__grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+	gap: 12px;
+	margin-top: 10px;
+}
+
+.checkflow-field__body .description {
+	margin: 6px 0 0;
+}
+
+/* Funnel settings tab -------------------------------------------------- */
+
+.checkflow-journey .checkflow-pane[data-journey-pane="settings"] .checkflow-card:first-child {
+	margin-top: 0;
+}
+
+.checkflow-takeoverstate {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+	margin: 0 0 12px;
+	color: #475467;
+	font-size: 13px;
+}
+
+.checkflow-switch--confirm {
+	padding: 8px 10px;
+	border: 1px solid #f5c2c0;
+	border-radius: 8px;
+	background: #fef3f2;
+}
+
+.checkflow-guidance {
+	display: flex;
+	gap: 8px;
+	align-items: flex-start;
+	margin: 12px 0;
+	padding: 10px 12px;
+	border: 1px solid #e4e7ec;
+	border-radius: 8px;
+	background: #fbfcfd;
+	font-size: 12px;
+	color: #475467;
+	line-height: 1.5;
+}
+
+.checkflow-guidance .dashicons {
+	color: #0b5cff;
+	flex: 0 0 auto;
+}
+
+/* Flow panel ----------------------------------------------------------- */
+
+.checkflow-flowpanel .checkflow-card {
+	margin-top: 0;
+}
+
+/* Narrow: the list and the selected step are separate views ------------- */
+
+@media (max-width: 1080px) {
+	.checkflow-journey__workspace {
+		grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+		gap: 14px;
+	}
+}
+
+@media (max-width: 782px) {
+	.checkflow-journey__workspace {
+		display: block;
+	}
+
+	.checkflow-journey__rail {
+		position: static;
+	}
+
+	.checkflow-journey.is-step-view .checkflow-journey__rail {
+		display: none;
+	}
+
+	.checkflow-journey:not(.is-step-view) .checkflow-journey__main {
+		display: none;
+	}
+
+	.checkflow-journey__mobileback {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+	}
+
+	.checkflow-journey__mainhead {
+		flex-wrap: wrap;
+	}
+
+	.checkflow-journey__header {
+		gap: 10px;
+	}
+
+	.checkflow-journey__actions {
+		width: 100%;
+	}
+
+	.checkflow-journey__actions .button,
+	.checkflow-journey__actions .button-primary {
+		flex: 1;
+		text-align: center;
+	}
+
+	.checkflow-step__meta-row,
+	.checkflow-field__grid {
+		grid-template-columns: 1fr;
+	}
+
+	.checkflow-journey__tabs {
+		align-items: flex-start;
+	}
+
+	.checkflow-journey__tools {
+		width: 100%;
+	}
+}
+
+/* Right-to-left ------------------------------------------------ */
+
+.rtl .checkflow-journeylist__meta,
+.rtl .checkflow-journeylist__name {
+	text-align: start;
+}
+
+/* A hidden field that is still required would reject every order. */
+.checkflow-field__conflict {
+	display: flex;
+	gap: 6px;
+	align-items: flex-start;
+	margin: 10px 0 0;
+	padding: 8px 10px;
+	border-left: 3px solid #b32d2e;
+	background: #fcf0f1;
+	color: #8a1f11;
+	font-size: 12px;
+	line-height: 1.5;
+}
+.checkflow-field__conflict .dashicons {
+	color: #b32d2e;
+	flex: 0 0 auto;
+}
+.checkflow-field__conflict .button-link {
+	color: #8a1f11;
+	text-decoration: underline;
+	padding: 0;
+	border: 0;
+	background: none;
+	cursor: pointer;
+	font-size: 12px;
+}
+.checkflow-field__conflict[hidden] {
+	display: none;
+}
+
+/* Audience segments ----------------------------------------------------- */
+.checkflow-segments {
+	display: grid;
+	gap: 12px;
+	margin: 0 0 12px;
+}
+.checkflow-segment {
+	border: 1px solid #dcdcde;
+	border-radius: 8px;
+	padding: 12px;
+	background: #fff;
+}
+.checkflow-segment__head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex-wrap: wrap;
+}
+.checkflow-segment__name {
+	flex: 1 1 240px;
+}
+.checkflow-segment__name input {
+	width: 100%;
+}
+.checkflow-segment__slug {
+	color: #646970;
+	font-size: 12px;
+}
+.checkflow-segment .checkflow-segmentrule-rows {
+	margin: 10px 0;
+}
+.checkflow-segment .description {
+	margin-bottom: 0;
+}
+.checkflow-segment textarea {
+	width: 100%;
+}
+
+/* Audience segment blast radius: every rule that names the segment. */
+.checkflow-segment__usage {
+	margin: 8px 0 0;
+	color: #646970;
+	font-size: 12px;
+}
+.checkflow-segment__use {
+	display: block;
+	margin: 2px 0 0 12px;
+	color: #1e1e1e;
+}
+
+/* Editor rule tester: the answer sits next to the button that asked. */
+.checkflow-rule-test {
+	display: inline-block;
+	margin: 0 0 0 8px;
+	color: #1e1e1e;
+	font-weight: 600;
+}
+
+.checkflow-test-rules .dashicons {
+	vertical-align: text-bottom;
+}
+
+/* WP's .dashicons and .checkflow-switch display rules beat the user agent's
+   [hidden] style, so attribute-hidden badges and confirmations need this. */
+.checkflow-admin [hidden] {
+	display: none !important;
 }

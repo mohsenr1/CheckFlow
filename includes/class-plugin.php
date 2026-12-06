@@ -40,6 +40,10 @@ class Checkflow_Plugin {
 
 		Checkflow_Schema::maybe_upgrade();
 
+		// Audience segments used to be saved on each funnel; move the
+		// funnels saved before this version into the store-wide list once.
+		Checkflow_Segments::maybe_migrate();
+
 		// Activation flushes rewrite rules before this plugin's rules exist, so
 		// flush once more on the first request after each version change.
 		if ( get_option( 'checkflow_rewrites_version' ) !== CHECKFLOW_VERSION ) {

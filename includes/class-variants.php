@@ -36,13 +36,25 @@ class Checkflow_Variants {
 			return $preview;
 		}
 
-		$assignments = self::assignments();
-		if ( $step->id && isset( $assignments[ $step->id ] ) ) {
+		$assignments    = self::assignments();
+		$has_assignment = $step->id && isset( $assignments[ $step->id ] );
+		if ( $has_assignment ) {
 			foreach ( $step->variants() as $variant ) {
 				if ( $variant->id === (int) $assignments[ $step->id ] && self::is_scheduled_in( $variant ) ) {
 					self::$resolved[ $hash ] = $variant;
 					return $variant;
 				}
+			}
+		} else {
+			// The auto-stop winner goes only to a visitor with no assignment
+			// yet, so a shopper who already saw the control cannot flip
+			// mid-session. It is stored like any other pick, so the visitors
+			// it is served to keep it when they return.
+			$winner = self::auto_stop_winner( $step );
+			if ( $winner ) {
+				self::store( $step, $winner );
+				self::$resolved[ $hash ] = $winner;
+				return $winner;
 			}
 		}
 
@@ -54,6 +66,28 @@ class Checkflow_Variants {
 		}
 		self::$resolved[ $hash ] = $variant;
 		return $variant;
+	}
+
+	/**
+	 * Winner an experiment can serve once it is conclusive, or null.
+	 *
+	 * A winning variant whose own window has closed takes no new visitors, so
+	 * the weighted assignment keeps the step on its open variants instead.
+	 *
+	 * @param Checkflow_Step $step Step.
+	 * @return Checkflow_Variant|null
+	 */
+	protected static function auto_stop_winner( $step ) {
+		// Stats::auto_stop() refuses a single-variant step too, but only
+		// after querying its report; the in-memory check skips that query.
+		if ( empty( $step->settings['variant_autostop'] ) || ! $step->id || count( $step->variants() ) < 2 ) {
+			return null;
+		}
+		$winner = Checkflow_Stats::auto_stop( $step );
+		if ( ! $winner || ! self::is_scheduled_in( $winner ) ) {
+			return null;
+		}
+		return $winner;
 	}
 
 	/**

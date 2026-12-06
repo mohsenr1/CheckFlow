@@ -24,6 +24,11 @@ class Checkflow_Fields {
 		add_action( 'template_redirect', array( __CLASS__, 'apply_customer_location' ), 3 );
 		add_action( 'woocommerce_checkout_create_order', array( __CLASS__, 'save_custom_fields' ), 20 );
 		add_action( 'woocommerce_store_api_checkout_update_order_from_request', array( __CLASS__, 'save_custom_fields' ), 20 );
+		// The block checkout only renders fields that the Additional Fields
+		// API knows about, so the plugin's own fields are registered there
+		// as well and the value is mirrored onto the classic meta key.
+		add_action( 'woocommerce_init', array( __CLASS__, 'register_block_fields' ), 20 );
+		add_action( 'woocommerce_set_additional_field_value', array( __CLASS__, 'mirror_block_value' ), 10, 4 );
 	}
 
 	/**
@@ -454,5 +459,414 @@ class Checkflow_Fields {
 			'conditional' => array_values( (array) $config['conditional'] ),
 			'defaults'    => (object) self::field_defaults( $config ),
 		);
+	}
+
+	/**
+	 * Custom fields configured on the checkout step.
+	 *
+	 * Classic checkout adds them to the billing group and saves them on the
+	 * order, and the block registers the same rows through the Additional
+	 * Fields API, so both checkouts offer the same fields under the same
+	 * names (the `checkflow_` prefix is kept because the order meta and the
+	 * condition sources already use it).
+	 *
+	 * @param array|null $config Field rule config.
+	 * @return array<string,array> Normalized key => custom row.
+	 */
+	public static function custom_fields( $config = null ) {
+		$config = is_array( $config ) ? $config : self::settings();
+		if ( ! $config || empty( $config['custom'] ) || ! is_array( $config['custom'] ) ) {
+			return array();
+		}
+		$fields = array();
+		foreach ( $config['custom'] as $custom ) {
+			if ( ! is_array( $custom ) ) {
+				continue;
+			}
+			$key = isset( $custom['key'] ) ? sanitize_key( $custom['key'] ) : '';
+			if ( '' === $key ) {
+				continue;
+			}
+			$key = 0 === strpos( $key, 'checkflow_' ) ? $key : 'checkflow_' . $key;
+			if ( isset( $fields[ $key ] ) ) {
+				continue;
+			}
+			$custom['key'] = $key;
+			$fields[ $key ] = $custom;
+		}
+		return $fields;
+	}
+
+	/**
+	 * Fields the “show this field when” picker offers.
+	 *
+	 * WooCommerce's own fields come first, then the fields this step adds,
+	 * so a custom field can be shown or hidden conditionally in both
+	 * checkouts.
+	 *
+	 * @param array|null $config Field rule config.
+	 * @return array<string,string> Key => label.
+	 */
+	public static function conditional_fields( $config = null ) {
+		$fields = self::known_fields();
+		foreach ( self::custom_fields( $config ) as $key => $custom ) {
+			$fields[ $key ] = isset( $custom['label'] ) && '' !== trim( (string) $custom['label'] ) ? sanitize_text_field( (string) $custom['label'] ) : $key;
+		}
+		return $fields;
+	}
+
+	/**
+	 * Id a custom field is registered under in the Checkout block.
+	 *
+	 * @param string $key Normalized field key.
+	 * @return string
+	 */
+	public static function block_id( $key ) {
+		$key = (string) $key;
+		return 'checkflow/' . ( 0 === strpos( $key, 'checkflow_' ) ? substr( $key, strlen( 'checkflow_' ) ) : $key );
+	}
+
+	/**
+	 * Field rule config for the block checkout registration.
+	 *
+	 * Registration runs on `woocommerce_init`, before the request is
+	 * resolved, so the step comes from the session or from the funnel that
+	 * replaces checkout rather than from the current URL.
+	 *
+	 * @return array
+	 */
+	public static function block_settings() {
+		$step = Checkflow_Bumps::checkout_step();
+		if ( ! $step ) {
+			$funnel = Checkflow_Repository::override_funnel();
+			$step   = $funnel ? $funnel->step_of_type( 'checkout' ) : null;
+		}
+		if ( ! $step ) {
+			return array();
+		}
+		$variant  = Checkflow_Variants::for_step( $step );
+		$settings = $step->settings_for( $variant );
+		$config   = isset( $settings['field_rules'] ) && is_array( $settings['field_rules'] ) ? $settings['field_rules'] : array();
+		return wp_parse_args(
+			$config,
+			array(
+				'custom'      => array(),
+				'conditional' => array(),
+			)
+		);
+	}
+
+	/**
+	 * Registration options for the Checkout block's Additional Fields API.
+	 *
+	 * Only the fields this plugin adds are registered: the API adds fields,
+	 * it cannot hide or require a WooCommerce field, so the hide, require
+	 * and label rules on WooCommerce's own fields stay with the classic
+	 * checkout. A custom field that a conditional rule names is hidden and
+	 * required by a JSON Schema for the conditions the block can follow
+	 * (billing country/state and the other custom fields), and required by
+	 * `validate_callback` for every other condition, so the same rules
+	 * validate in both checkouts.
+	 *
+	 * @param array|null $config Field rule config.
+	 * @return array<string,array> Field id => registration options.
+	 */
+	public static function block_fields( $config = null ) {
+		$config  = is_array( $config ) ? $config : self::block_settings();
+		$customs = self::custom_fields( $config );
+		if ( ! $customs ) {
+			return array();
+		}
+
+		$fields = array();
+		foreach ( $customs as $key => $custom ) {
+			$label    = isset( $custom['label'] ) && '' !== trim( (string) $custom['label'] ) ? sanitize_text_field( (string) $custom['label'] ) : $key;
+			$required = ! empty( $custom['required'] );
+			$options  = self::block_options( $custom );
+			$type     = isset( $custom['type'] ) ? sanitize_key( (string) $custom['type'] ) : 'text';
+			if ( 'select' === $type && ! $options ) {
+				$type = 'text';
+			}
+			$type = in_array( $type, array( 'select', 'checkbox' ), true ) ? $type : 'text';
+
+			$rules = self::conditional_rules( $key, $config );
+			$match = $rules && 1 === count( $rules ) ? self::block_schema( $rules[0], $customs ) : null;
+			$unmet = $match ? self::block_schema( $rules[0], $customs, true ) : null;
+
+			$field = array(
+				'id'                => self::block_id( $key ),
+				'label'             => $label,
+				'location'          => 'order',
+				'type'              => $type,
+				'attributes'        => array( 'data-checkflow-field' => $key ),
+				'sanitize_callback' => self::block_sanitize_callback( $type ),
+			);
+			if ( 'select' === $type ) {
+				$field['options'] = $options;
+				if ( ! empty( $custom['placeholder'] ) ) {
+					$field['placeholder'] = sanitize_text_field( (string) $custom['placeholder'] );
+				}
+			}
+
+			if ( $rules ) {
+				// A conditional field is hidden when its conditions do not
+				// match, so it can never be registered as always required.
+				$field['required'] = ( $required && $match ) ? $match : false;
+				if ( $unmet ) {
+					$field['hidden'] = $unmet;
+				}
+				if ( ! $match ) {
+					$field['validate_callback'] = self::block_validate_callback( $label, $rules, $required, $type );
+				}
+			} else {
+				$field['required'] = $required;
+			}
+
+			$fields[ $field['id'] ] = $field;
+		}
+		return $fields;
+	}
+
+	/**
+	 * Register the plugin's fields for the Checkout block.
+	 *
+	 * @return void
+	 */
+	public static function register_block_fields() {
+		if ( ! function_exists( 'woocommerce_register_additional_checkout_field' ) ) {
+			return;
+		}
+		foreach ( self::block_fields() as $options ) {
+			$result = woocommerce_register_additional_checkout_field( $options );
+			if ( is_wp_error( $result ) ) {
+				checkflow_log( 'Checkout block field ' . $options['id'] . ' was not registered: ' . $result->get_error_message(), 'warning' );
+			}
+		}
+	}
+
+	/**
+	 * Mirror a block value onto the classic order meta key.
+	 *
+	 * The Additional Fields API stores the field under its own prefixed
+	 * key; the rest of the plugin (emails, invoices, exports) reads
+	 * `_checkflow_<key>`, so the value is copied when it is saved.
+	 *
+	 * @param string $key    Field id.
+	 * @param mixed  $value  Value.
+	 * @param string $group  Storage group.
+	 * @param mixed  $object Order or customer.
+	 * @return void
+	 */
+	public static function mirror_block_value( $key, $value, $group, $object ) {
+		if ( 'other' !== $group || ! $object || ! is_a( $object, 'WC_Order' ) ) {
+			return;
+		}
+		$key = (string) $key;
+		if ( 0 !== strpos( $key, 'checkflow/' ) ) {
+			return;
+		}
+		$meta  = '_checkflow_' . substr( $key, strlen( 'checkflow/' ) );
+		$value = is_scalar( $value ) ? (string) $value : '';
+		$object->update_meta_data( $meta, '0' === $value ? '' : $value );
+	}
+
+	/**
+	 * Conditions that show a custom field.
+	 *
+	 * Rows are ANDed like every other rule set. A grouped `any`/`none`
+	 * rule set cannot be described by one schema, so `null` is returned
+	 * and the block validates the field on the server instead.
+	 *
+	 * @param string     $key    Normalized custom field key.
+	 * @param array|null $config Field rule config.
+	 * @return array|null Conditions, or null when they cannot be read.
+	 */
+	public static function conditional_rules( $key, $config = null ) {
+		$config = is_array( $config ) ? $config : self::settings();
+		$rows   = isset( $config['conditional'] ) && is_array( $config['conditional'] ) ? $config['conditional'] : array();
+		$rules  = array();
+		foreach ( $rows as $row ) {
+			if ( ! is_array( $row ) || ! isset( $row['field'] ) || sanitize_key( $row['field'] ) !== $key ) {
+				continue;
+			}
+			if ( empty( $row['rules'] ) || ! is_array( $row['rules'] ) ) {
+				continue;
+			}
+			$set = $row['rules'];
+			if ( isset( $set['source'] ) ) {
+				$set = array( $set );
+			} elseif ( isset( $set['all'] ) && is_array( $set['all'] ) ) {
+				$set = $set['all'];
+			} else {
+				return null;
+			}
+			foreach ( $set as $rule ) {
+				if ( ! is_array( $rule ) || empty( $rule['source'] ) ) {
+					return null;
+				}
+				$rules[] = $rule;
+			}
+		}
+		return $rules ? $rules : null;
+	}
+
+	/**
+	 * JSON Schema one condition maps to.
+	 *
+	 * @param array $condition Condition.
+	 * @param array $customs   Registered custom fields.
+	 * @param bool  $invert    Invert the condition (hide when it fails).
+	 * @return array|null
+	 */
+	protected static function block_schema( $condition, $customs, $invert = false ) {
+		$source   = isset( $condition['source'] ) ? (string) $condition['source'] : '';
+		$operator = isset( $condition['operator'] ) ? (string) $condition['operator'] : 'is';
+		$value    = array_key_exists( 'value', $condition ) ? $condition['value'] : '';
+
+		$address = array(
+			'geo.country'  => 'country',
+			'geo.state'    => 'state',
+			'geo.postcode' => 'postcode',
+			'geo.city'     => 'city',
+		);
+
+		if ( isset( $address[ $source ] ) ) {
+			$group = 'customer';
+			$path  = array( 'billing_address', $address[ $source ] );
+		} elseif ( 0 === strpos( $source, 'data.' ) ) {
+			$key = sanitize_key( substr( $source, 5 ) );
+			$key = 0 === strpos( $key, 'checkflow_' ) ? $key : 'checkflow_' . $key;
+			if ( ! isset( $customs[ $key ] ) ) {
+				return null;
+			}
+			$group = 'checkout';
+			$path  = array( 'additional_fields', self::block_id( $key ) );
+		} else {
+			return null;
+		}
+
+		if ( $invert ) {
+			$flipped = array( 'is' => 'is_not', 'is_not' => 'is', 'in' => 'not_in', 'not_in' => 'in' );
+			if ( ! isset( $flipped[ $operator ] ) ) {
+				return null;
+			}
+			$operator = $flipped[ $operator ];
+		}
+
+		switch ( $operator ) {
+			case 'is':
+				$leaf = array( 'const' => self::block_value( $value ) );
+				break;
+			case 'is_not':
+				$leaf = array( 'not' => array( 'const' => self::block_value( $value ) ) );
+				break;
+			case 'in':
+			case 'not_in':
+				$values = array();
+				foreach ( (array) $value as $candidate ) {
+					if ( is_scalar( $candidate ) && '' !== trim( (string) $candidate ) ) {
+						$values[] = self::block_value( $candidate );
+					}
+				}
+				if ( ! $values ) {
+					return null;
+				}
+				$leaf = array( 'enum' => array_values( array_unique( $values ) ) );
+				if ( 'not_in' === $operator ) {
+					$leaf = array( 'not' => $leaf );
+				}
+				break;
+			default:
+				return null;
+		}
+
+		$schema = $leaf;
+		foreach ( array_reverse( $path ) as $part ) {
+			$schema = array( 'properties' => array( $part => $schema ) );
+		}
+		return array( $group => $schema );
+	}
+
+	/**
+	 * Normalize a value for a JSON Schema comparison.
+	 *
+	 * @param mixed $value Value.
+	 * @return string
+	 */
+	protected static function block_value( $value ) {
+		if ( is_bool( $value ) ) {
+			return $value ? '1' : '0';
+		}
+		return is_scalar( $value ) ? (string) $value : '';
+	}
+
+	/**
+	 * Select options in the shape the API expects.
+	 *
+	 * @param array $custom Custom field row.
+	 * @return array<int,array{value:string,label:string}>
+	 */
+	protected static function block_options( $custom ) {
+		$rows    = isset( $custom['options'] ) && is_array( $custom['options'] ) ? $custom['options'] : array();
+		$options = array();
+		foreach ( $rows as $option ) {
+			$value = is_array( $option ) && isset( $option['value'] ) ? $option['value'] : $option;
+			$label = is_array( $option ) && isset( $option['label'] ) ? $option['label'] : $value;
+			if ( ! is_scalar( $value ) || ! is_scalar( $label ) ) {
+				continue;
+			}
+			$value = sanitize_text_field( (string) $value );
+			if ( '' === $value || isset( $options[ $value ] ) ) {
+				continue;
+			}
+			$options[ $value ] = sanitize_text_field( (string) $label );
+		}
+		$out = array();
+		foreach ( $options as $value => $label ) {
+			$out[] = array( 'value' => (string) $value, 'label' => (string) $label );
+		}
+		return $out;
+	}
+
+	/**
+	 * Sanitize callback for a registered field.
+	 *
+	 * @param string $type Registered type.
+	 * @return callable
+	 */
+	protected static function block_sanitize_callback( $type ) {
+		return function ( $field_value ) use ( $type ) {
+			if ( 'checkbox' === $type ) {
+				return '1' === (string) $field_value ? '1' : '0';
+			}
+			$field_value = is_array( $field_value ) ? implode( ', ', array_map( 'sanitize_text_field', $field_value ) ) : (string) $field_value;
+			return sanitize_textarea_field( $field_value );
+		};
+	}
+
+	/**
+	 * Server-side requirement for a rule the block cannot describe.
+	 *
+	 * @param string $label    Field label.
+	 * @param array  $rules    Conditions the field is shown for.
+	 * @param bool   $required Whether the field is required.
+	 * @param string $type     Registered type.
+	 * @return callable
+	 */
+	protected static function block_validate_callback( $label, $rules, $required, $type ) {
+		return function ( $field_value ) use ( $label, $rules, $required, $type ) {
+			if ( ! $required ) {
+				return;
+			}
+			$context = Checkflow_Conditions::context();
+			if ( ! Checkflow_Conditions::evaluate( array( 'all' => $rules ), $context ) ) {
+				return;
+			}
+			$empty = 'checkbox' === $type ? '1' !== (string) $field_value : '' === trim( (string) $field_value );
+			if ( $empty ) {
+				/* translators: %s checkout field label */
+				return new WP_Error( 'checkflow_field_required', sprintf( __( '%s is required.', 'checkflow' ), $label ) );
+			}
+		};
 	}
 }

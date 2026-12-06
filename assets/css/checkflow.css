@@ -1036,3 +1036,52 @@
 		padding: 0;
 	}
 }
+
+/* Authenticated preview of the saved funnel. */
+.checkflow-previewbar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	align-items: center;
+	justify-content: center;
+	padding: 8px 16px;
+	background: #fcf9e8;
+	border-bottom: 1px solid #f0e6b8;
+	color: #6b5a00;
+	font-size: 13px;
+	line-height: 1.5;
+	text-align: center;
+}
+.checkflow-previewbar strong {
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	font-size: 11px;
+	background: #6b5a00;
+	color: #fff;
+	border-radius: 3px;
+	padding: 2px 6px;
+}
+.checkflow-previewbar__off {
+	color: inherit;
+	text-underline-offset: 2px;
+}
+.checkflow-preview-next {
+	margin: 20px 0;
+	padding: 12px 16px;
+	border: 1px dashed #f0e6b8;
+	border-radius: 4px;
+	background: #fcf9e8;
+	color: #6b5a00;
+}
+.checkflow-preview-next p {
+	margin: 0 0 8px;
+	font-size: 13px;
+}
+.checkflow-preview-place[disabled],
+.checkflow-preview-place[disabled]:hover {
+	cursor: not-allowed;
+	opacity: 0.65;
+	background: #7c7f86;
+	border-color: #7c7f86;
+	color: #fff;
+}

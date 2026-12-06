@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.7.0
+Stable tag: 0.9.8
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -18,12 +18,17 @@ Checkflow turns the WooCommerce cart → checkout → thank-you flow into an edi
 * **Total checkout override** — one funnel at a time replaces the WooCommerce checkout *at the native /checkout/ URL*, while WooCommerce still processes the order and every payment gateway keeps working. Untick the switch to hand checkout back.
 * **Data-carrying steps** — landing pages, built-in forms and any builder button pass what the shopper entered (GET or POST) into later steps, then branch to another step and/or fire a webhook with the data.
 * **A/B testing** — weighted variants per step with sticky assignment and per-variant conversion statistics.
+* **Self-stopping A/B tests** — once every variant has enough views, the variant that is statistically likely to win is served automatically to visitors who have not seen a variant yet, while returning shoppers keep what they saw; the Statistics screen shows each variant's chance to be best plus whether the step is waiting for a winner or already serving one.
+* **Add-on step types** — a plugin can register a step type with `checkflow_register_step_type()` (or the `checkflow_step_types` filter) and render its content, while routing, conditions, A/B tests and analytics stay shared.
 * **Order bumps** — conditional, priced, added to the cart so totals, taxes and shipping stay correct.
 * **Conditional commerce** — rules for checkout fields, shipping methods and payment gateways.
 * **Login wall without email** — phone OTP, password, signed JWT or SSO, with an optional verified-phone requirement.
 * **Analytics** — visitors, orders, conversion, revenue, offer acceptance, variant uplift and statistical confidence.
 * **Abandoned checkout recovery** — captures the cart and the contact details typed at checkout, then sends one reminder whose link restores the cart and the shopper's A/B variant.
 * **Conditional coupons** — apply a coupon automatically when the cart, customer, geo or a previous answer matches a condition.
+* **Audience segments** — save a named rule set once for the whole store under Settings → Audience segments and reuse it in any funnel’s step Conditions or skip rules, a coupon rule, an offer, a bump or a branch; the rules are evaluated in place, so editing the segment changes every rule that names it, and the same segment is offered in every funnel’s rule picker.
+* **Branch email destinations** — a branch can email the lead to your CRM or inbox as well as post a webhook, with `{{step}}`, `{{funnel}}` and `{{data.key}}` tokens in the subject and body; the same tokens feed both.
+* **Rule tester** — “Test show rules” and “Test skip rules” in a step’s Conditions evaluate the rules you are editing against the current request, before the funnel is saved.
 * **Scheduled variants** — give an A/B variant a start and end date so a test can run for a fixed window.
 * **Funnel export and import** — move a journey between staging and live as one JSON file, or start from a bundled template.
 * **Traffic-source attribution** — the first visit's `utm_source`/`utm_medium` or external referrer is remembered for 30 days, recorded on every event, reported as revenue per source, and available to rules as `visitor.source`.
@@ -49,7 +54,7 @@ Checkflow turns the WooCommerce cart → checkout → thank-you flow into an edi
 == Frequently Asked Questions ==
 
 = Does it work with the Checkout Block? =
-The funnel checkout renders the classic WooCommerce checkout form, which every gateway and extension supports. Conditional shipping/payment rules and bumps also run on the block checkout through the Store API filter surface; bump toggling from block UI requires the block integration (see docs/PLAN.md).
+The funnel checkout renders the classic WooCommerce checkout form, which every gateway and extension supports. Conditional shipping/payment rules and bumps also run on the block checkout through the Store API filter surface; bump toggling from block UI requires the block integration (see docs/PLAN.md). Fields you add under Checkout fields are registered with the Checkout block through the Additional Fields API, so they render there under Order information and their conditional rules validate in both checkouts; hiding or requiring WooCommerce's own fields stays with the classic checkout, because the API can only add fields.
 
 = Are payments affected? =
 No. WooCommerce still creates the order and gateways run normally; Checkflow only controls the journey around them.
@@ -58,13 +63,49 @@ No. WooCommerce still creates the order and gateways run normally; Checkflow onl
 An anonymous visitor id (first-party cookie, 400 days) with the steps and variants it saw, plus events such as a step view or an order. With the login wall, a phone number and its verification state are stored on the customer account and a one-time code is kept hashed for at most 10 minutes. With recovery enabled, the billing name, email and phone entered at checkout and a snapshot of the cart are kept until the reminder is sent or the retention period passes. Tools → Export Personal Data and Erase Personal Data cover all of it.
 
 = Which external services does it call? =
-Only the ones you configure. Checkflow itself contacts no third party: it sends SMS through the SMS gateway you enter under Settings (or your own `checkflow_sms_send` hook), posts branch webhooks to the URLs you enter on a step, and sends recovery email through your site's `wp_mail`. Nothing is sent until you configure it.
+Only the ones you configure. Checkflow itself contacts no third party: it sends SMS through the SMS gateway you enter under Settings (or your own `checkflow_sms_send` hook), posts branch webhooks to the URLs you enter on a step, emails branch destinations to the address you enter there, and sends recovery email through your site's `wp_mail`. Nothing is sent until you configure it.
 
 == Privacy ==
 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed) and captured checkout carts. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.9.9 =
+* **Your fields in the Checkout block.** Fields added under Checkout fields are now registered with WooCommerce's Additional Fields API, so they appear in the block checkout's Order information section, keep their labels, types, select options and required flags, and are saved on the order under the same `_checkflow_<key>` meta the classic checkout and the emails already read. “Show this field when” rules now work for added fields too: the picker lists them, a rule on the billing country or on another added field is evaluated in the block's own schema (so the field hides and is required live), and every other rule is enforced on the server at checkout. Hiding or requiring WooCommerce's own fields still needs the classic checkout, because the API can only add fields.
+
+= 0.9.8 =
+* **Fewer moving parts in audience segments.** The segment editor no longer pushes a new segment into an open rule picker as you type: the editor lives on Settings and the pickers live in a funnel editor, so that sync could never run — pickers now show the store-wide segments that exist when they load, and typing a name only refreshes the `segment.<id>` label on the card. Segment rules now go through the same parser as a step’s conditions (the invalid-JSON message still names the segment), and an import compares segment names and rules directly instead of hashing them. Store-wide scope and each segment’s advanced JSON box are kept: the rows can only say `all`, while `any` (a VIP or a big spender) and `none` (everyone except) only fit the box.
+
+= 0.9.7 =
+* **Audience segments show their blast radius.** Under each segment on Settings → Audience segments, the editor now lists every rule that names it: the funnel and step, the variant when it is a variant rule, and whether it is a step condition, skip rule, coupon rule, field visibility rule, offer, bump or branch — including another segment whose rules name it. Removing a segment therefore asks for confirmation and repeats that list before anything is saved, so a segment is never deleted blind. Renaming still keeps the id, so the list is unchanged and no rule is repointed.
+
+= 0.9.6 =
+* **Audience segments are store-wide.** A named rule set is now saved once under Settings → Audience segments and offered in every funnel’s rule picker, instead of being saved per funnel and recreated in each one. A segment keeps its id, so rules that already name one keep resolving, and the segment editor lives next to the other store settings rather than in each funnel. Funnels saved before this version are moved into the store-wide list once on upgrade: a segment that only lived on a funnel is imported under the same id, an identical copy is dropped, and a funnel copy that collides with a different store-wide definition is imported as `<id>-2` with that funnel’s rules repointed, so no rule silently changes meaning. A funnel export now carries the store-wide segments it may reference and an import merges them the same way; imports made before this version keep being read. A deleted segment still matches no one, and `is_not` still inverts that.
+
+= 0.9.5 =
+* **Branch email destinations.** A branch can now email the lead to your CRM or inbox as well as post a webhook: fill in “Email a CRM or inbox”, the subject and the plain-text body on the branch. `{{step}}`, `{{funnel}}` and `{{data.key}}` tokens work in the subject and body exactly as they do in the webhook payload, a branch with only an email is kept, an address that is not valid is dropped, a branch with no body sends a plain-text summary of the submission, and the `checkflow_branch_email` filter and `checkflow_step_email` action let an integration intercept or replace the message. Nothing is sent in the preview or the WordPress admin.
+* **Test this rule from the editor.** Each step’s Conditions now has “Test show rules” and “Test skip rules” under the rule lists. The unsaved rules are evaluated against the request you are looking at right now — cart, customer, checkout fields, the current answer data and the funnel’s audience segments — and the button reports whether they match, in an `aria-live` span, before you save. The check goes through `wp_ajax_checkflow_test_rule` with the `checkflow_test_rule` nonce and `manage_woocommerce`, validates the JSON with `Checkflow_Conditions::validate()` and evaluates with the runtime’s own `Checkflow_Conditions::evaluate()`, so the editor and the storefront agree.
+* **Verification.** Re-checked after the interrupted turn: `php -l` is clean on the touched PHP files, `node --check` is clean on `admin.js`, the regression harness reports 145 passed and 0 failed, and `languages/checkflow.pot` was regenerated (754 strings).
+
+= 0.9.4 =
+* **Audience segments.** A named rule set is saved once in Funnel settings → Audience segments and reused by every rule set in that funnel: a step’s Conditions or skip rules, a coupon rule, an offer, a bump or a branch. Pick “Audience segments · Name” as the rule source. The runtime evaluates the segment’s rules with the same context an inline rule would get, so an edit reaches every rule that names it; a segment keeps its id when renamed, a deleted segment matches no one (`is not` still inverts that), and a segment may name another segment up to the condition depth guard.
+* A segment is offered in every rule picker the next time the editor loads, and a rule that names a removed segment is kept as written instead of being dropped on the next save (the runtime evaluates it as no match).
+
+= 0.9.3 =
+* **Auto-stop no longer flips a returning shopper.** `Checkflow_Variants::for_step()` reads the visitor's stored assignment first, so a shopper who already saw the control keeps it; the winner is only served to a visitor with no assignment yet. The winner is then stored like any other pick, so the visitors it is served to keep it when they return, and a winner whose schedule closed still falls back to the weighted pick.
+
+= 0.9.2 =
+* **Auto-stop is visible in Statistics.** Every variant row now has a “Chance to be best” after “Confidence”, with a “Leading” pill only when one variant is strictly ahead — a tie or an empty report badges no one — and “not enough data” until the comparison is meaningful. That pill names the variant auto-stop serves. The step header carries `Auto-stop: serving «variant»`, `Auto-stop: waiting for a winner` (with the 100-views / 95% rule in its tooltip) or `Auto-stop: needs a second variant`, so a manager can see why traffic changed.
+* The Statistics numbers come from `Checkflow_Stats::variant_report()`, the same report the runtime serves from, built from the views and orders the screen already loaded — no second query and no chance of the screen drifting from what shoppers get. `Checkflow_Stats::auto_stop()` takes that report as an optional third argument for the same reason.
+
+= 0.9.1 =
+* **Diagram card layout.** A step with both a show/skip rule and a hook draws each hook on its own line under the rule instead of squeezing the first one to y=78 against the rounded bottom of an 88-high card: the card grows to keep the same baseline-to-bottom room under the last line (106 high with one hook), and every hook is listed instead of only the first with `+N`. Auto-placed rows use the tallest card's height, so a grown card cannot reach into the row below.
+* **Back links leave from the port.** A link that points back along a row starts at the node's port dot on its right edge instead of its bottom edge, so the dot the shopper drags from is visibly connected to the loop. Card height is per node, so edges, ports, branch links and the drag ghost all follow a grown card.
+
+= 0.9.0 =
+* **Self-stopping A/B tests.** A step can send the rest of its traffic to the winning variant: once every variant has at least 100 views and one is at least 95% likely to convert best (`Checkflow_Stats::probability_to_be_best()` on a flat Beta posterior), `Checkflow_Variants::for_step()` serves it to new visitors instead of the weighted pick. The switch is stored as `settings.variant_autostop`; preview links still open any variant, and a winner whose scheduled window has closed is not served.
+* **Add-on step types.** `checkflow_register_step_type( $key, $args )` and the `checkflow_step_types` filter add a step type with its label and optional `render` callback; only the built-in cart, checkout, thank-you, offer and login types lead with a WooCommerce component. The type picker, journey labels, renderer and importer read the registry; an import whose add-on is missing falls back to `custom` instead of creating a step nothing can render.
 
 = 0.7.0 =
 * **Builder UX overhaul.** Conditions are now built from pickers, not typed: a grouped source list offers every answer a step collects (“Answers · Step title”), the checkout fields, cart, customer, location, request and time sources, and the value becomes a dropdown of the field's own options (countries for a country field, choices for a select/radio field, Yes/No for booleans). A live sentence under each rule reads it back (“If Answers · Plan is Pro”), and a “Custom key…” option keeps hand-written sources possible.

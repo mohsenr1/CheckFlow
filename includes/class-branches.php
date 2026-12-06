@@ -8,8 +8,9 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Evaluates branches when data moves from one step to the next and fires
- * merchant-configured HTTP hooks with the submitted data.
+ * Evaluates branches when data moves from one step to the next and hands the
+ * submission to the merchant's own apps: an HTTP webhook (a CRM's inbound
+ * hook) or a plain-text email to an inbox.
  */
 class Checkflow_Branches {
 
@@ -77,7 +78,8 @@ class Checkflow_Branches {
 			}
 			$url      = isset( $row['webhook_url'] ) ? esc_url_raw( trim( (string) $row['webhook_url'] ) ) : '';
 			$redirect = isset( $row['redirect_step'] ) ? sanitize_key( $row['redirect_step'] ) : '';
-			if ( '' === $url && '' === $redirect ) {
+			$email    = isset( $row['notify_email'] ) ? sanitize_email( (string) $row['notify_email'] ) : '';
+			if ( '' === $url && '' === $redirect && '' === $email ) {
 				continue;
 			}
 			$schema = $url ? wp_parse_url( $url, PHP_URL_SCHEME ) : '';
@@ -90,6 +92,9 @@ class Checkflow_Branches {
 				'webhook_url'    => $url,
 				'webhook_method' => isset( $row['webhook_method'] ) && 'GET' === strtoupper( (string) $row['webhook_method'] ) ? 'GET' : 'POST',
 				'payload'        => isset( $row['payload'] ) && is_array( $row['payload'] ) ? $row['payload'] : array(),
+				'notify_email'   => $email,
+				'notify_subject' => isset( $row['notify_subject'] ) ? sanitize_text_field( (string) $row['notify_subject'] ) : '',
+				'notify_body'    => isset( $row['notify_body'] ) ? sanitize_textarea_field( (string) $row['notify_body'] ) : '',
 				'redirect_step'  => $redirect,
 			);
 		}
@@ -178,17 +183,27 @@ class Checkflow_Branches {
 	}
 
 	/**
-	 * Send the branch webhook.
+	 * Dispatch a branch: its email notification and/or webhook.
+	 *
+	 * A CRM that accepts inbound email needs no integration, and a CRM with an
+	 * inbound webhook uses the payload. Both read the same tokens, so a
+	 * merchant can file the lead either way.
 	 *
 	 * @param array          $branch Branch.
 	 * @param Checkflow_Step $step   Source step.
 	 * @param array          $data   Submitted data.
-	 * @return bool
+	 * @return bool Whether the email was accepted or the webhook dispatched.
 	 */
 	public static function fire( $branch, $step, $data ) {
+		$dispatched = false;
+
+		if ( ! empty( $branch['notify_email'] ) ) {
+			$dispatched = self::notify( $branch, $step, $data );
+		}
+
 		$url = isset( $branch['webhook_url'] ) ? (string) $branch['webhook_url'] : '';
 		if ( '' === $url ) {
-			return false;
+			return $dispatched;
 		}
 
 		$payload = apply_filters(
@@ -248,7 +263,100 @@ class Checkflow_Branches {
 		 */
 		do_action( 'checkflow_step_webhook', $branch, $step, $data, $response );
 
-		return ! is_wp_error( $response );
+		return $dispatched || ! is_wp_error( $response );
+	}
+
+	/**
+	 * Email a branch's destination (a CRM inbox or the merchant's own inbox).
+	 *
+	 * @param array          $branch Branch.
+	 * @param Checkflow_Step $step   Source step.
+	 * @param array          $data   Submitted data.
+	 * @return bool
+	 */
+	protected static function notify( $branch, $step, $data ) {
+		$to = isset( $branch['notify_email'] ) ? sanitize_email( (string) $branch['notify_email'] ) : '';
+		if ( '' === $to ) {
+			return false;
+		}
+
+		$funnel  = $step->funnel ? $step->funnel : null;
+		$subject = isset( $branch['notify_subject'] ) ? trim( self::replace_tokens( (string) $branch['notify_subject'], $step, $data ) ) : '';
+		if ( '' === $subject ) {
+			$subject = sprintf(
+				/* translators: 1: step name, 2: funnel name */
+				__( 'New lead: %1$s in %2$s', 'checkflow' ),
+				'' !== (string) $step->title ? $step->title : $step->key,
+				$funnel && '' !== $funnel->name ? $funnel->name : __( 'Checkflow funnel', 'checkflow' )
+			);
+		}
+
+		$message = isset( $branch['notify_body'] ) ? trim( (string) $branch['notify_body'] ) : '';
+		$message = '' !== $message ? self::replace_tokens( $message, $step, $data ) : self::summary( $step, $data );
+
+		/**
+		 * Filter the branch email before it is sent.
+		 *
+		 * @param array          $email  to, subject, message.
+		 * @param array          $branch Branch.
+		 * @param Checkflow_Step $step   Source step.
+		 * @param array          $data   Submitted data.
+		 */
+		$email = apply_filters(
+			'checkflow_branch_email',
+			array(
+				'to'      => $to,
+				'subject' => $subject,
+				'message' => $message,
+			),
+			$branch,
+			$step,
+			$data
+		);
+		if ( ! is_array( $email ) || empty( $email['to'] ) ) {
+			return false;
+		}
+
+		$sent = wp_mail(
+			$email['to'],
+			isset( $email['subject'] ) ? (string) $email['subject'] : $subject,
+			isset( $email['message'] ) ? (string) $email['message'] : $message,
+			array( 'Content-Type: text/plain; charset=UTF-8' )
+		);
+
+		/**
+		 * Fires after a branch email has been handed to wp_mail().
+		 *
+		 * @param array          $branch Branch config.
+		 * @param Checkflow_Step $step   Source step.
+		 * @param array          $data   Submitted data.
+		 * @param bool           $sent   Whether wp_mail() accepted it.
+		 */
+		do_action( 'checkflow_step_email', $branch, $step, $data, $sent );
+
+		return (bool) $sent;
+	}
+
+	/**
+	 * Plain-text summary of a submission, used when a branch has no body.
+	 *
+	 * @param Checkflow_Step $step Step.
+	 * @param array          $data Submitted data.
+	 * @return string
+	 */
+	protected static function summary( $step, $data ) {
+		$lines   = array();
+		$funnel  = $step->funnel ? $step->funnel : null;
+		$lines[] = sprintf( /* translators: %s funnel name */ __( 'Funnel: %s', 'checkflow' ), $funnel && '' !== $funnel->name ? $funnel->name : '—' );
+		$lines[] = sprintf( /* translators: %s step name */ __( 'Step: %s', 'checkflow' ), '' !== (string) $step->title ? $step->title : $step->key );
+		$lines[] = '';
+		foreach ( (array) $data as $key => $value ) {
+			if ( is_array( $value ) ) {
+				$value = implode( ', ', array_map( 'strval', $value ) );
+			}
+			$lines[] = $key . ': ' . (string) $value;
+		}
+		return implode( "\n", $lines );
 	}
 
 	/**
@@ -261,22 +369,7 @@ class Checkflow_Branches {
 	 */
 	protected static function tokens( $payload, $step, $data ) {
 		$replace = function ( $value ) use ( $step, $data ) {
-			if ( ! is_scalar( $value ) ) {
-				return $value;
-			}
-			$value = (string) $value;
-			$value = str_replace(
-				array( '{{step}}', '{{funnel}}' ),
-				array( $step->key, $step->funnel ? $step->funnel->slug : '' ),
-				$value
-			);
-			return preg_replace_callback(
-				'/\{\{data\.([A-Za-z0-9_.\-]+)\}\}/',
-				function ( $matches ) use ( $data ) {
-					return Checkflow_Capture::string_for_token( $data, $matches[1] );
-				},
-				$value
-			);
+			return is_scalar( $value ) ? self::replace_tokens( (string) $value, $step, $data ) : $value;
 		};
 
 		$out = array();
@@ -284,5 +377,28 @@ class Checkflow_Branches {
 			$out[ $key ] = is_array( $value ) ? self::tokens( $value, $step, $data ) : $replace( $value );
 		}
 		return $out;
+	}
+
+	/**
+	 * Replace {{step}}, {{funnel}} and {{data.key}} tokens in a string.
+	 *
+	 * @param string         $value Value.
+	 * @param Checkflow_Step $step  Step.
+	 * @param array          $data  Submitted data.
+	 * @return string
+	 */
+	protected static function replace_tokens( $value, $step, $data ) {
+		$value = str_replace(
+			array( '{{step}}', '{{funnel}}' ),
+			array( $step->key, $step->funnel ? $step->funnel->slug : '' ),
+			(string) $value
+		);
+		return preg_replace_callback(
+			'/\{\{data\.([A-Za-z0-9_.\-]+)\}\}/',
+			function ( $matches ) use ( $data ) {
+				return Checkflow_Capture::string_for_token( $data, $matches[1] );
+			},
+			$value
+		);
 	}
 }

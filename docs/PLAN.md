@@ -290,7 +290,8 @@ guest email domain, retention, data deletion.
 ## 12. Extension points
 
 `checkflow_sms_send`, `checkflow_auth_providers`, `checkflow_condition_sources`,
-`checkflow_condition_context`, `checkflow_verify_sso`,
+`checkflow_condition_context`, `checkflow_step_types` (filter) and
+`checkflow_register_step_type()` (function), `checkflow_verify_sso`,
 `checkflow_require_email_on_signup`, `checkflow_charge_upsell` (action),
 `checkflow_step_webhook` (action), `checkflow_webhook_payload` (filter),
 `checkflow_daily_maintenance` (action).
@@ -533,8 +534,10 @@ includes/class-schema.php     tables, activation, demo seeder
 includes/class-models.php     Funnel / Step / Variant
 includes/class-repository.php persistence + hydration
 includes/class-conditions.php rule engine and sources
+includes/class-segments.php   named rule sets reused by every rule set
 includes/class-attribution.php first-touch traffic source
 includes/class-variants.php   A/B assignment
+includes/class-step-types.php step-type registry (add-on API)
 includes/class-auth.php       gate + OTP/JWT/SSO/password
 includes/class-sms.php        SMS gateway abstraction
 includes/class-bumps.php      order bumps
@@ -632,6 +635,15 @@ bump ids; the PHP Store API callback and cart price filter remain the
 contract, so the feature degrades to server-side behaviour on versions that
 hide the slot.
 
+`Checkflow_Fields::register_block_fields()` registers the fields this step
+adds with `woocommerce_register_additional_checkout_field()` on
+`woocommerce_init`, so the block renders them under Order information. The
+step is read from the session or from the funnel that replaces checkout,
+because registration runs before the request is resolved. A value saved by the
+API is mirrored onto `_checkflow_<key>` on
+`woocommerce_set_additional_field_value`, so the emails, the invoice and the
+export read the same meta in both checkouts (§26).
+
 ### Privacy and translation
 
 `Checkflow_Privacy` registers suggested policy text, an exporter and an eraser
@@ -651,3 +663,289 @@ New files: `class-health.php`, `class-recovery.php`, `class-portability.php`,
 `class-privacy.php`, `class-blocks.php`, `assets/js/checkflow-blocks.js`,
 `bin/make-pot.php`, `bin/run-tests.sh`, `tests/harness.php`,
 `languages/checkflow.pot`.
+
+## 18. 0.9.0 — phase 3: add-on step types and self-stopping tests
+
+### Step types as a public API
+
+`Checkflow_Step_Types` owns the seven built-in types and whatever an add-on
+adds with `checkflow_register_step_type( $key, $args )` or the
+`checkflow_step_types` filter. `$args` is `label` and `render` (a callback
+receiving `$step, $funnel, $settings, $order`; without one the step is
+content-only like a landing step). Only the built-in cart, checkout, thank-you,
+offer and login types lead with a WooCommerce component, so `hide_default`
+applies to those alone; an add-on type renders its own content.
+
+The registry is read by the editor's type picker and lead sections, the
+runtime renderer, the importer (a type whose add-on is missing imports as
+`custom` instead of producing a step nothing can render) and the step-name
+fallbacks. Routing, conditions, variants, branches and analytics are unchanged:
+a registered type is a first-class journey node.
+
+### Experiments that stop themselves
+
+`Checkflow_Stats::probability_to_be_best()` compares two arms with a flat
+Beta(1 + orders, 1 + views − orders) posterior and a normal approximation of
+the difference. `Stats::variants()` reports views, orders, chance (the product
+of its chances to beat each other arm, so the best number is the best overall
+rather than only better than the control), `enough` and a `leader` only when
+one variant is strictly ahead. `Stats::auto_stop()` returns that leader only
+when every variant has `AUTOSTOP_VIEWS` (100) views and it reaches
+`AUTOSTOP_CONFIDENCE` (95%).
+
+The step switch “Send the rest of the traffic to the winning variant” stores
+`settings.variant_autostop`. `Checkflow_Variants::for_step()` checks the
+visitor's stored assignment first, so a shopper who already saw a variant
+keeps it and the test cannot flip anyone mid-session. The winner is only
+served to a visitor with no assignment yet, and is stored like any other
+pick, so the visitors it is served to keep it when they return. The weighted
+pick still runs when the winner's own schedule closed or the visitor's
+assigned variant left its window; preview links still open any variant.
+
+The Statistics screen reads the same report: `Stats::variant_report()` builds
+it from the views and orders the screen already loaded, so every variant row
+shows its chance to be best (a “Leading” pill only when one variant is
+strictly ahead) and the step header says
+whether auto-stop is serving a variant, waiting for a winner, or missing a
+second variant. Because the screen and the runtime share that function, the
+traffic a manager sees explained is the traffic shoppers actually got.
+
+## 19. What is left from phases 2–4
+
+### Phase 2 — complete
+
+0.5.3 closed it (import/export, templates, recovery, SMS presets, currency
+conversion, conditional coupons, scheduled variants, cache headers, blocks);
+0.5.4 fixed diagram link routing.
+
+### Phase 3 — complete
+
+0.9.9 closed it: the plugin’s own checkout fields, and the conditional
+rules that show them, are registered with the Checkout block through the
+Additional Fields API, so they render and validate there under Order
+information. Hiding or requiring WooCommerce’s own fields stays with the
+classic checkout, because that API only adds fields (§26).
+
+### Phase 4 — remaining
+
+* Funnel templates marketplace beyond the three bundled starters.
+* AI copy variants (needs an external model; step copy is written by hand).
+* One-click post-purchase charging per gateway (`checkflow_charge_upsell`
+  exists; each gateway still has to implement the charge).
+* Apple/Google Pay optimised layouts.
+* Drag-to-connect on the diagram writing `skip_conditions` directly.
+* Server-side PDF generation (print / save-as-PDF is the current path).
+
+Shipped from this list: add-on step types and self-stopping experiments
+in 0.9.0, audience segments in 0.9.4, branch email destinations and the
+editor rule tester in 0.9.5, store-wide audience segments in 0.9.6, the
+segment blast radius in 0.9.7, the segment review in 0.9.8, and the custom
+and conditional checkout fields in the Checkout block in 0.9.9.
+
+Branch email destinations and the editor rule tester were re-verified after
+the interrupted turn: `php -l` is clean on the touched PHP files,
+`node --check` is clean on `admin.js`, the regression harness reports
+145 passed and 0 failed, and `languages/checkflow.pot` was regenerated
+with 754 strings. No code changes were needed.
+
+## 20. 0.9.1 — diagram card layout
+
+A card can now be taller than the base 88px. A step that carries both a
+show/skip rule and a hook needs a line for the rule and one line per hook
+(`nodeLine`, 18px): the hook lines start at y=80 under the rule instead of
+the first one sitting at y=78 against the rounded bottom corner, and the
+card grows until the last line keeps the base card's 26px baseline-to-bottom
+space (106px with one hook, 124px with two). Every hook is printed now; the
+`+N` count is gone, and the node's `<title>` and accessible name still list
+them all for the pointer and the screen reader.
+
+A hook without a rule, or a rule without a hook, still fits the base card.
+Auto-placed rows use the tallest card's height, so a grown card cannot reach
+into the row below.
+
+Height is per node (`nodeHeight()`), and edges, ports, branch links, the
+cross-row test and the canvas bounds all read it, so a grown card keeps its
+arrowheads and dots on the right sides.
+
+A back link (one that points left along a row) now starts at the port dot
+on the right edge rather than the middle of the bottom edge: it leaves the
+dot horizontally, dives to the loop floor and runs under the row to the
+target's bottom edge, so the dot and the loop are visibly one connection.
+
+## 21. 0.9.4 — phase 3: audience segments
+
+A segment is a named rule set stored once for the store in
+`checkflow_settings['segments']` (`id`, `name`, `rules`) and written in the
+same grammar a step’s conditions, an offer, a bump, a coupon rule or a
+branch already uses. It is store-wide rather than per funnel because the
+same audience is tested from any journey: a per-funnel copy made merchants
+recreate “VIP customers” in every funnel, the copies could drift apart
+without anyone noticing, and an editor could only offer the segments of the
+funnel being edited.
+`Checkflow_Segments::all()` normalizes the list (ids are sanitized, the
+first copy of an id wins, a missing name falls back to the id) and
+`rules()` turns it into the `id => rules` map the condition context
+carries.
+
+A rule whose source is `segment.<id>` is resolved by
+`Checkflow_Conditions::evaluate_rule()`: the segment’s rules are evaluated
+with the same context an inline rule would get, `is_not` inverts the result,
+and a segment that no longer exists matches no one, so deleting one cannot
+quietly include everyone. A segment may name another segment; a cycle stops
+at `Checkflow_Conditions::MAX_DEPTH` and evaluates false.
+
+The editor shows the segments once in Settings → Audience segments and
+offers them in every funnel’s rule picker as “Audience segments · Name”, so
+one
+definition drives step conditions, skip rules, coupon rules, offers, bumps
+and branches. A new segment is added to the pickers as it is created, a
+rename keeps its id so the rules that name it keep resolving, and a rule
+that names a removed segment is kept and labelled rather than dropped.
+
+The row editor only shows flat `all` rules, so each segment carries its own
+advanced JSON box for grouped rules (`any`/`none`, a hand-written `all`);
+`Checkflow_Admin::parse_segments()` merges the two halves with duplicates
+removed, the way the step JSON box already does, and reports invalid JSON
+instead of silently emptying the segment.
+
+A funnel saved before this version keeps its old copy in
+`settings.segments`; `Checkflow_Segments::maybe_migrate()` imports it into
+the store-wide list once (gated by `checkflow_segments_migrated`). A
+segment that only lived on a funnel is imported under the same id, so its
+rules keep resolving. An identical copy is dropped. A funnel copy that
+collides with a *different* store-wide definition is imported as `<id>-2`
+(then `-3`, …) and that funnel’s rules are repointed through
+`Checkflow_Segments::repoint()`, because replacing the definition would
+silently change what the other funnels match, and dropping the copy would
+silently change this one. The legacy copy is not read again and disappears
+the next time the funnel is saved.
+
+## 22. 0.9.5 — phase 3: branch email and the editor rule tester
+
+A branch can now reach an inbox as well as a webhook. `branch()` stores
+`notify_email`, `notify_subject` and `notify_body`; the address goes
+through `sanitize_email()`, so a typo is dropped instead of silently kept,
+and a branch that has only an email is no longer skipped.
+`Checkflow_Branches::fire()` sends the email first and then the webhook,
+and returns true when either was dispatched. `Checkflow_Branches::notify()`
+fills `{{step}}`, `{{funnel}}` and `{{data.key}}` from the same
+`replace_tokens()` the webhook payload uses (so both destinations read the
+same tokens), falls back to a plain-text `summary()` of the submission when
+the body is empty, runs the `checkflow_branch_email` filter and
+`checkflow_step_email` action, and hands the message to `wp_mail()`.
+Nothing is sent in the preview; a branch only runs on the storefront.
+
+“Test show rules” and “Test skip rules” in a step’s Conditions evaluate
+the rules in the editor against the request the manager is looking at,
+before the funnel is saved. `Checkflow_Admin::test_rule()` is a `wp_ajax_`
+action that requires `manage_woocommerce` and the `checkflow_test_rule`
+nonce, validates the posted JSON with `Checkflow_Conditions::validate()`
+and answers `matched`. The JS builds the same `{all:[…]}` rule set the save
+would, so the answer comes from the runtime’s own
+`Checkflow_Conditions::evaluate()`. The answer appears next to the button
+in an `aria-live` span, and nothing is saved.
+
+Verification of this work: `php -l` is clean on the touched PHP files,
+`node --check` is clean on `admin.js`, the regression harness reports
+145 passed and 0 failed, and `languages/checkflow.pot` was regenerated
+with 754 strings.
+
+## 23. 0.9.6 — phase 3: audience segments are store-wide
+
+Segments moved from `funnel.settings.segments` to
+`checkflow_settings['segments']`, so one definition is reused by every
+funnel from a single editor on the Settings screen instead of being
+recreated per funnel. `Checkflow_Segments::merge()` imports segments from a
+funnel export (or a copied funnel): a free id is added, an identical copy
+is dropped, and a colliding id with different rules becomes `<id>-2` with
+the rules that came with it repointed by `repoint()`, so no rule silently
+changes meaning. A funnel export (format 2) carries the store-wide segments
+it may reference, and the import merges them the same way; a format 1
+export is still read and its legacy `funnel.settings.segments` are merged
+instead.
+
+A store-wide segment still resolves only through the condition context, so
+step conditions, skip rules, coupon rules, offers, bumps and branches keep
+sharing it, and a deleted segment still matches no one (`is_not` inverts
+that). The runtime, the AJAX rule tester and the storefront all read the
+same global map, so the editor no longer needs the funnel to offer a
+segment.
+
+## 24. 0.9.7 — phase 3: the segment blast radius
+
+`Checkflow_Segments::usage()` scans every funnel’s steps and variants for a
+rule whose source is `segment.<id>` — step conditions, skip rules, coupon
+rules, field visibility rules, offers, bumps and branches — and every
+segment’s own rules, so a segment that names another segment is listed too.
+`usage_for()` returns the readable references for one segment (`Funnel ·
+Step`, plus the variant and the offer/bump/branch label), de-duplicated.
+
+The Settings screen renders them under each segment and repeats the list in
+the remove button’s confirmation, so the editor shows what would stop
+matching before the funnel is saved instead of after. Renaming keeps the
+id, so the list does not change and nothing is repointed; only deleting a
+segment changes what a rule matches. The scan runs once per request (the
+`usage()` static cache) and reads the same `Checkflow_Repository::all()`
+the editor already loads.
+
+## 25. 0.9.8 — review: fewer moving parts
+
+The editor used to push a new segment into every open rule picker as its
+name was typed. That only ever worked within one page, and the segment
+editor now lives on Settings while the pickers live in a funnel editor, so
+the sync could not run: `sourceSelects()`, `segmentGroup()`,
+`segmentText()`, `segmentOption()`, `addSegmentOption()` and
+`removeSegmentOption()` are gone, and the picker is rendered by PHP with
+the current segments. Typing a name still refreshes the `segment.<id>`
+label on the card.
+
+`Checkflow_Admin::parse_segments()` now calls the same
+`parse_condition_list()` a step’s conditions use — with the segment named
+in the invalid-JSON message — so the row/JSON merge and de-duplication
+live in one place instead of a copy.
+`Checkflow_Segments::merge()` compares the name and rules arrays directly
+instead of hashing them, so the definition the store holds and the one in
+the file are compared as they are.
+
+Kept deliberately: segments stay store-wide (an audience is a property of
+the shop, and the condition context is already shop-wide), and each
+segment keeps its advanced JSON box because the rows can only express
+`all`: `any` (a VIP **or** a big spender) and `none` (everyone except)
+have no row, so dropping the box would make a segment unable to say what
+a step’s conditions can.
+
+## 26. 0.9.9 — phase 3: fields in the Checkout block
+
+The fields this plugin adds were classic-only: `filter_fields()` adds them
+to the billing group, and the block checkout never reads that array. They
+are now also registered with `woocommerce_register_additional_checkout_field()`
+on `woocommerce_init`, so `Checkflow_Fields::block_fields()` maps each row
+to the API shape: id `checkflow/<key>` (the `checkflow_` prefix is kept in
+the field key, so the order meta and the condition sources do not move),
+location `order` (the field is stored on the order, not the customer’s saved
+address, which matches the classic meta), type `text`/`select`/`checkbox`
+with `textarea`, `number`, `tel`, `email` and `date` folding into `text`,
+the select’s options and placeholder, and the required flag. The API has no
+hidden-by-default field, so the step comes from the session or from the
+funnel that replaces checkout, because registration runs before the URL is
+resolved.
+
+The same row can now be named by “show this field when”: the picker lists
+the step’s added fields after WooCommerce’s own, `parse_field_rules()`
+accepts those keys (and normalizes a bare key to `checkflow_<key>`), and
+both checkouts evaluate the rule. The classic JavaScript already hides the
+row and disables its inputs; the block gets a JSON Schema: a single
+condition on `geo.country`, `geo.state`, `geo.postcode` or `geo.city`
+becomes `customer.billing_address.<field>`, one on `data.<key>` becomes
+`checkout.additional_fields.<field-id>`, and the requirement/hide schema is
+that condition (or its `not`) with `is`, `is_not`, `in` and `not_in`
+(inverted for hiding). A grouped rule set, or a source the schema does not
+carry (cart, customer, segment, time), leaves the field unrequired in the
+schema and `validate_callback` enforces it on the server with the same
+condition context, so the rule still validates.
+
+`mirror_block_value()` copies the API’s saved value onto
+`_checkflow_<key>` on the order, so the emails, invoice, admin screens and
+exports keep reading one meta key. Hiding or requiring WooCommerce’s own
+fields is untouched: the API can only add fields, so those rules keep
+their classic-only note.

@@ -25,6 +25,7 @@ delete_option( 'checkflow_db_version' );
 delete_option( 'checkflow_events_utc' );
 delete_option( 'checkflow_stats_epoch' );
 delete_option( 'checkflow_rewrites_version' );
+delete_option( 'checkflow_segments_migrated' );
 wp_clear_scheduled_hook( 'checkflow_daily_maintenance' );
 wp_clear_scheduled_hook( 'checkflow_recovery_scan' );
 

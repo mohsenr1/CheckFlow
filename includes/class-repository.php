@@ -92,6 +92,62 @@ class Checkflow_Repository {
 	}
 
 	/**
+	 * Save a funnel's settings only.
+	 *
+	 * Used by one-time migrations and imports that have to rewrite the rules
+	 * on a funnel without touching its steps.
+	 *
+	 * @param int   $funnel_id Funnel id.
+	 * @param array $settings  Settings.
+	 * @return void
+	 */
+	public static function update_settings( $funnel_id, $settings ) {
+		global $wpdb;
+		$table = Checkflow_Schema::table( 'funnels' );
+		$wpdb->update(
+			$table,
+			array(
+				'settings'   => wp_json_encode( $settings ),
+				'updated_at' => current_time( 'mysql' ),
+			),
+			array( 'id' => (int) $funnel_id ),
+			array( '%s', '%s' ),
+			array( '%d' )
+		);
+		unset( self::$cache[ (int) $funnel_id ] );
+	}
+
+	/**
+	 * Persist a step's settings without rewriting the rest of the funnel.
+	 *
+	 * Used when runtime state (such as the declared auto-stop winner) has to
+	 * be recorded after the step has been saved through the editor.
+	 *
+	 * @param int   $step_id  Step id.
+	 * @param array $settings Settings.
+	 * @return void
+	 */
+	public static function update_step_settings( $step_id, $settings ) {
+		global $wpdb;
+		$step_id = (int) $step_id;
+		if ( $step_id < 1 ) {
+			return;
+		}
+		$table      = Checkflow_Schema::table( 'steps' );
+		$funnel_id  = (int) $wpdb->get_var( $wpdb->prepare( "SELECT funnel_id FROM {$table} WHERE id = %d", $step_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$wpdb->update(
+			$table,
+			array( 'settings' => wp_json_encode( is_array( $settings ) ? $settings : array() ) ),
+			array( 'id' => $step_id ),
+			array( '%s' ),
+			array( '%d' )
+		);
+		if ( $funnel_id ) {
+			unset( self::$cache[ $funnel_id ] );
+		}
+	}
+
+	/**
 	 * Active funnel that owns a page.
 	 *
 	 * @param int $page_id Page id.
@@ -212,9 +268,11 @@ class Checkflow_Repository {
 		global $wpdb;
 		$funnel_id = (int) $funnel_id;
 		$table     = Checkflow_Schema::table( 'steps' );
-		$existing  = array();
-		foreach ( (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, step_key FROM {$table} WHERE funnel_id = %d", $funnel_id ) ) as $row ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-			$existing[ $row->step_key ] = (int) $row->id;
+		$existing          = array();
+		$existing_settings = array();
+		foreach ( (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, step_key, settings FROM {$table} WHERE funnel_id = %d", $funnel_id ) ) as $row ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$existing[ $row->step_key ]          = (int) $row->id;
+			$existing_settings[ $row->step_key ] = checkflow_json_decode( $row->settings );
 		}
 
 		$keep = array();
@@ -226,6 +284,17 @@ class Checkflow_Repository {
 			}
 			$keep[ $key ] = true;
 
+			$settings = isset( $step['settings'] ) && is_array( $step['settings'] ) ? $step['settings'] : array();
+			if ( isset( $existing_settings[ $key ] ) && is_array( $existing_settings[ $key ] ) ) {
+				$old = $existing_settings[ $key ];
+				if ( ! empty( $settings['variant_autostop'] ) && empty( $settings['variant_autostop_winner'] ) && ! empty( $old['variant_autostop_winner'] ) ) {
+					$settings['variant_autostop_winner'] = $old['variant_autostop_winner'];
+				}
+				if ( empty( $settings['variant_autostop'] ) ) {
+					unset( $settings['variant_autostop_winner'] );
+				}
+			}
+
 			$row = array(
 				'funnel_id' => $funnel_id,
 				'step_key'  => $key,
@@ -233,7 +302,7 @@ class Checkflow_Repository {
 				'title'     => sanitize_text_field( isset( $step['title'] ) ? $step['title'] : '' ),
 				'page_id'   => isset( $step['page_id'] ) ? (int) $step['page_id'] : 0,
 				'position'  => $pos,
-				'settings'  => wp_json_encode( isset( $step['settings'] ) && is_array( $step['settings'] ) ? $step['settings'] : array() ),
+				'settings'  => wp_json_encode( $settings ),
 			);
 			$pos += 10;
 

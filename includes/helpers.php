@@ -52,6 +52,26 @@ function checkflow_json_decode( $raw, $fallback = array() ) {
 }
 
 /**
+ * Register a step type from an add-on.
+ *
+ * `$args` takes a `label` and an optional `render` callback that receives
+ * `( $step, $funnel, $settings, $order )` and returns the step's content;
+ * without one the step is content-only, like a landing step. Only the
+ * built-in cart, checkout, thank-you, offer and login types lead with a
+ * WooCommerce component, so `hide_default` does not apply to an add-on type.
+ * Checkflow still owns routing, conditions, A/B variants and analytics for
+ * it. Read the registry through the `checkflow_step_types` filter, and call
+ * this on `plugins_loaded` (after Checkflow booted).
+ *
+ * @param string $key  Type key.
+ * @param array  $args label, render.
+ * @return bool
+ */
+function checkflow_register_step_type( $key, $args = array() ) {
+	return Checkflow_Step_Types::register( $key, $args );
+}
+
+/**
  * Anonymous visitor id (32 hex chars), stored in a first-party cookie.
  *
  * @return string
@@ -79,29 +99,62 @@ function checkflow_sid() {
 /**
  * Set a first-party cookie.
  *
- * @param string $name  Cookie name.
- * @param string $value Value.
- * @param int    $days  Lifetime in days.
+ * @param string   $name  Cookie name.
+ * @param string   $value Value.
+ * @param int|null $days  Lifetime in days; null keeps it for the browser
+ *                        session only.
  * @return void
  */
 function checkflow_set_cookie( $name, $value, $days = 30 ) {
 	if ( headers_sent() ) {
 		return;
 	}
-	setcookie( $name, $value, time() + ( (int) $days * DAY_IN_SECONDS ), COOKIEPATH ? COOKIEPATH : '/', COOKIE_DOMAIN, is_ssl(), true );
+	$expires = null === $days ? 0 : time() + ( (int) $days * DAY_IN_SECONDS );
+	setcookie( $name, $value, $expires, COOKIEPATH ? COOKIEPATH : '/', COOKIE_DOMAIN, is_ssl(), true );
 	$_COOKIE[ $name ] = $value;
 }
 
 /**
- * Whether the current request is an authenticated funnel preview.
+ * Whether a manager has preview on: from the ?cf_preview=1 link, or from
+ * the session cookie that remembers it. This is any page the manager
+ * posts an order or a payment from.
+ *
+ * @return bool
+ */
+function checkflow_is_previewing() {
+	if ( ! is_user_logged_in() || ! current_user_can( 'manage_woocommerce' ) ) {
+		return false;
+	}
+	if ( isset( $_GET['cf_preview'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		return '1' === (string) $_GET['cf_preview']; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	}
+	return isset( $_COOKIE['checkflow_preview'] ) && '1' === (string) $_COOKIE['checkflow_preview'];
+}
+
+/**
+ * Whether the current request is an authenticated funnel preview. The
+ * remembered preview belongs to the funnel journey, so normal browsing of
+ * the rest of the store never silently counts as preview.
  *
  * @return bool
  */
 function checkflow_is_preview_request() {
-	if ( ! is_user_logged_in() || ! current_user_can( 'manage_woocommerce' ) ) {
+	if ( ! checkflow_is_previewing() ) {
 		return false;
 	}
-	return isset( $_GET['cf_preview'] ) && '1' === (string) $_GET['cf_preview']; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( isset( $_GET['cf_preview'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		return true;
+	}
+	return (bool) ( get_query_var( 'cf_funnel' ) || get_query_var( 'cf_step' ) || ( function_exists( 'is_checkout' ) && is_checkout() ) );
+}
+
+/**
+ * URL that turns the remembered preview off.
+ *
+ * @return string
+ */
+function checkflow_preview_off_url() {
+	return add_query_arg( 'cf_preview', '0', remove_query_arg( 'cf_preview' ) );
 }
 
 /**

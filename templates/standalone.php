@@ -28,6 +28,13 @@ defined( 'ABSPATH' ) || exit;
 		</a>
 	<?php endif; ?>
 </header>
+<?php if ( checkflow_is_preview_request() ) : ?>
+	<div class="checkflow-previewbar" role="status">
+		<strong><?php esc_html_e( 'Preview', 'checkflow' ); ?></strong>
+		<?php esc_html_e( 'This is the saved journey, so unsaved editor changes are not shown. No order is created and no payment is taken.', 'checkflow' ); ?>
+		<a class="checkflow-previewbar__off" href="<?php echo esc_url( checkflow_preview_off_url() ); ?>"><?php esc_html_e( 'Turn off preview', 'checkflow' ); ?></a>
+	</div>
+<?php endif; ?>
 <main class="checkflow-main">
 	<?php echo $args['html']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 </main>

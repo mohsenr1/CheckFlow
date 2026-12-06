@@ -498,7 +498,526 @@ $step_context['data'] = array( 'plan' => 'pro' );
 cf_test_assert( 'a non-matching skip condition keeps the step', true === Checkflow_Conditions::step_matches( $skip_step, $step_context ), 'plan=pro' );
 cf_test_assert( 'a matching show condition keeps the step', true === Checkflow_Conditions::step_matches( $show_step, $step_context ), 'plan=pro' );
 
+// ---------------------------------------------------------------------------
+// 26c. Audience segments: one store-wide rule set reused by every funnel.
+// ---------------------------------------------------------------------------
+$cf_segments_before   = checkflow_settings();
+$cf_segments_previous = isset( $cf_segments_before['segments'] ) && is_array( $cf_segments_before['segments'] ) ? $cf_segments_before['segments'] : array();
+Checkflow_Settings::update(
+	array(
+		'segments' => array(
+			array(
+				'id'    => 'vip',
+				'name'  => 'VIP customers',
+				'rules' => array( 'all' => array( array( 'source' => 'customer.orders_count', 'operator' => 'gte', 'value' => 3 ) ) ),
+			),
+		),
+	)
+);
+cf_test_eq( 'a segment is listed by its name', Checkflow_Segments::all()[0]['name'], 'VIP customers' );
+cf_test_eq( 'a segment is listed by its id', Checkflow_Segments::all()[0]['id'], 'vip' );
+cf_test_assert( 'a segment is offered as a rule source', isset( Checkflow_Segments::sources()['segment.vip'] ), 'missing segment.vip' );
+
+$vip_rule        = array( 'all' => array( array( 'source' => 'segment.vip', 'operator' => 'is' ) ) );
+$not_vip         = array( 'all' => array( array( 'source' => 'segment.vip', 'operator' => 'is_not' ) ) );
+$vip_context     = array( 'customer' => array( 'orders_count' => 4 ), 'segments' => Checkflow_Segments::rules() );
+$regular_context = array( 'customer' => array( 'orders_count' => 1 ), 'segments' => Checkflow_Segments::rules() );
+cf_test_assert( 'a segment matches when its own rules match', Checkflow_Conditions::evaluate( $vip_rule, $vip_context ), 'orders=4' );
+cf_test_assert( 'a segment does not match when its own rules fail', ! Checkflow_Conditions::evaluate( $vip_rule, $regular_context ), 'orders=1' );
+cf_test_assert( 'is_not inverts a segment', Checkflow_Conditions::evaluate( $not_vip, $regular_context ), 'orders=1' );
+cf_test_assert( 'a removed segment matches nothing', ! Checkflow_Conditions::evaluate( array( 'all' => array( array( 'source' => 'segment.gone', 'operator' => 'is' ) ) ), $vip_context ), 'segment.gone' );
+
+// The same stored segment is referenced from two funnels, so one definition
+// drives both instead of a copy in each.
+$segment_step_one           = new Checkflow_Step();
+$segment_step_one->settings = array( 'conditions' => $vip_rule );
+$segment_step_two           = new Checkflow_Step();
+$segment_step_two->settings = array( 'conditions' => $vip_rule );
+cf_test_assert( 'a step condition can use a segment', Checkflow_Conditions::step_matches( $segment_step_one, $vip_context ), 'first funnel' );
+cf_test_assert( 'a second funnel reads the same segment', false === Checkflow_Conditions::step_matches( $segment_step_two, $regular_context ), 'second funnel' );
+cf_test_assert( 'an offer rule can use the same segment', Checkflow_Conditions::evaluate( $not_vip, $regular_context ), 'offer rule' );
+
+// A segment whose rules name another segment resolves through the context;
+// a cycle stops at the depth guard instead of recursing forever.
+$segments_cycle = array(
+	'segments' => array(
+		'a' => array( 'all' => array( array( 'source' => 'segment.b', 'operator' => 'is' ) ) ),
+		'b' => array( 'all' => array( array( 'source' => 'segment.a', 'operator' => 'is' ) ) ),
+	),
+);
+cf_test_assert( 'cyclic segments stop at the depth guard', false === Checkflow_Conditions::evaluate( array( 'all' => array( array( 'source' => 'segment.a', 'operator' => 'is' ) ) ), $segments_cycle ), 'cycle' );
+
+$cf_parse_segments = new ReflectionMethod( 'Checkflow_Admin', 'parse_segments' );
+$cf_parse_segments->setAccessible( true );
+$cf_parsed = $cf_parse_segments->invoke(
+	null,
+	array(
+		's1' => array( 'id' => 'vip', 'name' => 'VIP customers', 'rules' => array( 'r1' => array( 'source' => 'customer.orders_count', 'operator' => 'gte', 'value' => '3' ) ) ),
+		's2' => array( 'id' => '', 'name' => '', 'rules' => array() ),
+		's3' => array( 'id' => 'big', 'name' => 'Big spenders', 'rules_json' => '{"any":[{"source":"cart.total","operator":"gte","value":100}]}' ),
+	)
+);
+cf_test_eq( 'segment rows are parsed once', count( $cf_parsed ), 2 );
+cf_test_eq( 'a segment keeps its posted id', isset( $cf_parsed[0] ) ? $cf_parsed[0]['id'] : '', 'vip' );
+cf_test_eq( 'a segment rule keeps its operator', isset( $cf_parsed[0]['rules']['all'][0] ) ? $cf_parsed[0]['rules']['all'][0]['operator'] : '', 'gte' );
+cf_test_assert( 'a grouped segment rule survives the JSON box', isset( $cf_parsed[1]['rules']['any'] ) && ! isset( $cf_parsed[1]['rules']['all'] ), wp_json_encode( isset( $cf_parsed[1] ) ? $cf_parsed[1]['rules'] : null ) );
+$cf_parse_errors = array();
+$cf_parse_segments->invokeArgs( null, array( array( 's1' => array( 'id' => 'broken', 'name' => 'Broken segment', 'rules_json' => '{oops' ) ), &$cf_parse_errors ) );
+cf_test_assert( 'invalid segment JSON names the segment', isset( $cf_parse_errors[0] ) && false !== strpos( $cf_parse_errors[0], 'Broken segment' ), wp_json_encode( $cf_parse_errors ) );
+
+// Import: a free id is added, an identical copy is dropped, and a colliding
+// id with different rules becomes vip-2 with the imported rules repointed.
+$cf_merge_map = Checkflow_Segments::merge(
+	array(
+		array( 'id' => 'legacy', 'name' => 'Legacy customers', 'rules' => array( 'all' => array( array( 'source' => 'customer.orders_count', 'operator' => 'gte', 'value' => 5 ) ) ) ),
+		array( 'id' => 'vip', 'name' => 'VIP customers', 'rules' => array( 'all' => array( array( 'source' => 'customer.orders_count', 'operator' => 'gte', 'value' => 3 ) ) ) ),
+		array( 'id' => 'vip', 'name' => 'VIP customers', 'rules' => array( 'all' => array( array( 'source' => 'customer.orders_count', 'operator' => 'gte', 'value' => 10 ) ) ) )
+	)
+);
+$cf_merged_segments = array();
+foreach ( Checkflow_Segments::all() as $cf_segment ) {
+	$cf_merged_segments[ $cf_segment['id'] ] = $cf_segment;
+}
+cf_test_assert( 'an imported segment with a free id is added', isset( $cf_merged_segments['legacy'] ), wp_json_encode( array_keys( $cf_merged_segments ) ) );
+cf_test_assert( 'a colliding segment with different rules keeps its own copy', isset( $cf_merged_segments['vip-2'] ), wp_json_encode( array_keys( $cf_merged_segments ) ) );
+cf_test_eq( 'the colliding copy keeps its rules', isset( $cf_merged_segments['vip-2'] ) ? $cf_merged_segments['vip-2']['rules']['all'][0]['value'] : null, 10 );
+cf_test_eq( 'the store-wide segment keeps its rules', isset( $cf_merged_segments['vip'] ) ? $cf_merged_segments['vip']['rules']['all'][0]['value'] : null, 3 );
+cf_test_eq( 'an import reports the changed id', isset( $cf_merge_map['vip'] ) ? $cf_merge_map['vip'] : '', 'vip-2' );
+
+$cf_repointed = array(
+	'conditions' => array( 'all' => array( array( 'source' => 'segment.vip', 'operator' => 'is' ) ) ),
+	'branches'   => array( array( 'rules' => array( 'all' => array( array( 'source' => 'segment.vip', 'operator' => 'is' ) ) ) ) ),
+);
+Checkflow_Segments::repoint( $cf_repointed, $cf_merge_map );
+cf_test_eq( 'a repointed rule uses the new id', $cf_repointed['conditions']['all'][0]['source'], 'segment.vip-2' );
+cf_test_eq( 'a nested repointed rule uses the new id', $cf_repointed['branches'][0]['rules']['all'][0]['source'], 'segment.vip-2' );
+Checkflow_Settings::update( array( 'segments' => $cf_segments_previous ) );
+
+// A funnel saved before segments were store-wide is imported once. With an
+// empty store-wide list there is no collision, so nothing is repointed and
+// restoring the list afterwards cannot leave a funnel pointing at a removed
+// segment; a later request imports the real funnels' segments again.
+Checkflow_Settings::update( array( 'segments' => array() ) );
+$cf_legacy_id = 'cftestlegacy' . wp_rand( 1000, 9999 );
+$segment_legacy_funnel_id = Checkflow_Repository::save(
+	array(
+		'name'     => 'Legacy segment funnel',
+		'slug'     => 'legacy-segment-' . wp_rand( 1000, 9999 ),
+		'status'   => 'active',
+		'settings' => array(
+			'conditions' => array( 'all' => array( array( 'source' => 'segment.' . $cf_legacy_id, 'operator' => 'is' ) ) ),
+			'segments'   => array(
+				array(
+					'id'    => $cf_legacy_id,
+					'name'  => 'Legacy customers',
+					'rules' => array( 'all' => array( array( 'source' => 'customer.orders_count', 'operator' => 'gte', 'value' => 5 ) ) ),
+				),
+			),
+		),
+	)
+);
+delete_option( 'checkflow_segments_migrated' );
+Checkflow_Segments::maybe_migrate();
+$cf_legacy_segments = array();
+foreach ( Checkflow_Segments::all() as $cf_segment ) {
+	$cf_legacy_segments[ $cf_segment['id'] ] = $cf_segment;
+}
+cf_test_assert( 'a funnel segment is imported into the store-wide list', isset( $cf_legacy_segments[ $cf_legacy_id ] ), wp_json_encode( array_keys( $cf_legacy_segments ) ) );
+cf_test_assert( 'the segment migration only runs once', false !== get_option( 'checkflow_segments_migrated' ) );
+Checkflow_Repository::delete( $segment_legacy_funnel_id );
+Checkflow_Settings::update( array( 'segments' => $cf_segments_previous ) );
+delete_option( 'checkflow_segments_migrated' );
+
 $wpdb->delete( $events_table, array( 'funnel_id' => $source_funnel ) );
+
+// ---------------------------------------------------------------------------
+// 26d. Blast radius: every rule that names a segment is listed.
+// ---------------------------------------------------------------------------
+$cf_usage_id = 'cftestusage' . wp_rand( 1000, 9999 );
+Checkflow_Settings::update(
+	array(
+		'segments' => array(
+			array( 'id' => $cf_usage_id, 'name' => 'Usage customers', 'rules' => array( 'all' => array( array( 'source' => 'customer.logged_in', 'operator' => 'is', 'value' => '1' ) ) ) ),
+			array( 'id' => 'cftestself', 'name' => 'Self reference', 'rules' => array( 'all' => array( array( 'source' => 'segment.' . $cf_usage_id, 'operator' => 'is' ) ) ) ),
+		),
+	)
+);
+$cf_usage_rule     = array( 'all' => array( array( 'source' => 'segment.' . $cf_usage_id, 'operator' => 'is' ) ) );
+$cf_usage_funnel_id = Checkflow_Repository::save(
+	array(
+		'name'     => 'Usage funnel',
+		'slug'     => 'usage-funnel-' . wp_rand( 1000, 9999 ),
+		'status'   => 'active',
+		'settings' => array(),
+	)
+);
+Checkflow_Repository::save_steps(
+	$cf_usage_funnel_id,
+	array(
+		array(
+			'key'      => 'checkout',
+			'type'     => 'checkout',
+			'title'    => 'Checkout',
+			'page_id'  => 0,
+			'settings' => array(
+				'conditions'      => $cf_usage_rule,
+				'skip_conditions' => $cf_usage_rule,
+				'coupon_rules'    => $cf_usage_rule,
+				'field_rules'     => $cf_usage_rule,
+				'offers'          => array( array( 'label' => 'Upsell', 'rules' => $cf_usage_rule ) ),
+				'bumps'           => array( array( 'label' => 'Bump', 'rules' => $cf_usage_rule ) ),
+				'branches'        => array( array( 'label' => 'Branch', 'rules' => $cf_usage_rule ) ),
+			),
+			'variants' => array( array( 'label' => 'Short copy', 'weight' => 100, 'settings' => array( 'conditions' => $cf_usage_rule ) ) ),
+		),
+	)
+);
+
+$cf_usage      = Checkflow_Segments::usage_for( $cf_usage_id );
+$cf_usage_text = implode( "\n", $cf_usage );
+cf_test_eq( 'every rule that names a segment is listed', count( $cf_usage ), 9 );
+cf_test_assert( 'step conditions are listed', false !== strpos( $cf_usage_text, 'Checkout · conditions' ), $cf_usage_text );
+cf_test_assert( 'skip rules are listed', false !== strpos( $cf_usage_text, 'Checkout · skip rules' ), $cf_usage_text );
+cf_test_assert( 'a coupon rule is listed', false !== strpos( $cf_usage_text, 'Checkout · coupon rule' ), $cf_usage_text );
+cf_test_assert( 'a field visibility rule is listed', false !== strpos( $cf_usage_text, 'Checkout · field visibility' ), $cf_usage_text );
+cf_test_assert( 'an offer is listed by name', false !== strpos( $cf_usage_text, 'Checkout · offer “Upsell”' ), $cf_usage_text );
+cf_test_assert( 'a bump is listed by name', false !== strpos( $cf_usage_text, 'Checkout · bump “Bump”' ), $cf_usage_text );
+cf_test_assert( 'a branch is listed by name', false !== strpos( $cf_usage_text, 'Checkout · branch “Branch”' ), $cf_usage_text );
+cf_test_assert( 'a variant rule is listed', false !== strpos( $cf_usage_text, 'Short copy · conditions' ), $cf_usage_text );
+cf_test_assert( 'a segment that names another segment is listed', false !== strpos( $cf_usage_text, 'Audience segments · segment “Self reference”' ), $cf_usage_text );
+
+Checkflow_Repository::delete( $cf_usage_funnel_id );
+Checkflow_Settings::update( array( 'segments' => $cf_segments_previous ) );
+
+// ---------------------------------------------------------------------------
+// 26e. Branch email destination: the same tokens as the webhook payload.
+// ---------------------------------------------------------------------------
+$email_funnel         = new Checkflow_Funnel();
+$email_funnel->name   = 'Email funnel';
+$email_funnel->slug   = 'email-funnel';
+$email_step           = new Checkflow_Step();
+$email_step->key      = 'lead';
+$email_step->funnel   = $email_funnel;
+$email_step->settings = array(
+	'branches' => array(
+		array(
+			'label'          => 'CRM',
+			'notify_email'   => 'leads@example.com',
+			'notify_subject' => 'New {{data.plan}} lead',
+			'notify_body'    => "Email: {{data.email}}\nPlan: {{data.plan}}",
+		),
+		array(
+			'label'        => 'Not an address',
+			'notify_email' => 'not-an-address',
+		),
+		array(
+			'label' => 'Nothing configured',
+		),
+	),
+);
+$email_branches = Checkflow_Branches::branches( $email_step );
+cf_test_eq( 'a branch with only an email is kept', count( $email_branches ), 1 );
+cf_test_eq( 'the branch keeps its email destination', isset( $email_branches[0]['notify_email'] ) ? $email_branches[0]['notify_email'] : '', 'leads@example.com' );
+
+$captured_mail = array();
+$capture_mail  = function ( $return, $atts ) use ( &$captured_mail ) {
+	$captured_mail = $atts;
+	return true;
+};
+add_filter( 'pre_wp_mail', $capture_mail, 10, 2 );
+$email_sent = Checkflow_Branches::fire( $email_branches[0], $email_step, array( 'email' => 'vip@example.com', 'plan' => 'pro' ) );
+remove_filter( 'pre_wp_mail', $capture_mail, 10 );
+$mail_to = isset( $captured_mail['to'] ) ? ( is_array( $captured_mail['to'] ) ? implode( ',', $captured_mail['to'] ) : $captured_mail['to'] ) : '';
+cf_test_assert( 'a branch email is sent', $email_sent, 'sent=' . wp_json_encode( $email_sent ) . ' mail=' . wp_json_encode( $captured_mail ) );
+cf_test_eq( 'the email subject keeps its tokens', isset( $captured_mail['subject'] ) ? $captured_mail['subject'] : '', 'New pro lead' );
+cf_test_eq( 'the email body keeps its tokens', isset( $captured_mail['message'] ) ? $captured_mail['message'] : '', "Email: vip@example.com\nPlan: pro" );
+cf_test_eq( 'the email goes to the branch address', $mail_to, 'leads@example.com' );
+
+add_filter( 'pre_wp_mail', $capture_mail, 10, 2 );
+Checkflow_Branches::fire( array( 'notify_email' => 'leads@example.com' ), $email_step, array( 'email' => 'vip@example.com', 'plan' => 'pro' ) );
+remove_filter( 'pre_wp_mail', $capture_mail, 10 );
+cf_test_assert( 'a branch with no body summarises the submission', isset( $captured_mail['message'] ) && false !== strpos( $captured_mail['message'], 'plan: pro' ), 'mail=' . wp_json_encode( $captured_mail ) );
+cf_test_eq( 'a branch with no destination does nothing', Checkflow_Branches::fire( array( 'label' => 'Empty' ), $email_step, array() ), false );
+
+// ---------------------------------------------------------------------------
+// 10. Add-on step types and self-stopping experiments (phase 3 API).
+// ---------------------------------------------------------------------------
+cf_test_assert( 'the built-in step types are registered', Checkflow_Step_Types::exists( 'checkout' ) && ! Checkflow_Step_Types::uses_commerce( 'landing' ) );
+cf_test_assert( 'a built-in step type cannot be replaced', ! Checkflow_Step_Types::register( 'checkout', array( 'label' => 'Hijacked' ) ) );
+cf_test_assert(
+	'an add-on can register a step type',
+	checkflow_register_step_type(
+		'cftest_step',
+		array(
+			'label'    => 'Harness step',
+			'render'   => function ( $step ) {
+				return '<p class="harness-step">' . esc_html( $step->key ) . '</p>';
+			},
+		)
+	)
+);
+$harness_types = Checkflow_Step_Types::labels();
+cf_test_eq( 'the registered type is listed with its label', isset( $harness_types['cftest_step'] ) ? $harness_types['cftest_step'] : '', 'Harness step' );
+cf_test_eq( 'a registered type is not a WooCommerce component', Checkflow_Step_Types::uses_commerce( 'cftest_step' ), false );
+
+$harness_step       = new Checkflow_Step();
+$harness_step->key  = 'harness';
+$harness_step->type = 'cftest_step';
+cf_test_eq( 'Checkflow renders an add-on step type', Checkflow_Steps::default_content( $harness_step, null, array(), null ), '<p class="harness-step">harness</p>' );
+
+$type_document  = array(
+	'format' => Checkflow_Portability::FORMAT,
+	'funnel' => array( 'name' => 'Harness type import', 'slug' => 'harness-type-import' ),
+	'steps'  => array(
+		array(
+			'key'      => 'harness',
+			'type'     => 'cftest_step',
+			'title'    => 'Harness',
+			'settings' => array(),
+			'variants' => array( array( 'label' => 'Control', 'weight' => 100, 'settings' => array() ) ),
+		),
+	),
+);
+$type_funnel_id = Checkflow_Portability::import_funnel( $type_document );
+$type_funnel    = is_int( $type_funnel_id ) ? Checkflow_Repository::get( $type_funnel_id ) : null;
+cf_test_eq( 'an import keeps a registered step type', $type_funnel && isset( $type_funnel->steps['harness'] ) ? $type_funnel->steps['harness']->type : '', 'cftest_step' );
+if ( $type_funnel ) {
+	Checkflow_Repository::delete( $type_funnel_id );
+}
+
+$unknown_document = $type_document;
+$unknown_document['funnel']['slug'] = 'harness-unknown-import';
+$unknown_document['steps'][0]['type'] = 'cftest_missing_type';
+$unknown_funnel_id = Checkflow_Portability::import_funnel( $unknown_document );
+$unknown_funnel    = is_int( $unknown_funnel_id ) ? Checkflow_Repository::get( $unknown_funnel_id ) : null;
+cf_test_eq( 'an import falls back to custom for an unknown type', $unknown_funnel && isset( $unknown_funnel->steps['harness'] ) ? $unknown_funnel->steps['harness']->type : '', 'custom' );
+if ( $unknown_funnel ) {
+	Checkflow_Repository::delete( $unknown_funnel_id );
+}
+
+cf_test_assert( 'a conversion advantage is at least 95% likely to be best', Checkflow_Stats::probability_to_be_best( 10, 200, 40, 200 ) >= 0.95, 'p=' . Checkflow_Stats::probability_to_be_best( 10, 200, 40, 200 ) );
+cf_test_assert( 'equal variants are a coin flip', abs( Checkflow_Stats::probability_to_be_best( 10, 200, 10, 200 ) - 0.5 ) < 0.01, 'p=' . Checkflow_Stats::probability_to_be_best( 10, 200, 10, 200 ) );
+cf_test_eq( 'a variant with no views is a coin flip', Checkflow_Stats::probability_to_be_best( 0, 0, 0, 0 ), 0.5 );
+
+$experiment_document = array(
+	'format' => Checkflow_Portability::FORMAT,
+	'funnel' => array( 'name' => 'Harness experiment', 'slug' => 'harness-experiment' ),
+	'steps'  => array(
+		array(
+			'key'      => 'upsell',
+			'type'     => 'checkout',
+			'title'    => 'Harness checkout',
+			'settings' => array( 'variant_autostop' => 1 ),
+			'variants' => array(
+				array( 'label' => 'Control', 'weight' => 50, 'settings' => array() ),
+				array( 'label' => 'Short copy', 'weight' => 50, 'settings' => array() ),
+			),
+		),
+	),
+);
+$experiment_id   = Checkflow_Portability::import_funnel( $experiment_document );
+$experiment      = is_int( $experiment_id ) ? Checkflow_Repository::get( $experiment_id ) : null;
+$experiment_step = $experiment && isset( $experiment->steps['upsell'] ) ? $experiment->steps['upsell'] : null;
+
+if ( $experiment_step ) {
+	$control = null;
+	$variant = null;
+	foreach ( $experiment_step->variants as $candidate ) {
+		if ( 'Control' === $candidate->label ) {
+			$control = $candidate;
+		} else {
+			$variant = $candidate;
+		}
+	}
+	cf_test_assert( 'the experiment has a control and a variant', $control && $variant, 'control=' . ( $control ? $control->id : 0 ) . ' variant=' . ( $variant ? $variant->id : 0 ) );
+
+	if ( $control && $variant ) {
+		$experiment_args = array(
+			'funnel_id'  => $experiment->id,
+			'step_id'    => $experiment_step->id,
+			'variant_id' => $control->id,
+		);
+		for ( $i = 0; $i < 200; $i++ ) {
+			Checkflow_Events::record( 'view', $experiment_args + array( 'session_id' => 'cf-exp-a-' . $i ) );
+			Checkflow_Events::record( 'view', array( 'session_id' => 'cf-exp-b-' . $i, 'variant_id' => $variant->id ) + $experiment_args );
+		}
+		for ( $i = 0; $i < 10; $i++ ) {
+			Checkflow_Events::record( 'order_created', $experiment_args + array( 'session_id' => 'cf-exp-a-' . $i, 'value' => 10 ) );
+		}
+		for ( $i = 0; $i < 40; $i++ ) {
+			Checkflow_Events::record( 'order_created', array( 'session_id' => 'cf-exp-b-' . $i, 'variant_id' => $variant->id, 'value' => 10 ) + $experiment_args );
+		}
+
+		global $wpdb;
+		$wpdb->query( $wpdb->prepare( 'UPDATE ' . Checkflow_Schema::table( 'events' ) . ' SET created_at = %s WHERE funnel_id = %d AND step_id = %d', gmdate( 'Y-m-d H:i:s', time() - ( 8 * DAY_IN_SECONDS ) ), (int) $experiment->id, (int) $experiment_step->id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+
+		$winner = Checkflow_Stats::auto_stop( $experiment_step );
+		cf_test_eq( 'the experiment stops on its winning variant', $winner ? $winner->id : 0, $variant->id );
+		$served = Checkflow_Variants::for_step( $experiment_step );
+		cf_test_eq( 'the winner is served to the rest of the traffic', $served ? $served->id : 0, $variant->id );
+
+		$experiment_report = Checkflow_Stats::variants( $experiment_step, 30 );
+		$by_label          = array();
+		foreach ( $experiment_report as $report_row ) {
+			$by_label[ $report_row['variant']->label ] = $report_row;
+		}
+		cf_test_assert(
+			'every variant in the report has enough views',
+			count( $experiment_report ) === 2 && ! empty( $by_label['Control']['enough'] ) && ! empty( $by_label['Short copy']['enough'] ),
+			count( $experiment_report ) . ' rows, report=' . wp_json_encode( $experiment_report )
+		);
+		cf_test_eq( 'the leading variant is the winner', isset( $by_label['Short copy'] ) ? $by_label['Short copy']['leader'] : null, true );
+		cf_test_eq( 'the control is not the leader', isset( $by_label['Control'] ) ? $by_label['Control']['leader'] : null, false );
+
+		// The Statistics screen builds its chance column and its auto-stop
+		// pill from the report it already loaded, without a second query.
+		$counts_report   = Checkflow_Stats::variant_report(
+			array(
+				$control->id => array( 'views' => 200, 'orders' => 10 ),
+				$variant->id => array( 'views' => 200, 'orders' => 40 ),
+			),
+			$experiment_step->variants()
+		);
+		$counts_by_label = array();
+		foreach ( $counts_report as $counts_row ) {
+			$counts_by_label[ $counts_row['variant']->label ] = $counts_row;
+		}
+		cf_test_eq( 'a report from loaded counts marks the leader', isset( $counts_by_label['Short copy'] ) ? $counts_by_label['Short copy']['leader'] : null, true );
+		cf_test_eq( 'a report from loaded counts does not lead the control', isset( $counts_by_label['Control'] ) ? $counts_by_label['Control']['leader'] : null, false );
+		cf_test_assert(
+			'a report from loaded counts reaches auto-stop confidence',
+			isset( $counts_by_label['Short copy'] ) && $counts_by_label['Short copy']['chance'] >= Checkflow_Stats::AUTOSTOP_CONFIDENCE,
+			'chance=' . ( isset( $counts_by_label['Short copy'] ) ? $counts_by_label['Short copy']['chance'] : -1 )
+		);
+		cf_test_eq(
+			'a loaded report stops the experiment without another query',
+			( $no_query_winner = Checkflow_Stats::auto_stop( $experiment_step, 30, $counts_report ) ) ? $no_query_winner->id : 0,
+			$variant->id
+		);
+
+		// A returning shopper keeps what they saw: the winner only goes to
+		// a visitor with no stored assignment yet.
+		$assignments_prop = new ReflectionProperty( 'Checkflow_Variants', 'assignments' );
+		$assignments_prop->setAccessible( true );
+		$resolved_prop = new ReflectionProperty( 'Checkflow_Variants', 'resolved' );
+		$resolved_prop->setAccessible( true );
+
+		$resolved_prop->setValue( null, array() );
+		$assignments_prop->setValue( null, array( $experiment_step->id => $control->id ) );
+		$sticky = Checkflow_Variants::for_step( $experiment_step );
+		cf_test_eq( 'a returning shopper keeps the control they saw', $sticky ? $sticky->id : 0, $control->id );
+
+		$resolved_prop->setValue( null, array() );
+		$assignments_prop->setValue( null, array() );
+		$fresh = Checkflow_Variants::for_step( $experiment_step );
+		cf_test_eq( 'a visitor with no assignment gets the winner', $fresh ? $fresh->id : 0, $variant->id );
+		cf_test_eq( 'the served winner becomes the stored assignment', Checkflow_Variants::assignments(), array( $experiment_step->id => $variant->id ) );
+
+		// No data or a tie means no badge: a leader pill must name the
+		// variant that is actually ahead.
+		$empty_report = Checkflow_Stats::variant_report( array(), $experiment_step->variants() );
+		$empty_leader = false;
+		foreach ( $empty_report as $empty_row ) {
+			if ( ! empty( $empty_row['leader'] ) ) {
+				$empty_leader = true;
+			}
+		}
+		cf_test_eq( 'an experiment with no data has no leading variant', $empty_leader, false );
+
+		$assignments_prop->setValue( null, null );
+		$resolved_prop->setValue( null, array() );
+
+		// The switch and the winner's own window are both respected by the
+		// runtime path that serves a winner.
+		$auto_stop_winner = new ReflectionMethod( 'Checkflow_Variants', 'auto_stop_winner' );
+		$auto_stop_winner->setAccessible( true );
+		$experiment_step->settings['variant_autostop'] = 0;
+		cf_test_eq( 'the switch off means no auto-stop winner', $auto_stop_winner->invoke( null, $experiment_step ), null );
+		$experiment_step->settings['variant_autostop'] = 1;
+		$variant->settings['schedule_end'] = gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS );
+		cf_test_eq( 'a winner whose window closed is not served', $auto_stop_winner->invoke( null, $experiment_step ), null );
+		unset( $variant->settings['schedule_end'] );
+	}
+
+	$wpdb->delete( $events_table, array( 'funnel_id' => (int) $experiment->id ) );
+	Checkflow_Repository::delete( $experiment->id );
+} else {
+	cf_test_assert( 'the experiment funnel is readable', false );
+}
+
+// ---------------------------------------------------------------------------
+// 28. Checkout block: the plugin's fields register through the Additional
+//     Fields API, with conditional visibility and requirement.
+// ---------------------------------------------------------------------------
+$cf_block_config = array(
+	'custom'      => array(
+		array( 'key' => 'harness_custom_note', 'label' => 'Harness note', 'type' => 'text', 'required' => 1 ),
+		array(
+			'key'     => 'harness_custom_size',
+			'label'   => 'Harness size',
+			'type'    => 'select',
+			'options' => array(
+				array( 'value' => 's', 'label' => 'Small' ),
+				array( 'value' => 'm', 'label' => 'Medium' ),
+			),
+		),
+		array( 'key' => 'harness_custom_vat', 'label' => 'Harness VAT', 'type' => 'text', 'required' => 1 ),
+		array( 'key' => 'harness_custom_spend', 'label' => 'Harness spend', 'type' => 'textarea', 'required' => 1 ),
+	),
+	'conditional' => array(
+		array( 'field' => 'checkflow_harness_custom_vat', 'rules' => array( 'all' => array( array( 'source' => 'geo.country', 'operator' => 'is', 'value' => 'US' ) ) ) ),
+		array( 'field' => 'checkflow_harness_custom_spend', 'rules' => array( 'all' => array( array( 'source' => 'cart.total', 'operator' => 'gt', 'value' => 50 ) ) ) ),
+	),
+);
+$cf_block_fields = Checkflow_Fields::block_fields( $cf_block_config );
+cf_test_eq( 'custom fields register for the block', array_keys( $cf_block_fields ), array( 'checkflow/harness_custom_note', 'checkflow/harness_custom_size', 'checkflow/harness_custom_vat', 'checkflow/harness_custom_spend' ) );
+cf_test_eq( 'a custom field uses the order location', isset( $cf_block_fields['checkflow/harness_custom_note']['location'] ) ? $cf_block_fields['checkflow/harness_custom_note']['location'] : '', 'order' );
+cf_test_eq( 'a required custom field registers as required', isset( $cf_block_fields['checkflow/harness_custom_note']['required'] ) ? $cf_block_fields['checkflow/harness_custom_note']['required'] : null, true );
+cf_test_eq( 'a textarea registers as a text field', isset( $cf_block_fields['checkflow/harness_custom_spend']['type'] ) ? $cf_block_fields['checkflow/harness_custom_spend']['type'] : '', 'text' );
+cf_test_eq(
+	'a select keeps its options',
+	isset( $cf_block_fields['checkflow/harness_custom_size']['options'] ) ? $cf_block_fields['checkflow/harness_custom_size']['options'] : array(),
+	array( array( 'value' => 's', 'label' => 'Small' ), array( 'value' => 'm', 'label' => 'Medium' ) )
+);
+cf_test_eq(
+	'a conditional field is required only for the US address',
+	isset( $cf_block_fields['checkflow/harness_custom_vat']['required'] ) ? $cf_block_fields['checkflow/harness_custom_vat']['required'] : null,
+	array( 'customer' => array( 'properties' => array( 'billing_address' => array( 'properties' => array( 'country' => array( 'const' => 'US' ) ) ) ) ) )
+);
+cf_test_eq(
+	'a conditional field is hidden elsewhere',
+	isset( $cf_block_fields['checkflow/harness_custom_vat']['hidden'] ) ? $cf_block_fields['checkflow/harness_custom_vat']['hidden'] : null,
+	array( 'customer' => array( 'properties' => array( 'billing_address' => array( 'properties' => array( 'country' => array( 'not' => array( 'const' => 'US' ) ) ) ) ) ) )
+);
+cf_test_eq(
+	'a rule the block cannot follow is not unconditional',
+	isset( $cf_block_fields['checkflow/harness_custom_spend']['required'] ) ? $cf_block_fields['checkflow/harness_custom_spend']['required'] : null,
+	false
+);
+cf_test_assert(
+	'a rule the block cannot follow validates on the server',
+	isset( $cf_block_fields['checkflow/harness_custom_spend']['validate_callback'] ) && is_callable( $cf_block_fields['checkflow/harness_custom_spend']['validate_callback'] )
+);
+cf_test_assert(
+	'the field condition picker lists the custom fields',
+	isset( Checkflow_Fields::conditional_fields( $cf_block_config )['checkflow_harness_custom_note'] )
+);
+
+if ( function_exists( 'woocommerce_register_additional_checkout_field' ) ) {
+	$cf_block_registered = woocommerce_register_additional_checkout_field( $cf_block_fields['checkflow/harness_custom_note'] );
+	cf_test_assert( 'WooCommerce accepts the custom field', ! is_wp_error( $cf_block_registered ), is_wp_error( $cf_block_registered ) ? $cf_block_registered->get_error_message() : '' );
+}
+
+$cf_block_order = function_exists( 'wc_create_order' ) ? wc_create_order() : null;
+if ( $cf_block_order && ! is_wp_error( $cf_block_order ) ) {
+	Checkflow_Fields::mirror_block_value( 'checkflow/harness_custom_note', 'Harness value', 'other', $cf_block_order );
+	cf_test_eq( 'a block value is saved under the classic meta key', $cf_block_order->get_meta( '_checkflow_harness_custom_note' ), 'Harness value' );
+	Checkflow_Fields::mirror_block_value( 'harness/another-field', 'Other', 'other', $cf_block_order );
+	cf_test_eq( 'another plugin field is not mirrored', $cf_block_order->get_meta( '_checkflow_another-field' ), '' );
+	$cf_block_order->delete( true );
+} else {
+	cf_test_assert( 'the block value test order is creatable', false );
+}
 
 // ---------------------------------------------------------------------------
 // Output.

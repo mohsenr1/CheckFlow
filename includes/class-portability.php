@@ -17,7 +17,7 @@ defined( 'ABSPATH' ) || exit;
  */
 class Checkflow_Portability {
 
-	const FORMAT = 1;
+	const FORMAT = 2;
 
 	/**
 	 * Build the export document for a funnel.
@@ -56,6 +56,9 @@ class Checkflow_Portability {
 			'plugin'      => 'checkflow',
 			'version'     => CHECKFLOW_VERSION,
 			'exported_at' => gmdate( 'c' ),
+			// Segments are store-wide, and this funnel's rules may name any
+			// of them, so the export carries the ones that exist here.
+			'segments'    => Checkflow_Segments::all(),
 			'funnel'      => array(
 				'name'     => $funnel->name,
 				'slug'     => $funnel->slug,
@@ -92,6 +95,20 @@ class Checkflow_Portability {
 		$slug    = isset( $source['slug'] ) ? sanitize_title( $source['slug'] ) : sanitize_title( $name );
 		$settings = self::sanitize_settings( isset( $source['settings'] ) ? $source['settings'] : array() );
 
+		// Audience segments are store-wide. Import what the document carries
+		// (or the legacy copy inside the funnel settings) and repoint the
+		// imported rules when an id had to change, so the imported funnel
+		// cannot silently change meaning.
+		$segments = isset( $document['segments'] ) && is_array( $document['segments'] ) ? $document['segments'] : array();
+		if ( ! $segments && isset( $source['settings']['segments'] ) && is_array( $source['settings']['segments'] ) ) {
+			$segments = $source['settings']['segments'];
+		}
+		unset( $settings['segments'] );
+		$segment_map = $segments ? Checkflow_Segments::merge( $segments ) : array();
+		if ( $segment_map ) {
+			Checkflow_Segments::repoint( $settings, $segment_map );
+		}
+
 		// Importing never takes the checkout override: that is a deliberate,
 		// store-specific decision and two funnels cannot both hold it.
 		$settings['override_checkout'] = 0;
@@ -119,19 +136,27 @@ class Checkflow_Portability {
 			$page  = isset( $step['page_id'] ) ? (int) $step['page_id'] : 0;
 			$variants = array();
 			foreach ( (array) ( isset( $step['variants'] ) ? $step['variants'] : array() ) as $variant ) {
+				$variant_settings = self::sanitize_settings( isset( $variant['settings'] ) ? $variant['settings'] : array() );
+				if ( $segment_map ) {
+					Checkflow_Segments::repoint( $variant_settings, $segment_map );
+				}
 				$variants[] = array(
 					'label'    => isset( $variant['label'] ) ? sanitize_text_field( $variant['label'] ) : '',
 					'weight'   => isset( $variant['weight'] ) ? (int) $variant['weight'] : 100,
-					'settings' => self::sanitize_settings( isset( $variant['settings'] ) ? $variant['settings'] : array() ),
+					'settings' => $variant_settings,
 				);
+			}
+			$step_settings = self::sanitize_settings( isset( $step['settings'] ) ? $step['settings'] : array() );
+			if ( $segment_map ) {
+				Checkflow_Segments::repoint( $step_settings, $segment_map );
 			}
 			$steps[] = array(
 				'key'      => $key,
-				'type'     => in_array( $type, array( 'cart', 'checkout', 'thankyou', 'offer', 'login', 'custom', 'landing' ), true ) ? $type : 'custom',
+				'type'     => Checkflow_Step_Types::exists( $type ) ? $type : 'custom',
 				'title'    => isset( $step['title'] ) ? sanitize_text_field( $step['title'] ) : '',
 				// Keep the page only when it exists in this store.
 				'page_id'  => $page && get_post( $page ) ? $page : 0,
-				'settings' => self::sanitize_settings( isset( $step['settings'] ) ? $step['settings'] : array() ),
+				'settings' => $step_settings,
 				'variants' => $variants ? $variants : array( array( 'label' => __( 'Control', 'checkflow' ), 'weight' => 100, 'settings' => array() ) ),
 			);
 		}

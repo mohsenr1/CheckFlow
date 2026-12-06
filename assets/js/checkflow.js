@@ -730,7 +730,7 @@
 		return out;
 	}
 
-	function navigate( url, method, data ) {
+	function navigate( url, method, data, from ) {
 		if ( ! url ) {
 			return;
 		}
@@ -759,6 +759,13 @@
 			} );
 			window.location.href = target.toString();
 			return;
+		}
+
+		// A step button posting forward marks the handoff, so the step that
+		// receives it can tell the funnel moving a shopper on from
+		// WooCommerce processing the checkout form.
+		if ( from ) {
+			pairs.push( [ 'cf_from', from ] );
 		}
 
 		var form = document.createElement( 'form' );
@@ -799,7 +806,8 @@
 				navigate(
 					target,
 					own.getAttribute( 'data-method' ) || ( button && button.method ) || 'post',
-					collectData( button, own )
+					collectData( button, own ),
+					own.getAttribute( 'data-from' ) || ( button && button.from ) || ''
 				);
 				return;
 			}
@@ -817,7 +825,7 @@
 				return;
 			}
 			event.preventDefault();
-			navigate( button.next || '', button.method || 'post', collectData( button, picked ) );
+			navigate( button.next || '', button.method || 'post', collectData( button, picked ), button.from || '' );
 		} );
 	}
 

@@ -79,7 +79,7 @@ class Checkflow_Steps {
 			}
 			// hide_default only hides WooCommerce components; a landing step's
 			// own form or button is its content, not a default component.
-			$commerce = in_array( $step->type, array( 'cart', 'checkout', 'thankyou', 'offer', 'login' ), true );
+			$commerce = Checkflow_Step_Types::uses_commerce( $step->type );
 			if ( empty( $settings['hide_default'] ) || ! $commerce ) {
 				$content .= self::default_content( $step, $funnel, $settings, $order );
 			}
@@ -123,10 +123,10 @@ class Checkflow_Steps {
 				if ( ! WC()->cart || WC()->cart->is_empty() ) {
 					return '<div class="checkflow-notice checkflow-notice--info"><span class="dashicons dashicons-cart" aria-hidden="true"></span><p>' . esc_html__( 'Your cart is empty.', 'checkflow' ) . '</p><a class="checkflow-btn" href="' . esc_url( wc_get_page_permalink( 'shop' ) ) . '">' . esc_html__( 'Browse products', 'checkflow' ) . '</a></div>';
 				}
-				return '<div class="checkflow-commerce checkflow-checkout">' . do_shortcode( '[woocommerce_checkout]' ) . '</div>';
+				return '<div class="checkflow-commerce checkflow-checkout">' . do_shortcode( '[woocommerce_checkout]' ) . '</div>' . self::preview_continue( $step, $funnel );
 
 			case 'thankyou':
-				return self::thankyou_content( $step, $funnel, $order );
+				return self::thankyou_content( $step, $funnel, $settings, $order );
 
 			case 'offer':
 				return Checkflow_Offers::render( $step, $order );
@@ -137,6 +137,13 @@ class Checkflow_Steps {
 			case 'landing':
 			case 'custom':
 				return self::custom_content( $step );
+		}
+
+		// A type an add-on registered renders its own content. Routing,
+		// conditions, variants and analytics stay Checkflow's job.
+		$renderer = Checkflow_Step_Types::renderer( $step->type );
+		if ( $renderer ) {
+			return (string) call_user_func( $renderer, $step, $funnel, $settings, $order );
 		}
 
 		return '';
@@ -163,14 +170,24 @@ class Checkflow_Steps {
 	/**
 	 * Thank-you content: confirmation, order details and offers.
 	 *
-	 * @param Checkflow_Step   $step   Step.
-	 * @param Checkflow_Funnel $funnel Funnel.
-	 * @param WC_Order|null    $order  Order.
+	 * @param Checkflow_Step   $step     Step.
+	 * @param Checkflow_Funnel $funnel   Funnel.
+	 * @param array             $settings Merged settings.
+	 * @param WC_Order|null    $order    Order.
 	 * @return string
 	 */
-	protected static function thankyou_content( $step, $funnel, $order ) {
+	protected static function thankyou_content( $step, $funnel, $settings, $order ) {
+		// The journey list and diagram always say where the thank-you step
+		// goes next, so it keeps that route available instead of ending
+		// without a way onward, including when no order could be found
+		// (for example while previewing the saved journey). Content that
+		// already places [checkflow_continue] owns the route, so the
+		// default would put a second control beside it.
+		$body     = isset( $settings['body'] ) ? (string) $settings['body'] : '';
+		$next     = preg_match( '/\[\s*checkflow_continue\b/', $body ) ? '' : Checkflow_Forms::button( $step );
+		$continue = '' === $next ? '' : '<div class="checkflow-actions">' . $next . '</div>';
 		if ( ! $order ) {
-			return '<div class="checkflow-notice checkflow-notice--warning"><p>' . esc_html__( 'We could not find that order. If you just paid, check your email for the receipt.', 'checkflow' ) . '</p></div>';
+			return '<div class="checkflow-notice checkflow-notice--warning"><p>' . esc_html__( 'We could not find that order. If you just paid, check your email for the receipt.', 'checkflow' ) . '</p></div>' . $continue;
 		}
 
 		ob_start();
@@ -189,8 +206,35 @@ class Checkflow_Steps {
 			)
 		);
 		echo Checkflow_Offers::render( $step, $order ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		echo $continue; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 		echo '</div>';
 		return ob_get_clean();
+	}
+
+	/**
+	 * In preview no order can be placed, so the checkout step offers its
+	 * configured next step as a plain link. The journey list and diagram
+	 * promise that route, and the saved-journey walk has to be able to
+	 * follow it without submitting an order.
+	 *
+	 * @param Checkflow_Step   $step   Step.
+	 * @param Checkflow_Funnel $funnel Funnel.
+	 * @return string
+	 */
+	protected static function preview_continue( $step, $funnel ) {
+		if ( ! checkflow_is_preview_request() ) {
+			return '';
+		}
+		$next = $funnel->next_step( $step );
+		if ( ! $next ) {
+			return '';
+		}
+		$label = sprintf(
+			/* translators: %s next step title. */
+			esc_html__( 'Continue to %s', 'checkflow' ),
+			esc_html( checkflow_step_string( $next, $next->title ) )
+		);
+		return '<div class="checkflow-preview-next"><p>' . esc_html__( 'Preview mode places no order. Continue to the next step of the saved journey instead.', 'checkflow' ) . '</p><a class="checkflow-btn" href="' . esc_url( $next->url() ) . '">' . $label . '</a></div>';
 	}
 
 	/**
