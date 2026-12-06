@@ -936,9 +936,13 @@ accepts those keys (and normalizes a bare key to `checkflow_<key>`), and
 both checkouts evaluate the rule. The classic JavaScript already hides the
 row and disables its inputs; the block gets a JSON Schema: a single
 condition on `geo.country`, `geo.state`, `geo.postcode` or `geo.city`
-becomes `customer.billing_address.<field>` (a field in Order information
-renders before the address exists, so the block carries no
-`customer.address`), one on `data.<key>` becomes
+reads the address the order is placed with, the same address the server
+context reads: the shipping address when `cart.needs_shipping` is true,
+the billing address otherwise, and the billing address while a shipping
+field is still empty (the shopper ships to the same address). A field in
+Order information renders before the address exists, so the block carries
+no `customer.address`, and the schema branches on `cart.needs_shipping`
+instead; one on `data.<key>` becomes
 `checkout.additional_fields.<field-id>`, and the cart is carried too:
 `cart.items_count` becomes `cart.items_count` and `cart.total` becomes
 `cart.totals.total_price` in minor units (`cart.total` is written in the

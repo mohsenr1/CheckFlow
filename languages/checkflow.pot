@@ -84,10 +84,6 @@ msgstr ""
 msgid "%d rule(s)"
 msgstr ""
 
-#: includes/class-fields.php:868
-msgid "%s is required."
-msgstr ""
-
 #: includes/class-health.php:93
 msgid "%s is serving its checkout step at the native /checkout/ URL."
 msgstr ""
@@ -135,7 +131,7 @@ msgstr ""
 msgid "A picked button is intercepted: fields inside its form, or in the data source selector, are sent to the next step."
 msgstr ""
 
-#: includes/class-conditions.php:536
+#: includes/class-conditions.php:554
 msgid "A rule with a source needs an operator."
 msgstr ""
 
@@ -329,7 +325,7 @@ msgstr ""
 msgid "Any matching rule removes the step from the journey and the shopper moves on to the next visible step. Use it for “if plan is Free, skip the upsell”."
 msgstr ""
 
-#: includes/class-conditions.php:446
+#: includes/class-conditions.php:464
 msgid "Applied coupons"
 msgstr ""
 
@@ -400,20 +396,20 @@ msgstr ""
 msgid "Billing"
 msgstr ""
 
-#: includes/class-conditions.php:456
-msgid "Billing city"
+#: includes/class-conditions.php:474
+msgid "Billing/shipping city"
 msgstr ""
 
-#: includes/class-conditions.php:455
-msgid "Billing postcode"
-msgstr ""
-
-#: includes/class-conditions.php:454
-msgid "Billing state"
-msgstr ""
-
-#: includes/class-conditions.php:453
+#: includes/class-conditions.php:471
 msgid "Billing/shipping country"
+msgstr ""
+
+#: includes/class-conditions.php:473
+msgid "Billing/shipping postcode"
+msgstr ""
+
+#: includes/class-conditions.php:472
+msgid "Billing/shipping state"
 msgstr ""
 
 #: includes/class-admin.php:2558
@@ -509,27 +505,27 @@ msgstr ""
 msgid "Cart captured at"
 msgstr ""
 
-#: includes/class-conditions.php:445
+#: includes/class-conditions.php:463
 msgid "Cart category slugs"
 msgstr ""
 
-#: includes/class-conditions.php:443
+#: includes/class-conditions.php:461
 msgid "Cart item count"
 msgstr ""
 
-#: includes/class-conditions.php:447
+#: includes/class-conditions.php:465
 msgid "Cart needs shipping"
 msgstr ""
 
-#: includes/class-conditions.php:444
+#: includes/class-conditions.php:462
 msgid "Cart product IDs"
 msgstr ""
 
-#: includes/class-conditions.php:441
+#: includes/class-conditions.php:459
 msgid "Cart subtotal"
 msgstr ""
 
-#: includes/class-conditions.php:442
+#: includes/class-conditions.php:460
 #: includes/class-privacy.php:108
 msgid "Cart total"
 msgstr ""
@@ -670,7 +666,7 @@ msgstr ""
 msgid "Choose…"
 msgstr ""
 
-#: includes/class-conditions.php:466
+#: includes/class-conditions.php:484
 msgid "Chosen payment method"
 msgstr ""
 
@@ -776,11 +772,11 @@ msgstr ""
 msgid "Current step"
 msgstr ""
 
-#: includes/class-conditions.php:463
+#: includes/class-conditions.php:481
 msgid "Current step key"
 msgstr ""
 
-#: includes/class-conditions.php:464
+#: includes/class-conditions.php:482
 msgid "Current step type"
 msgstr ""
 
@@ -817,19 +813,19 @@ msgstr ""
 msgid "Customer"
 msgstr ""
 
-#: includes/class-conditions.php:452
+#: includes/class-conditions.php:470
 msgid "Customer email domain"
 msgstr ""
 
-#: includes/class-conditions.php:448
+#: includes/class-conditions.php:466
 msgid "Customer is logged in"
 msgstr ""
 
-#: includes/class-conditions.php:451
+#: includes/class-conditions.php:469
 msgid "Customer order count"
 msgstr ""
 
-#: includes/class-conditions.php:449
+#: includes/class-conditions.php:467
 msgid "Customer role"
 msgstr ""
 
@@ -875,7 +871,7 @@ msgstr ""
 msgid "Date"
 msgstr ""
 
-#: includes/class-conditions.php:462
+#: includes/class-conditions.php:480
 msgid "Day of week (1-7)"
 msgstr ""
 
@@ -929,7 +925,7 @@ msgstr ""
 msgid "Detected: %s. Funnel steps send nocache_headers(), but confirm that the plugin honours them; otherwise A/B assignments and gated steps can be served from cache to the wrong shopper."
 msgstr ""
 
-#: includes/class-conditions.php:457
+#: includes/class-conditions.php:475
 msgid "Device type"
 msgstr ""
 
@@ -1279,7 +1275,7 @@ msgstr ""
 msgid "Hiding a field never loses its value: the default value is written to the order anyway, so WooCommerce still validates the checkout. Grouped the way shoppers see them."
 msgstr ""
 
-#: includes/class-conditions.php:461
+#: includes/class-conditions.php:479
 msgid "Hour of day (0-23)"
 msgstr ""
 
@@ -1727,11 +1723,11 @@ msgstr ""
 msgid "Order notes"
 msgstr ""
 
-#: includes/class-conditions.php:467
+#: includes/class-conditions.php:485
 msgid "Order status"
 msgstr ""
 
-#: includes/class-conditions.php:465
+#: includes/class-conditions.php:483
 msgid "Order total"
 msgstr ""
 
@@ -1819,7 +1815,7 @@ msgstr ""
 msgid "Phone number"
 msgstr ""
 
-#: includes/class-conditions.php:450
+#: includes/class-conditions.php:468
 #: includes/class-privacy.php:91
 msgid "Phone verified"
 msgstr ""
@@ -1904,7 +1900,7 @@ msgstr ""
 msgid "Re-syncs recorded revenue with refunds, cancellations and current order totals for every tracked order."
 msgstr ""
 
-#: includes/class-conditions.php:459
+#: includes/class-conditions.php:477
 msgid "Referrer host"
 msgstr ""
 
@@ -2053,7 +2049,7 @@ msgstr ""
 msgid "Rules can read answers collected on earlier steps (“Answers · …”), checkout fields, the cart, the customer, location, request and time."
 msgstr ""
 
-#: includes/class-conditions.php:533
+#: includes/class-conditions.php:551
 msgid "Rules must be a JSON object or array."
 msgstr ""
 
@@ -2447,7 +2443,7 @@ msgstr ""
 msgid "Subject claim"
 msgstr ""
 
-#: includes/class-conditions.php:480
+#: includes/class-conditions.php:498
 msgid "Submitted value: %s"
 msgstr ""
 
@@ -2766,7 +2762,7 @@ msgstr ""
 msgid "Traffic"
 msgstr ""
 
-#: includes/class-conditions.php:460
+#: includes/class-conditions.php:478
 msgid "Traffic source (first touch)"
 msgstr ""
 
@@ -2798,7 +2794,7 @@ msgstr ""
 msgid "URL"
 msgstr ""
 
-#: includes/class-conditions.php:458
+#: includes/class-conditions.php:476
 msgid "UTM source"
 msgstr ""
 
@@ -3014,7 +3010,7 @@ msgstr ""
 msgid "apply coupon"
 msgstr ""
 
-#: includes/class-conditions.php:516
+#: includes/class-conditions.php:534
 msgid "between"
 msgstr ""
 
@@ -3042,7 +3038,7 @@ msgstr ""
 msgid "conditions"
 msgstr ""
 
-#: includes/class-conditions.php:508
+#: includes/class-conditions.php:526
 msgid "contains"
 msgstr ""
 
@@ -3051,7 +3047,7 @@ msgstr ""
 msgid "coupon rule"
 msgstr ""
 
-#: includes/class-conditions.php:509
+#: includes/class-conditions.php:527
 msgid "does not contain"
 msgstr ""
 
@@ -3059,11 +3055,11 @@ msgstr ""
 msgid "e.g. IR"
 msgstr ""
 
-#: includes/class-conditions.php:511
+#: includes/class-conditions.php:529
 msgid "ends with"
 msgstr ""
 
-#: includes/class-conditions.php:517
+#: includes/class-conditions.php:535
 msgid "exists"
 msgstr ""
 
@@ -3072,11 +3068,11 @@ msgstr ""
 msgid "field visibility"
 msgstr ""
 
-#: includes/class-conditions.php:513
+#: includes/class-conditions.php:531
 msgid "greater or equal"
 msgstr ""
 
-#: includes/class-conditions.php:512
+#: includes/class-conditions.php:530
 msgid "greater than"
 msgstr ""
 
@@ -3084,31 +3080,31 @@ msgstr ""
 msgid "hide"
 msgstr ""
 
-#: includes/class-conditions.php:504
+#: includes/class-conditions.php:522
 msgid "is"
 msgstr ""
 
-#: includes/class-conditions.php:518
+#: includes/class-conditions.php:536
 msgid "is empty"
 msgstr ""
 
-#: includes/class-conditions.php:507
+#: includes/class-conditions.php:525
 msgid "is none of"
 msgstr ""
 
-#: includes/class-conditions.php:505
+#: includes/class-conditions.php:523
 msgid "is not"
 msgstr ""
 
-#: includes/class-conditions.php:506
+#: includes/class-conditions.php:524
 msgid "is one of"
 msgstr ""
 
-#: includes/class-conditions.php:515
+#: includes/class-conditions.php:533
 msgid "less or equal"
 msgstr ""
 
-#: includes/class-conditions.php:514
+#: includes/class-conditions.php:532
 msgid "less than"
 msgstr ""
 
@@ -3157,7 +3153,7 @@ msgstr ""
 msgid "skip rules"
 msgstr ""
 
-#: includes/class-conditions.php:510
+#: includes/class-conditions.php:528
 msgid "starts with"
 msgstr ""
 

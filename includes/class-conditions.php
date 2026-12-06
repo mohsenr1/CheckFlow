@@ -285,10 +285,28 @@ class Checkflow_Conditions {
 			'city'     => '',
 		);
 		if ( function_exists( 'WC' ) && WC()->customer ) {
-			$geo['country']  = WC()->customer->get_billing_country() ? WC()->customer->get_billing_country() : WC()->customer->get_shipping_country();
-			$geo['state']    = WC()->customer->get_billing_state();
-			$geo['postcode'] = WC()->customer->get_billing_postcode();
-			$geo['city']     = WC()->customer->get_billing_city();
+			$customer = WC()->customer;
+			$billing  = array(
+				'country'  => $customer->get_billing_country(),
+				'state'    => $customer->get_billing_state(),
+				'postcode' => $customer->get_billing_postcode(),
+				'city'     => $customer->get_billing_city(),
+			);
+			// The address the order is placed with: the shipping address
+			// when the cart needs shipping, the billing address otherwise.
+			// Until the shopper fills a shipping field, WooCommerce ships
+			// to the billing address (ship to the same address), so the
+			// billing value applies there too.
+			$shipping = ! empty( $cart['needs_shipping'] ) ? array(
+				'country'  => $customer->get_shipping_country(),
+				'state'    => $customer->get_shipping_state(),
+				'postcode' => $customer->get_shipping_postcode(),
+				'city'     => $customer->get_shipping_city(),
+			) : array();
+			foreach ( $geo as $key => $empty ) {
+				$value       = isset( $shipping[ $key ] ) ? (string) $shipping[ $key ] : '';
+				$geo[ $key ] = '' !== $value ? $value : (string) $billing[ $key ];
+			}
 		}
 
 		$request = array(
@@ -451,9 +469,9 @@ class Checkflow_Conditions {
 			'customer.orders_count'   => array( 'label' => __( 'Customer order count', 'checkflow' ), 'type' => 'number' ),
 			'customer.email_domain'   => array( 'label' => __( 'Customer email domain', 'checkflow' ), 'type' => 'string' ),
 			'geo.country'        => array( 'label' => __( 'Billing/shipping country', 'checkflow' ), 'type' => 'string' ),
-			'geo.state'          => array( 'label' => __( 'Billing state', 'checkflow' ), 'type' => 'string' ),
-			'geo.postcode'       => array( 'label' => __( 'Billing postcode', 'checkflow' ), 'type' => 'string' ),
-			'geo.city'           => array( 'label' => __( 'Billing city', 'checkflow' ), 'type' => 'string' ),
+			'geo.state'          => array( 'label' => __( 'Billing/shipping state', 'checkflow' ), 'type' => 'string' ),
+			'geo.postcode'       => array( 'label' => __( 'Billing/shipping postcode', 'checkflow' ), 'type' => 'string' ),
+			'geo.city'           => array( 'label' => __( 'Billing/shipping city', 'checkflow' ), 'type' => 'string' ),
 			'request.device'     => array( 'label' => __( 'Device type', 'checkflow' ), 'type' => 'string' ),
 			'request.utm_source' => array( 'label' => __( 'UTM source', 'checkflow' ), 'type' => 'string' ),
 			'request.referrer_host' => array( 'label' => __( 'Referrer host', 'checkflow' ), 'type' => 'string' ),

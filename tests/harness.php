@@ -983,15 +983,45 @@ cf_test_eq(
 	isset( $cf_block_fields['checkflow/harness_custom_size']['options'] ) ? $cf_block_fields['checkflow/harness_custom_size']['options'] : array(),
 	array( array( 'value' => 's', 'label' => 'Small' ), array( 'value' => 'm', 'label' => 'Medium' ) )
 );
+$cf_block_vat_required = isset( $cf_block_fields['checkflow/harness_custom_vat']['required'] ) ? $cf_block_fields['checkflow/harness_custom_vat']['required'] : array();
+$cf_block_vat_hidden   = isset( $cf_block_fields['checkflow/harness_custom_vat']['hidden'] ) ? $cf_block_fields['checkflow/harness_custom_vat']['hidden'] : array();
 cf_test_eq(
-	'a conditional field is required only for the US address',
-	isset( $cf_block_fields['checkflow/harness_custom_vat']['required'] ) ? $cf_block_fields['checkflow/harness_custom_vat']['required'] : null,
-	array( 'customer' => array( 'properties' => array( 'billing_address' => array( 'properties' => array( 'country' => array( 'const' => 'US' ) ) ) ) ) )
+	'a country rule follows the shipping address the cart uses',
+	isset( $cf_block_vat_required['anyOf'][1] ) ? $cf_block_vat_required['anyOf'][1] : null,
+	array( 'properties' => array(
+		'cart'     => array( 'properties' => array( 'needs_shipping' => array( 'const' => true ) ) ),
+		'customer' => array( 'properties' => array( 'shipping_address' => array( 'properties' => array( 'country' => array( 'const' => 'US' ) ) ) ) ),
+	) )
 );
 cf_test_eq(
-	'a conditional field is hidden elsewhere',
-	isset( $cf_block_fields['checkflow/harness_custom_vat']['hidden'] ) ? $cf_block_fields['checkflow/harness_custom_vat']['hidden'] : null,
-	array( 'customer' => array( 'properties' => array( 'billing_address' => array( 'properties' => array( 'country' => array( 'not' => array( 'const' => 'US' ) ) ) ) ) ) )
+	'a country rule follows the billing address otherwise',
+	isset( $cf_block_vat_required['anyOf'][0] ) ? $cf_block_vat_required['anyOf'][0] : null,
+	array( 'properties' => array(
+		'cart'     => array( 'properties' => array( 'needs_shipping' => array( 'const' => false ) ) ),
+		'customer' => array( 'properties' => array( 'billing_address' => array( 'properties' => array( 'country' => array( 'const' => 'US' ) ) ) ) ),
+	) )
+);
+cf_test_eq(
+	'a country rule falls back to billing while the shipping address is empty',
+	isset( $cf_block_vat_required['anyOf'][2] ) ? $cf_block_vat_required['anyOf'][2] : null,
+	array( 'properties' => array(
+		'cart'     => array( 'properties' => array( 'needs_shipping' => array( 'const' => true ) ) ),
+		'customer' => array(
+			'properties' => array(
+				'shipping_address' => array( 'properties' => array( 'country' => array( 'const' => '' ) ) ),
+				'billing_address'  => array( 'properties' => array( 'country' => array( 'const' => 'US' ) ) ),
+			),
+		),
+	) )
+);
+cf_test_eq( 'a country rule hides on every address', isset( $cf_block_vat_hidden['anyOf'] ) ? count( $cf_block_vat_hidden['anyOf'] ) : 0, 3 );
+cf_test_eq(
+	'a country rule hides for the shipping address it follows',
+	isset( $cf_block_vat_hidden['anyOf'][1] ) ? $cf_block_vat_hidden['anyOf'][1] : null,
+	array( 'properties' => array(
+		'cart'     => array( 'properties' => array( 'needs_shipping' => array( 'const' => true ) ) ),
+		'customer' => array( 'properties' => array( 'shipping_address' => array( 'properties' => array( 'country' => array( 'not' => array( 'const' => 'US' ) ) ) ) ) ),
+	) )
 );
 cf_test_eq(
 	'a cart item count rule requires the field',

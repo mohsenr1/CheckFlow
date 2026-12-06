@@ -728,9 +728,10 @@ class Checkflow_Fields {
 	 * JSON Schema one condition maps to.
 	 *
 	 * The conditions WooCommerce's checkout document can express are the
-	 * billing address, the cart item count and the cart total (in minor
-	 * units, like the document); a threshold is converted from the base
-	 * currency the rule was written in. Any other source has no schema.
+	 * address the order is placed with (see block_address_schema()), the
+	 * cart item count and the cart total (in minor units, like the
+	 * document); a threshold is converted from the base currency the
+	 * rule was written in. Any other source has no schema.
 	 *
 	 * @param array $condition Condition.
 	 * @param array $customs   Registered custom fields.
@@ -750,13 +751,14 @@ class Checkflow_Fields {
 			'geo.city'     => 'city',
 		);
 
+		$effective = '';
 		if ( isset( $address[ $source ] ) ) {
 			// A field in this plugin is rendered in Order information, so
-			// the checkout document has no dynamic `customer.address`;
-			// the shopper's billing address is the address the context's
-			// `geo.*` sources read.
-			$group = 'customer';
-			$path  = array( 'billing_address', $address[ $source ] );
+			// the checkout document carries no dynamic
+			// `customer.address`; the condition reads the address the
+			// order is placed with, the same address the `geo.*`
+			// sources read on the server.
+			$effective = $address[ $source ];
 		} elseif ( 'cart.items_count' === $source ) {
 			$group   = 'cart';
 			$path    = array( 'items_count' );
@@ -806,11 +808,57 @@ class Checkflow_Fields {
 			return null;
 		}
 
+		if ( '' !== $effective ) {
+			return self::block_address_schema( $effective, $leaf );
+		}
+
 		$schema = $leaf;
 		foreach ( array_reverse( $path ) as $part ) {
 			$schema = array( 'properties' => array( $part => $schema ) );
 		}
 		return array( $group => $schema );
+	}
+
+	/**
+	 * JSON Schema for a condition on the address the order uses.
+	 *
+	 * A field in Order information renders before the shopper fills an
+	 * address, so the block's document carries no dynamic
+	 * `customer.address`; the condition reads the shipping address when
+	 * the cart needs shipping and the billing address otherwise (and the
+	 * billing address while a shipping field is still empty, which is
+	 * the address WooCommerce ships to when the shopper ships to the
+	 * same address). Each branch carries the comparison itself, so
+	 * hiding needs no top-level `not`.
+	 *
+	 * @param string $field Address property (`country`, `state`, …).
+	 * @param array  $leaf  Comparison for that property.
+	 * @return array
+	 */
+	protected static function block_address_schema( $field, $leaf ) {
+		$compare = function ( $rule ) use ( $field ) {
+			return array( 'properties' => array( $field => $rule ) );
+		};
+		$branch  = function ( $shipping ) use ( $compare, $leaf ) {
+			return array(
+				'properties' => array(
+					'cart'     => array( 'properties' => array( 'needs_shipping' => array( 'const' => $shipping ) ) ),
+					'customer' => array( 'properties' => array( $shipping ? 'shipping_address' : 'billing_address' => $compare( $leaf ) ) ),
+				),
+			);
+		};
+		$billing = array(
+			'properties' => array(
+				'cart'     => array( 'properties' => array( 'needs_shipping' => array( 'const' => true ) ) ),
+				'customer' => array(
+					'properties' => array(
+						'shipping_address' => $compare( array( 'const' => '' ) ),
+						'billing_address'  => $compare( $leaf ),
+					),
+				),
+			),
+		);
+		return array( 'anyOf' => array( $branch( false ), $branch( true ), $billing ) );
 	}
 
 	/**
