@@ -936,13 +936,21 @@ accepts those keys (and normalizes a bare key to `checkflow_<key>`), and
 both checkouts evaluate the rule. The classic JavaScript already hides the
 row and disables its inputs; the block gets a JSON Schema: a single
 condition on `geo.country`, `geo.state`, `geo.postcode` or `geo.city`
-becomes `customer.billing_address.<field>`, one on `data.<key>` becomes
-`checkout.additional_fields.<field-id>`, and the requirement/hide schema is
-that condition (or its `not`) with `is`, `is_not`, `in` and `not_in`
-(inverted for hiding). A grouped rule set, or a source the schema does not
-carry (cart, customer, segment, time), leaves the field unrequired in the
-schema and `validate_callback` enforces it on the server with the same
-condition context, so the rule still validates.
+becomes `customer.billing_address.<field>` (a field in Order information
+renders before the address exists, so the block carries no
+`customer.address`), one on `data.<key>` becomes
+`checkout.additional_fields.<field-id>`, and the cart is carried too:
+`cart.items_count` becomes `cart.items_count` and `cart.total` becomes
+`cart.totals.total_price` in minor units (`cart.total` is written in the
+base currency, `cart.totals.total_price` in the shopper’s, and the threshold
+is converted and rounded like the Store API does). Hiding inverts the
+operator (`is`/`is_not`, `in`/`not_in`, `gt`/`lte`, `gte`/`lt`, `lt`/`gte`,
+`lte`/`gt`) so the block gets one plain schema instead of a top-level
+`not`. A grouped rule set, `between` (which has no inverse), or a source
+the schema does not carry (customer, segment, time) leaves the field in
+place and never required: the Additional Fields API has no validator for
+it, and it skips an empty value even when a field is required, so such a
+rule cannot be enforced on the server.
 
 `mirror_block_value()` copies the API’s saved value onto
 `_checkflow_<key>` on the order, so the emails, invoice, admin screens and

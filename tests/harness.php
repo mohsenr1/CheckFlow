@@ -963,14 +963,18 @@ $cf_block_config = array(
 		),
 		array( 'key' => 'harness_custom_vat', 'label' => 'Harness VAT', 'type' => 'text', 'required' => 1 ),
 		array( 'key' => 'harness_custom_spend', 'label' => 'Harness spend', 'type' => 'textarea', 'required' => 1 ),
+		array( 'key' => 'harness_custom_items', 'label' => 'Harness items', 'type' => 'text', 'required' => 1 ),
+		array( 'key' => 'harness_custom_total', 'label' => 'Harness total', 'type' => 'text', 'required' => 1 ),
 	),
 	'conditional' => array(
 		array( 'field' => 'checkflow_harness_custom_vat', 'rules' => array( 'all' => array( array( 'source' => 'geo.country', 'operator' => 'is', 'value' => 'US' ) ) ) ),
-		array( 'field' => 'checkflow_harness_custom_spend', 'rules' => array( 'all' => array( array( 'source' => 'cart.total', 'operator' => 'gt', 'value' => 50 ) ) ) ),
+		array( 'field' => 'checkflow_harness_custom_spend', 'rules' => array( 'all' => array( array( 'source' => 'customer.orders_count', 'operator' => 'gt', 'value' => 5 ) ) ) ),
+		array( 'field' => 'checkflow_harness_custom_items', 'rules' => array( 'all' => array( array( 'source' => 'cart.items_count', 'operator' => 'gte', 'value' => 2 ) ) ) ),
+		array( 'field' => 'checkflow_harness_custom_total', 'rules' => array( 'all' => array( array( 'source' => 'cart.total', 'operator' => 'gt', 'value' => 50 ) ) ) ),
 	),
 );
 $cf_block_fields = Checkflow_Fields::block_fields( $cf_block_config );
-cf_test_eq( 'custom fields register for the block', array_keys( $cf_block_fields ), array( 'checkflow/harness_custom_note', 'checkflow/harness_custom_size', 'checkflow/harness_custom_vat', 'checkflow/harness_custom_spend' ) );
+cf_test_eq( 'custom fields register for the block', array_keys( $cf_block_fields ), array( 'checkflow/harness_custom_note', 'checkflow/harness_custom_size', 'checkflow/harness_custom_vat', 'checkflow/harness_custom_spend', 'checkflow/harness_custom_items', 'checkflow/harness_custom_total' ) );
 cf_test_eq( 'a custom field uses the order location', isset( $cf_block_fields['checkflow/harness_custom_note']['location'] ) ? $cf_block_fields['checkflow/harness_custom_note']['location'] : '', 'order' );
 cf_test_eq( 'a required custom field registers as required', isset( $cf_block_fields['checkflow/harness_custom_note']['required'] ) ? $cf_block_fields['checkflow/harness_custom_note']['required'] : null, true );
 cf_test_eq( 'a textarea registers as a text field', isset( $cf_block_fields['checkflow/harness_custom_spend']['type'] ) ? $cf_block_fields['checkflow/harness_custom_spend']['type'] : '', 'text' );
@@ -990,13 +994,24 @@ cf_test_eq(
 	array( 'customer' => array( 'properties' => array( 'billing_address' => array( 'properties' => array( 'country' => array( 'not' => array( 'const' => 'US' ) ) ) ) ) ) )
 );
 cf_test_eq(
-	'a rule the block cannot follow is not unconditional',
+	'a cart item count rule requires the field',
+	isset( $cf_block_fields['checkflow/harness_custom_items']['required'] ) ? $cf_block_fields['checkflow/harness_custom_items']['required'] : null,
+	array( 'cart' => array( 'properties' => array( 'items_count' => array( 'minimum' => 2 ) ) ) )
+);
+cf_test_eq(
+	'a cart item count rule hides the field when it fails',
+	isset( $cf_block_fields['checkflow/harness_custom_items']['hidden'] ) ? $cf_block_fields['checkflow/harness_custom_items']['hidden'] : null,
+	array( 'cart' => array( 'properties' => array( 'items_count' => array( 'exclusiveMaximum' => 2 ) ) ) )
+);
+cf_test_eq(
+	'a cart total rule compares in minor units',
+	isset( $cf_block_fields['checkflow/harness_custom_total']['required'] ) ? $cf_block_fields['checkflow/harness_custom_total']['required'] : null,
+	array( 'cart' => array( 'properties' => array( 'totals' => array( 'properties' => array( 'total_price' => array( 'exclusiveMinimum' => (int) round( 50 * pow( 10, wc_get_price_decimals() ) ) ) ) ) ) ) )
+);
+cf_test_eq(
+	'a rule the block cannot describe is not required',
 	isset( $cf_block_fields['checkflow/harness_custom_spend']['required'] ) ? $cf_block_fields['checkflow/harness_custom_spend']['required'] : null,
 	false
-);
-cf_test_assert(
-	'a rule the block cannot follow validates on the server',
-	isset( $cf_block_fields['checkflow/harness_custom_spend']['validate_callback'] ) && is_callable( $cf_block_fields['checkflow/harness_custom_spend']['validate_callback'] )
 );
 cf_test_assert(
 	'the field condition picker lists the custom fields',

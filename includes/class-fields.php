@@ -536,7 +536,21 @@ class Checkflow_Fields {
 	 * @return array
 	 */
 	public static function block_settings() {
-		$step = Checkflow_Bumps::checkout_step();
+		// A block checkout page runs the field rules of the step assigned
+		// to that page. The request is not resolved yet at registration
+		// time (and a Store API request never reaches `wp`), so the page
+		// identifies the step directly.
+		$step = null;
+		if ( function_exists( 'wc_get_page_id' ) ) {
+			$page_id = (int) wc_get_page_id( 'checkout' );
+			$stored  = $page_id > 0 ? Checkflow_Repository::step_for_page( $page_id ) : null;
+			if ( $stored && 'checkout' === $stored->type ) {
+				$step = $stored;
+			}
+		}
+		if ( ! $step ) {
+			$step = Checkflow_Bumps::checkout_step();
+		}
 		if ( ! $step ) {
 			$funnel = Checkflow_Repository::override_funnel();
 			$step   = $funnel ? $funnel->step_of_type( 'checkout' ) : null;
@@ -564,9 +578,9 @@ class Checkflow_Fields {
 	 * and label rules on WooCommerce's own fields stay with the classic
 	 * checkout. A custom field that a conditional rule names is hidden and
 	 * required by a JSON Schema for the conditions the block can follow
-	 * (billing country/state and the other custom fields), and required by
-	 * `validate_callback` for every other condition, so the same rules
-	 * validate in both checkouts.
+	 * (the billing address, the cart count and total, and the other
+	 * custom fields); a rule it cannot describe leaves the field visible
+	 * and optional, because the API has no validator for it.
 	 *
 	 * @param array|null $config Field rule config.
 	 * @return array<string,array> Field id => registration options.
@@ -611,12 +625,12 @@ class Checkflow_Fields {
 			if ( $rules ) {
 				// A conditional field is hidden when its conditions do not
 				// match, so it can never be registered as always required.
+				// WooCommerce only enforces a required field from the
+				// schema (an empty value is skipped otherwise), so a
+				// condition it cannot describe cannot require one.
 				$field['required'] = ( $required && $match ) ? $match : false;
 				if ( $unmet ) {
 					$field['hidden'] = $unmet;
-				}
-				if ( ! $match ) {
-					$field['validate_callback'] = self::block_validate_callback( $label, $rules, $required, $type );
 				}
 			} else {
 				$field['required'] = $required;
@@ -675,7 +689,7 @@ class Checkflow_Fields {
 	 *
 	 * Rows are ANDed like every other rule set. A grouped `any`/`none`
 	 * rule set cannot be described by one schema, so `null` is returned
-	 * and the block validates the field on the server instead.
+	 * and the field is registered without the rule.
 	 *
 	 * @param string     $key    Normalized custom field key.
 	 * @param array|null $config Field rule config.
@@ -713,6 +727,11 @@ class Checkflow_Fields {
 	/**
 	 * JSON Schema one condition maps to.
 	 *
+	 * The conditions WooCommerce's checkout document can express are the
+	 * billing address, the cart item count and the cart total (in minor
+	 * units, like the document); a threshold is converted from the base
+	 * currency the rule was written in. Any other source has no schema.
+	 *
 	 * @param array $condition Condition.
 	 * @param array $customs   Registered custom fields.
 	 * @param bool  $invert    Invert the condition (hide when it fails).
@@ -722,6 +741,7 @@ class Checkflow_Fields {
 		$source   = isset( $condition['source'] ) ? (string) $condition['source'] : '';
 		$operator = isset( $condition['operator'] ) ? (string) $condition['operator'] : 'is';
 		$value    = array_key_exists( 'value', $condition ) ? $condition['value'] : '';
+		$numeric  = false;
 
 		$address = array(
 			'geo.country'  => 'country',
@@ -731,8 +751,20 @@ class Checkflow_Fields {
 		);
 
 		if ( isset( $address[ $source ] ) ) {
+			// A field in this plugin is rendered in Order information, so
+			// the checkout document has no dynamic `customer.address`;
+			// the shopper's billing address is the address the context's
+			// `geo.*` sources read.
 			$group = 'customer';
 			$path  = array( 'billing_address', $address[ $source ] );
+		} elseif ( 'cart.items_count' === $source ) {
+			$group   = 'cart';
+			$path    = array( 'items_count' );
+			$numeric = true;
+		} elseif ( 'cart.total' === $source ) {
+			$group   = 'cart';
+			$path    = array( 'totals', 'total_price' );
+			$numeric = true;
 		} elseif ( 0 === strpos( $source, 'data.' ) ) {
 			$key = sanitize_key( substr( $source, 5 ) );
 			$key = 0 === strpos( $key, 'checkflow_' ) ? $key : 'checkflow_' . $key;
@@ -746,38 +778,32 @@ class Checkflow_Fields {
 		}
 
 		if ( $invert ) {
-			$flipped = array( 'is' => 'is_not', 'is_not' => 'is', 'in' => 'not_in', 'not_in' => 'in' );
+			$flipped = array(
+				'is'     => 'is_not',
+				'is_not' => 'is',
+				'in'     => 'not_in',
+				'not_in' => 'in',
+				'gt'     => 'lte',
+				'gte'    => 'lt',
+				'lt'     => 'gte',
+				'lte'    => 'gt',
+			);
 			if ( ! isset( $flipped[ $operator ] ) ) {
 				return null;
 			}
 			$operator = $flipped[ $operator ];
 		}
 
-		switch ( $operator ) {
-			case 'is':
-				$leaf = array( 'const' => self::block_value( $value ) );
-				break;
-			case 'is_not':
-				$leaf = array( 'not' => array( 'const' => self::block_value( $value ) ) );
-				break;
-			case 'in':
-			case 'not_in':
-				$values = array();
-				foreach ( (array) $value as $candidate ) {
-					if ( is_scalar( $candidate ) && '' !== trim( (string) $candidate ) ) {
-						$values[] = self::block_value( $candidate );
-					}
-				}
-				if ( ! $values ) {
-					return null;
-				}
-				$leaf = array( 'enum' => array_values( array_unique( $values ) ) );
-				if ( 'not_in' === $operator ) {
-					$leaf = array( 'not' => $leaf );
-				}
-				break;
-			default:
+		if ( $numeric ) {
+			$value = self::block_numbers( $value, 'cart.total' === $source );
+			if ( null === $value ) {
 				return null;
+			}
+		}
+
+		$leaf = self::block_leaf( $operator, $value, $numeric );
+		if ( ! $leaf ) {
+			return null;
 		}
 
 		$schema = $leaf;
@@ -788,16 +814,106 @@ class Checkflow_Fields {
 	}
 
 	/**
-	 * Normalize a value for a JSON Schema comparison.
+	 * Map the rule operator onto JSON Schema keywords.
 	 *
-	 * @param mixed $value Value.
-	 * @return string
+	 * @param string $operator Operator.
+	 * @param mixed  $value    Normalized value (or values).
+	 * @param bool   $numeric  Whether the compared value is a number.
+	 * @return array|null
 	 */
-	protected static function block_value( $value ) {
-		if ( is_bool( $value ) ) {
-			return $value ? '1' : '0';
+	protected static function block_leaf( $operator, $value, $numeric = false ) {
+		switch ( $operator ) {
+			case 'is':
+				return $numeric ? array( 'const' => (int) $value ) : array( 'const' => (string) $value );
+			case 'is_not':
+				$const = $numeric ? array( 'const' => (int) $value ) : array( 'const' => (string) $value );
+				return array( 'not' => $const );
+			case 'in':
+			case 'not_in':
+				$values = array();
+				foreach ( (array) $value as $candidate ) {
+					if ( is_scalar( $candidate ) && '' !== trim( (string) $candidate ) ) {
+						$values[] = $numeric ? (int) $candidate : (string) $candidate;
+					}
+				}
+				$values = array_values( array_unique( $values ) );
+				if ( ! $values ) {
+					return null;
+				}
+				return 'not_in' === $operator ? array( 'not' => array( 'enum' => $values ) ) : array( 'enum' => $values );
+			case 'gt':
+			case 'gte':
+			case 'lt':
+			case 'lte':
+			case 'between':
+				if ( ! $numeric ) {
+					return null;
+				}
+				if ( 'between' === $operator ) {
+					$bounds = array_values( (array) $value );
+					if ( 2 !== count( $bounds ) ) {
+						return null;
+					}
+					return array( 'minimum' => (int) min( $bounds ), 'maximum' => (int) max( $bounds ) );
+				}
+				return array(
+					'gt'  => array( 'exclusiveMinimum' => (int) $value ),
+					'gte' => array( 'minimum' => (int) $value ),
+					'lt'  => array( 'exclusiveMaximum' => (int) $value ),
+					'lte' => array( 'maximum' => (int) $value ),
+				)[ $operator ];
 		}
-		return is_scalar( $value ) ? (string) $value : '';
+		return null;
+	}
+
+	/**
+	 * Convert a rule threshold into the number the document carries.
+	 *
+	 * The cart total is in the shopper's currency in the checkout
+	 * document and in minor units, so the authored base-currency
+	 * threshold is converted and rounded like the Store API does.
+	 *
+	 * @param mixed $value   Rule value (a list for `between`/`in`).
+	 * @param bool  $amount  Whether the value is a price.
+	 * @return array|int|null
+	 */
+	protected static function block_numbers( $value, $amount ) {
+		if ( is_array( $value ) ) {
+			$values = array();
+			foreach ( $value as $candidate ) {
+				if ( ! is_scalar( $candidate ) || '' === trim( (string) $candidate ) ) {
+					continue;
+				}
+				$values[] = self::block_number( $candidate, $amount );
+			}
+			return $values ? $values : null;
+		}
+		if ( ! is_scalar( $value ) || '' === trim( (string) $value ) ) {
+			return null;
+		}
+		return self::block_number( $value, $amount );
+	}
+
+	/**
+	 * One numeric rule value as a document number.
+	 *
+	 * @param mixed $value  Rule value.
+	 * @param bool  $amount Whether the value is a price.
+	 * @return int
+	 */
+	protected static function block_number( $value, $amount ) {
+		$number = (float) $value;
+		if ( $amount && function_exists( 'checkflow_convert_amount' ) ) {
+			$converted = checkflow_convert_amount( $number, 'offer' );
+			if ( null !== $converted ) {
+				$number = (float) $converted;
+			}
+		}
+		if ( $amount ) {
+			$decimals = function_exists( 'wc_get_price_decimals' ) ? (int) wc_get_price_decimals() : 2;
+			$number   = $number * pow( 10, $decimals );
+		}
+		return (int) round( $number );
 	}
 
 	/**
@@ -844,29 +960,4 @@ class Checkflow_Fields {
 		};
 	}
 
-	/**
-	 * Server-side requirement for a rule the block cannot describe.
-	 *
-	 * @param string $label    Field label.
-	 * @param array  $rules    Conditions the field is shown for.
-	 * @param bool   $required Whether the field is required.
-	 * @param string $type     Registered type.
-	 * @return callable
-	 */
-	protected static function block_validate_callback( $label, $rules, $required, $type ) {
-		return function ( $field_value ) use ( $label, $rules, $required, $type ) {
-			if ( ! $required ) {
-				return;
-			}
-			$context = Checkflow_Conditions::context();
-			if ( ! Checkflow_Conditions::evaluate( array( 'all' => $rules ), $context ) ) {
-				return;
-			}
-			$empty = 'checkbox' === $type ? '1' !== (string) $field_value : '' === trim( (string) $field_value );
-			if ( $empty ) {
-				/* translators: %s checkout field label */
-				return new WP_Error( 'checkflow_field_required', sprintf( __( '%s is required.', 'checkflow' ), $label ) );
-			}
-		};
-	}
 }
