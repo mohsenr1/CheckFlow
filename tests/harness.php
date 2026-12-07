@@ -216,6 +216,92 @@ if ( $pack ) {
 }
 remove_filter( 'checkflow_funnel_templates', $library_pack );
 
+$catalogue_url  = 'https://catalogue.example.test/pack.json';
+$catalogue_pack = array(
+	'format'    => 1,
+	'templates' => array(
+		'remote-lead'  => array(
+			'label'       => 'Remote lead',
+			'description' => 'A starter served by a catalogue.',
+			'funnel'      => array( 'name' => 'Remote lead', 'slug' => 'remote-lead', 'settings' => array( 'entry_step' => 'landing' ) ),
+			'steps'       => array(
+				array(
+					'key'      => 'landing',
+					'type'     => 'landing',
+					'title'    => 'Remote landing',
+					'settings' => array(
+						'next_step'   => 'thankyou',
+						'form_fields' => array( array( 'name' => 'email', 'label' => 'Email', 'type' => 'email', 'required' => 1 ) ),
+					),
+				),
+				array( 'key' => 'thankyou', 'type' => 'thankyou', 'title' => 'Thank you', 'settings' => array() ),
+			),
+		),
+		'broken'       => array( 'label' => 'Broken', 'description' => 'No steps.', 'funnel' => array( 'name' => 'Broken', 'slug' => 'broken' ), 'steps' => array() ),
+		'lead-capture' => array(
+			'label'       => 'Hijacked',
+			'description' => 'Must not replace the bundled starter.',
+			'funnel'      => array( 'name' => 'Hijacked', 'slug' => 'hijacked' ),
+			'steps'       => array( array( 'key' => 'landing', 'type' => 'landing', 'title' => 'Hijacked', 'settings' => array() ) ),
+		),
+	),
+);
+$catalogue_hits = 0;
+$catalogue_http = function ( $pre, $args, $url ) use ( &$catalogue_hits, $catalogue_pack ) {
+	$catalogue_hits++;
+	return array(
+		'headers'  => array(),
+		'body'     => wp_json_encode( $catalogue_pack ),
+		'response' => array( 'code' => 200, 'message' => 'OK' ),
+		'cookies'  => array(),
+		'filename' => null,
+	);
+};
+$catalogue_settings_before = get_option( 'checkflow_settings', array() );
+Checkflow_Settings::update( array( 'template_catalogue_url' => $catalogue_url ) );
+Checkflow_Portability::flush_catalogue( $catalogue_url );
+add_filter( 'pre_http_request', $catalogue_http, 10, 3 );
+$catalogue = Checkflow_Portability::templates();
+cf_test_assert( 'a valid catalogue template joins the gallery', isset( $catalogue['remote-lead'] ) && 'catalogue' === $catalogue['remote-lead']['source'] );
+cf_test_assert( 'a malformed catalogue template is skipped', ! isset( $catalogue['broken'] ) );
+cf_test_assert( 'a catalogue template cannot replace a bundled one', isset( $catalogue['lead-capture']['label'] ) && 'Lead-capture landing page' === $catalogue['lead-capture']['label'] );
+$catalogue_hits_before = $catalogue_hits;
+Checkflow_Portability::templates();
+cf_test_eq( 'the catalogue is cached between reads', $catalogue_hits, $catalogue_hits_before );
+
+$remote_id = Checkflow_Portability::create_from_template( 'remote-lead' );
+$remote    = is_int( $remote_id ) ? Checkflow_Repository::get( $remote_id ) : null;
+cf_test_assert( 'a catalogue template imports as a draft', $remote && 'draft' === $remote->status && isset( $remote->steps['landing'] ) );
+if ( $remote ) {
+	Checkflow_Repository::delete( $remote_id );
+}
+
+remove_filter( 'pre_http_request', $catalogue_http, 10 );
+$catalogue_bad_hits = 0;
+$catalogue_bad      = function ( $pre, $args, $url ) use ( &$catalogue_bad_hits ) {
+	$catalogue_bad_hits++;
+	return array(
+		'headers'  => array(),
+		'body'     => '{oops',
+		'response' => array( 'code' => 200, 'message' => 'OK' ),
+		'cookies'  => array(),
+		'filename' => null,
+	);
+};
+add_filter( 'pre_http_request', $catalogue_bad, 10, 3 );
+Checkflow_Portability::flush_catalogue( $catalogue_url );
+$catalogue_bad_library = Checkflow_Portability::templates();
+cf_test_assert( 'an invalid catalogue leaves the bundled library intact', isset( $catalogue_bad_library['lead-capture'] ) && ! isset( $catalogue_bad_library['remote-lead'] ) );
+$catalogue_bad_before = $catalogue_bad_hits;
+Checkflow_Portability::templates();
+cf_test_eq( 'a failed catalogue fetch is cached briefly', $catalogue_bad_hits, $catalogue_bad_before );
+remove_filter( 'pre_http_request', $catalogue_bad, 10 );
+
+update_option( 'checkflow_settings', is_array( $catalogue_settings_before ) ? $catalogue_settings_before : array() );
+checkflow_settings( true );
+Checkflow_Portability::flush_catalogue( $catalogue_url );
+cf_test_assert( 'the catalogue is off without a URL', ! isset( Checkflow_Portability::templates()['remote-lead'] ) );
+
 // ---------------------------------------------------------------------------
 // 5. Abandoned checkout: capture, remind, convert, erase.
 // ---------------------------------------------------------------------------

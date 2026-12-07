@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.10.0
+Stable tag: 0.10.1
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -30,7 +30,7 @@ Checkflow turns the WooCommerce cart → checkout → thank-you flow into an edi
 * **Branch email destinations** — a branch can email the lead to your CRM or inbox as well as post a webhook, with `{{step}}`, `{{funnel}}` and `{{data.key}}` tokens in the subject and body; the same tokens feed both.
 * **Rule tester** — “Test show rules” and “Test skip rules” in a step’s Conditions evaluate the rules you are editing against the current request, before the funnel is saved.
 * **Scheduled variants** — give an A/B variant a start and end date so a test can run for a fixed window.
-* **Funnel export and import** — move a journey between staging and live as one JSON file, or start from the template library: three checkout starters plus lead-capture, webinar and waitlist starters, with a filter template packs use to add their own.
+* **Funnel export and import** — move a journey between staging and live as one JSON file, or start from the template library: three checkout starters plus lead-capture, webinar and waitlist starters, with a filter template packs use to add their own, or a template-pack URL that is fetched, validated and cached.
 * **Traffic-source attribution** — the first visit's `utm_source`/`utm_medium` or external referrer is remembered for 30 days, recorded on every event, reported as revenue per source, and available to rules as `visitor.source`.
 
 == Installation ==
@@ -70,6 +70,10 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed) and captured checkout carts. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.1 =
+* Template catalogue: set a version 1 template-pack URL under Checkflow → Settings → Template catalogue and its valid templates appear in the Funnels gallery next to the bundled ones, marked “Catalogue”. Malformed entries are skipped, bundled ids always win, and packs import as drafts through the same path as starters.
+* The pack is cached for 12 hours and a failed fetch for 15 minutes, so a slow or broken catalogue does not delay every Funnels screen. Changing the URL clears the old and new caches.
 
 = 0.10.0 =
 * Template library: starting a funnel now shows every starter as a card with its description, step chain and a “Use this template” button, above the JSON/file import.

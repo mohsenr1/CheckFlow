@@ -285,12 +285,12 @@ draws the dashed bypass a skip rule creates.
 **Statistics** — KPI cards, per-step tables, per-variant traffic bars, CVR,
 uplift and confidence.
 **Settings** — SMS gateway (log/HTTP) with header+body templates, JWT config,
-guest email domain, retention, data deletion.
+guest email domain, retention, data deletion, template catalogue URL.
 
 ## 12. Extension points
 
 `checkflow_sms_send`, `checkflow_auth_providers`, `checkflow_condition_sources`,
-`checkflow_funnel_templates`,
+`checkflow_funnel_templates`, `checkflow_catalogue_ttl`,
 `checkflow_condition_context`, `checkflow_step_types` (filter) and
 `checkflow_register_step_type()` (function), `checkflow_verify_sso`,
 `checkflow_require_email_on_signup`, `checkflow_charge_upsell` (action),
@@ -731,8 +731,9 @@ classic checkout, because that API only adds fields (§26).
 
 * A hosted funnel templates marketplace. The template library (0.10.0)
   ships the gallery, three more starters and the `checkflow_funnel_templates`
-  filter a pack registers through; browsing and installing packs from a
-  remote catalogue is still to come.
+  filter a pack registers through; 0.10.1 adds the remote catalogue, where a
+  configurable pack URL is fetched, validated and cached and its templates
+  join the gallery. A hosted, browsable marketplace front end is still to come.
 * AI copy variants (needs an external model; step copy is written by hand).
 * One-click post-purchase charging per gateway (`checkflow_charge_upsell`
   exists; each gateway still has to implement the charge).
@@ -743,8 +744,8 @@ classic checkout, because that API only adds fields (§26).
 Shipped from this list: add-on step types and self-stopping experiments
 in 0.9.0, audience segments in 0.9.4, branch email destinations and the
 editor rule tester in 0.9.5, store-wide audience segments in 0.9.6, the segment blast radius in 0.9.7, the segment review in 0.9.8, the custom
-and conditional checkout fields in the Checkout block in 0.9.9, and the template
-library in 0.10.0.
+and conditional checkout fields in the Checkout block in 0.9.9, the template
+library in 0.10.0, and the remote template catalogue in 0.10.1.
 
 Branch email destinations and the editor rule tester were re-verified after
 the interrupted turn: `php -l` is clean on the touched PHP files,
@@ -993,11 +994,52 @@ Three starters join the three checkout templates:
 
 They use only the plugin's own landing forms and thank-you steps, so a store
 that sells nothing (or sells elsewhere) can still run a funnel, and a checkout
-template is not the only starting point. The remote marketplace catalogue is
-not implemented: the filter is the seam a hosted pack would use, and a pack's
-templates still import through `import_funnel()`.
+template is not the only starting point. The remote marketplace catalogue
+followed in 0.10.1 (§28); a pack's templates import through `import_funnel()`.
 
 The harness proves the library shape (every template has a label, description,
 funnel and keyed/typed steps), that lead-capture imports a landing step with
 an email field and a thank-you step, and that the filter can add a template
 that then imports.
+
+## 28. 0.10.1 — phase 4: the remote catalogue
+
+The Funnels gallery can now read a template pack from a URL set under
+Checkflow → Settings → Template catalogue. The pack is one JSON document:
+
+```json
+{
+  "format": 1,
+  "templates": {
+    "remote-lead": {
+      "label": "Remote lead",
+      "description": "A starter served by a catalogue.",
+      "funnel": { "name": "Remote lead", "slug": "remote-lead", "settings": {} },
+      "steps": [
+        { "key": "landing", "type": "landing", "title": "Landing", "settings": {} }
+      ]
+    }
+  }
+}
+```
+
+`Checkflow_Portability::templates()` merges the pack after its bundled and
+filtered map, so an id that already exists keeps the existing template and a
+remote pack cannot shadow a starter or an add-on. Every entry is checked for a
+string label and description, a non-empty funnel, and unique lower-case step
+keys with a type; malformed entries are skipped rather than shown or imported.
+Labels are sanitized, and the import path sanitizes settings as before.
+
+A successful fetch is cached in a transient for 12 hours (filter
+`checkflow_catalogue_ttl` changes that), while a failed or invalid pack is
+cached empty for 15 minutes so a broken URL does not delay every Funnels load.
+Changing the URL clears the old and new caches. The settings field only accepts
+HTTP(S) URLs; an empty value turns the catalogue off. Catalogue cards carry a
+“Catalogue” badge, and `create_from_template()` imports them through the same
+draft-funnel path as the bundled starters.
+
+The harness mocks the HTTP request and proves that a valid pack joins the
+gallery, a malformed entry is skipped, a bundled id wins, the result is cached
+between reads, a catalogue template imports as a draft, an invalid pack leaves
+the library intact, its failure is cached, and an empty URL turns the
+catalogue off.

@@ -425,8 +425,186 @@ class Checkflow_Portability {
 		);
 
 		$templates = apply_filters( 'checkflow_funnel_templates', $templates );
+		if ( ! is_array( $templates ) ) {
+			$templates = array();
+		}
 
-		return is_array( $templates ) ? $templates : array();
+		// A catalogue entry never replaces a bundled or filtered starter.
+		return $templates + self::catalogue_templates();
+	}
+
+	/**
+	 * Templates from the configured remote pack.
+	 *
+	 * The URL is merchant-owned, so it is read from settings. Only valid
+	 * entries are cached, and a failed fetch is cached briefly so a broken
+	 * URL does not slow every Funnels screen load.
+	 *
+	 * @return array[]
+	 */
+	public static function catalogue_templates() {
+		$configured = checkflow_setting( 'template_catalogue_url', '' );
+		$url        = is_string( $configured ) ? trim( $configured ) : '';
+		if ( '' === $url || ! preg_match( '#^https?://#i', $url ) ) {
+			return array();
+		}
+		$url = esc_url_raw( $url );
+		if ( '' === $url ) {
+			return array();
+		}
+
+		$key    = 'checkflow_catalogue_' . md5( $url );
+		$cached = get_transient( $key );
+		if ( is_array( $cached ) ) {
+			return $cached;
+		}
+
+		$templates = self::fetch_catalogue( $url );
+		if ( is_wp_error( $templates ) ) {
+			set_transient( $key, array(), 15 * MINUTE_IN_SECONDS );
+			return array();
+		}
+
+		$ttl = (int) apply_filters( 'checkflow_catalogue_ttl', 12 * HOUR_IN_SECONDS );
+		set_transient( $key, $templates, max( 60, $ttl ) );
+
+		return $templates;
+	}
+
+	/**
+	 * Drop the cached pack for a URL.
+	 *
+	 * @param string|null $url URL; the configured one when null.
+	 * @return void
+	 */
+	public static function flush_catalogue( $url = null ) {
+		if ( null === $url ) {
+			$url = checkflow_setting( 'template_catalogue_url', '' );
+		}
+		$url = is_string( $url ) ? trim( $url ) : '';
+		if ( '' === $url ) {
+			return;
+		}
+		delete_transient( 'checkflow_catalogue_' . md5( esc_url_raw( $url ) ) );
+	}
+
+	/**
+	 * Fetch one remote pack.
+	 *
+	 * @param string $url Catalogue URL.
+	 * @return array|WP_Error
+	 */
+	protected static function fetch_catalogue( $url ) {
+		$response = wp_remote_get(
+			$url,
+			array(
+				'timeout'     => 10,
+				'redirection' => 3,
+				'headers'     => array( 'Accept' => 'application/json' ),
+				'user-agent'  => 'Checkflow/' . CHECKFLOW_VERSION,
+			)
+		);
+		if ( is_wp_error( $response ) ) {
+			return $response;
+		}
+
+		$code = (int) wp_remote_retrieve_response_code( $response );
+		if ( 200 !== $code ) {
+			return new WP_Error(
+				'checkflow_catalogue_http',
+				sprintf(
+					/* translators: %d HTTP status code */
+					__( 'The template catalogue returned HTTP %d.', 'checkflow' ),
+					$code
+				)
+			);
+		}
+
+		$body = (string) wp_remote_retrieve_body( $response );
+		if ( strlen( $body ) > 524288 ) {
+			return new WP_Error( 'checkflow_catalogue_size', __( 'The template catalogue is too large.', 'checkflow' ) );
+		}
+
+		$pack = json_decode( $body, true, 10 );
+		if ( ! is_array( $pack ) ) {
+			return new WP_Error( 'checkflow_catalogue_json', __( 'The template catalogue is not valid JSON.', 'checkflow' ) );
+		}
+
+		return self::parse_catalogue( $pack );
+	}
+
+	/**
+	 * Validate a decoded pack and keep its usable templates.
+	 *
+	 * @param array $pack Decoded pack.
+	 * @return array|WP_Error
+	 */
+	protected static function parse_catalogue( $pack ) {
+		if ( ! isset( $pack['format'] ) || 1 !== (int) $pack['format'] || empty( $pack['templates'] ) || ! is_array( $pack['templates'] ) ) {
+			return new WP_Error( 'checkflow_catalogue_shape', __( 'That URL is not a version 1 Checkflow template pack.', 'checkflow' ) );
+		}
+
+		$templates = array();
+		$count     = 0;
+		foreach ( $pack['templates'] as $id => $template ) {
+			if ( ++$count > 100 ) {
+				break;
+			}
+			$id = (string) $id;
+			if ( '' === $id || $id !== sanitize_key( $id ) || strlen( $id ) > 64 || ! self::is_valid_template( $template ) ) {
+				continue;
+			}
+			$template['label']       = sanitize_text_field( $template['label'] );
+			$template['description'] = sanitize_text_field( $template['description'] );
+			if ( '' === $template['label'] || '' === $template['description'] ) {
+				continue;
+			}
+			$template['source']      = 'catalogue';
+			$templates[ $id ]        = $template;
+		}
+
+		if ( ! $templates ) {
+			return new WP_Error( 'checkflow_catalogue_empty', __( 'The template catalogue has no valid templates.', 'checkflow' ) );
+		}
+
+		return $templates;
+	}
+
+	/**
+	 * Whether a template can be shown in the gallery and imported.
+	 *
+	 * @param mixed $template Template definition.
+	 * @return bool
+	 */
+	protected static function is_valid_template( $template ) {
+		if (
+			! is_array( $template )
+			|| ! isset( $template['label'], $template['description'], $template['funnel'], $template['steps'] )
+			|| ! is_string( $template['label'] )
+			|| '' === trim( $template['label'] )
+			|| ! is_string( $template['description'] )
+			|| '' === trim( $template['description'] )
+			|| ! is_array( $template['funnel'] )
+			|| ! $template['funnel']
+			|| ! is_array( $template['steps'] )
+			|| ! $template['steps']
+		) {
+			return false;
+		}
+
+		$keys = array();
+		foreach ( $template['steps'] as $step ) {
+			if ( ! is_array( $step ) || empty( $step['key'] ) || empty( $step['type'] ) || ! is_string( $step['key'] ) || ! is_string( $step['type'] ) ) {
+				return false;
+			}
+			$key = sanitize_key( $step['key'] );
+			if ( '' === $key || $key !== $step['key'] || isset( $keys[ $key ] ) ) {
+				return false;
+			}
+			$keys[ $key ] = true;
+		}
+
+		return true;
 	}
 
 	/**

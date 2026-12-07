@@ -311,6 +311,9 @@ class Checkflow_Admin {
 						<?php foreach ( Checkflow_Portability::templates() as $template_id => $template ) : ?>
 							<div class="checkflow-template">
 								<h3><?php echo esc_html( isset( $template['label'] ) ? $template['label'] : $template_id ); ?></h3>
+								<?php if ( isset( $template['source'] ) && 'catalogue' === $template['source'] ) : ?>
+									<p><span class="checkflow-pill"><?php esc_html_e( 'Catalogue', 'checkflow' ); ?></span></p>
+								<?php endif; ?>
 								<p class="description"><?php echo esc_html( isset( $template['description'] ) ? $template['description'] : '' ); ?></p>
 								<p class="checkflow-mono"><?php echo esc_html( self::template_steps( $template ) ); ?></p>
 								<button class="button" type="submit" name="checkflow_template" value="<?php echo esc_attr( $template_id ); ?>"><?php esc_html_e( 'Use this template', 'checkflow' ); ?></button>
@@ -3040,6 +3043,16 @@ class Checkflow_Admin {
 				</div>
 
 				<div class="checkflow-card">
+					<h2><span class="dashicons dashicons-cloud" aria-hidden="true"></span> <?php esc_html_e( 'Template catalogue', 'checkflow' ); ?></h2>
+					<div class="checkflow-grid">
+						<label><?php esc_html_e( 'Catalogue URL', 'checkflow' ); ?>
+							<input type="url" name="settings[template_catalogue_url]" value="<?php echo esc_attr( $settings['template_catalogue_url'] ); ?>" placeholder="https://example.com/checkflow-templates.json">
+						</label>
+					</div>
+					<p class="description"><?php esc_html_e( 'A template pack is a JSON document shaped like {"format":1,"templates":{"id":{"label":"…","description":"…","funnel":{…},"steps":[…]}}}. Its valid templates appear in the Funnels library next to the bundled ones and import as drafts; an id that already exists keeps the existing template. The response is cached for 12 hours. Leave empty to use only bundled templates.', 'checkflow' ); ?></p>
+				</div>
+
+				<div class="checkflow-card">
 					<h2><span class="dashicons dashicons-database" aria-hidden="true"></span> <?php esc_html_e( 'Data', 'checkflow' ); ?></h2>
 					<div class="checkflow-grid">
 						<label><?php esc_html_e( 'Guest email domain', 'checkflow' ); ?>
@@ -3305,6 +3318,13 @@ class Checkflow_Admin {
 		$input  = isset( $_POST['settings'] ) ? (array) wp_unslash( $_POST['settings'] ) : array();
 		$errors = array();
 
+		$catalogue_url = isset( $input['template_catalogue_url'] ) && is_string( $input['template_catalogue_url'] ) ? trim( $input['template_catalogue_url'] ) : '';
+		if ( '' !== $catalogue_url && ! preg_match( '#^https?://#i', $catalogue_url ) ) {
+			$errors[]      = __( 'The template catalogue URL must start with http:// or https://.', 'checkflow' );
+			$catalogue_url = '';
+		}
+		$previous_catalogue_url = (string) checkflow_setting( 'template_catalogue_url', '' );
+
 		$values = array(
 			'segments'             => self::parse_segments( isset( $_POST['segments'] ) ? (array) wp_unslash( $_POST['segments'] ) : array(), $errors ),
 			'sms_gateway'          => isset( $input['sms_gateway'] ) ? sanitize_key( $input['sms_gateway'] ) : 'log',
@@ -3341,6 +3361,7 @@ class Checkflow_Admin {
 			'invoice_show_logo'    => ! empty( $input['invoice_show_logo'] ) ? 1 : 0,
 			'invoice_show_sku'     => ! empty( $input['invoice_show_sku'] ) ? 1 : 0,
 						'delete_data'          => ! empty( $input['delete_data'] ) ? 1 : 0,
+			'template_catalogue_url' => esc_url_raw( $catalogue_url ),
 			);
 
 		if ( $errors ) {
@@ -3357,6 +3378,10 @@ class Checkflow_Admin {
 		}
 
 		Checkflow_Settings::update( $values );
+		if ( $previous_catalogue_url !== $values['template_catalogue_url'] ) {
+			Checkflow_Portability::flush_catalogue( $previous_catalogue_url );
+			Checkflow_Portability::flush_catalogue( $values['template_catalogue_url'] );
+		}
 		if ( ! empty( $values['sms_preset'] ) ) {
 			Checkflow_Sms::apply_preset( $values['sms_preset'] );
 		}
