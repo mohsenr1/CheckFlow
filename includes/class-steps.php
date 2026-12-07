@@ -102,6 +102,24 @@ class Checkflow_Steps {
 	}
 
 	/**
+	 * Whether the step shell should show the secure-checkout footer.
+	 *
+	 * A landing or custom step never processes a checkout, and a funnel
+	 * without a checkout step never creates an order. Both keep the footer
+	 * out so a free-guide form does not promise a secure checkout.
+	 *
+	 * @param Checkflow_Funnel $funnel Funnel.
+	 * @param Checkflow_Step   $step   Step.
+	 * @return bool
+	 */
+	public static function shows_secure_footer( $funnel, $step ) {
+		if ( ! $funnel || ! $step ) {
+			return false;
+		}
+		return Checkflow_Step_Types::uses_commerce( $step->type ) && (bool) $funnel->step_of_type( 'checkout' );
+	}
+
+	/**
 	 * Default commerce component for a step type.
 	 *
 	 * @param Checkflow_Step   $step     Step.

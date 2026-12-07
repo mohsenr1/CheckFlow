@@ -491,7 +491,7 @@ msgstr ""
 msgid "Branches, webhooks & custom code"
 msgstr ""
 
-#: includes/class-steps.php:124
+#: includes/class-steps.php:142
 msgid "Browse products"
 msgstr ""
 
@@ -741,7 +741,7 @@ msgstr ""
 msgid "Continue shopping"
 msgstr ""
 
-#: includes/class-steps.php:234
+#: includes/class-steps.php:257
 msgid "Continue to %s"
 msgstr ""
 
@@ -1754,7 +1754,7 @@ msgstr ""
 msgid "Order"
 msgstr ""
 
-#: includes/class-steps.php:197
+#: includes/class-steps.php:220
 msgid "Order #%s"
 msgstr ""
 
@@ -1897,7 +1897,7 @@ msgstr ""
 msgid "Preview mode is on, so nothing was ordered or paid. <a href=\"%s\">Turn preview off</a> to check out for real."
 msgstr ""
 
-#: includes/class-steps.php:237
+#: includes/class-steps.php:260
 msgid "Preview mode places no order. Continue to the next step of the saved journey instead."
 msgstr ""
 
@@ -2176,7 +2176,7 @@ msgstr ""
 msgid "Saving…"
 msgstr ""
 
-#: templates/shell.php:32
+#: templates/shell.php:33
 msgid "Secure checkout · encrypted connection"
 msgstr ""
 
@@ -2561,7 +2561,7 @@ msgstr ""
 msgid "Thank you for shopping at %s"
 msgstr ""
 
-#: includes/class-steps.php:196
+#: includes/class-steps.php:219
 msgid "Thank you. Your order is confirmed."
 msgstr ""
 
@@ -3018,7 +3018,7 @@ msgstr ""
 msgid "Waitlist with a survey"
 msgstr ""
 
-#: includes/class-steps.php:190
+#: includes/class-steps.php:213
 msgid "We could not find that order. If you just paid, check your email for the receipt."
 msgstr ""
 
@@ -3114,7 +3114,7 @@ msgstr ""
 msgid "Your cart"
 msgstr ""
 
-#: includes/class-steps.php:124
+#: includes/class-steps.php:142
 msgid "Your cart is empty."
 msgstr ""
 

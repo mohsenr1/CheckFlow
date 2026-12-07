@@ -27,9 +27,11 @@ $progress = ! empty( $args['progress'] );
 			<?php echo $content; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 		</div>
 
-		<p class="checkflow__secure">
-			<span class="dashicons dashicons-shield-alt" aria-hidden="true"></span>
-			<?php esc_html_e( 'Secure checkout · encrypted connection', 'checkflow' ); ?>
-		</p>
+		<?php if ( Checkflow_Steps::shows_secure_footer( $funnel, $step ) ) : ?>
+			<p class="checkflow__secure">
+				<span class="dashicons dashicons-shield-alt" aria-hidden="true"></span>
+				<?php esc_html_e( 'Secure checkout · encrypted connection', 'checkflow' ); ?>
+			</p>
+		<?php endif; ?>
 	</div>
 </div>
