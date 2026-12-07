@@ -535,7 +535,7 @@ class Checkflow_Portability {
 			return new WP_Error( 'checkflow_catalogue_size', __( 'The template catalogue is too large.', 'checkflow' ) );
 		}
 
-		$pack = json_decode( $body, true, 10 );
+		$pack = json_decode( $body, true, 512 );
 		if ( ! is_array( $pack ) ) {
 			return new WP_Error( 'checkflow_catalogue_json', __( 'The template catalogue is not valid JSON.', 'checkflow' ) );
 		}

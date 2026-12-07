@@ -246,6 +246,37 @@ $catalogue_pack = array(
 				array( 'key' => 'thankyou', 'type' => 'thankyou', 'title' => 'Thank you', 'settings' => array() ),
 			),
 		),
+		'nested-rules' => array(
+			'label'       => 'Nested rules',
+			'description' => 'A catalogue starter with a nested branch rule.',
+			'funnel'      => array( 'name' => 'Nested rules', 'slug' => 'nested-rules', 'settings' => array( 'entry_step' => 'landing' ) ),
+			'steps'       => array(
+				array(
+					'key'      => 'landing',
+					'type'     => 'landing',
+					'title'    => 'Nested landing',
+					'settings' => array(
+						'next_step' => 'thankyou',
+						'branches'  => array(
+							array(
+								'notify_email' => 'nested@example.com',
+								'rules'        => array(
+									'all' => array(
+										array(
+											'any' => array(
+												array( 'source' => 'cart.total', 'operator' => 'gte', 'value' => 100 ),
+												array( 'source' => 'customer.country', 'operator' => 'is', 'value' => 'US' ),
+											),
+										),
+									),
+								),
+							),
+						),
+					),
+				),
+				array( 'key' => 'thankyou', 'type' => 'thankyou', 'title' => 'Thank you', 'settings' => array() ),
+			),
+		),
 		'broken'       => array( 'label' => 'Broken', 'description' => 'No steps.', 'funnel' => array( 'name' => 'Broken', 'slug' => 'broken' ), 'steps' => array() ),
 		'lead-capture' => array(
 			'label'       => 'Hijacked',
@@ -272,6 +303,10 @@ Checkflow_Portability::flush_catalogue( $catalogue_url );
 add_filter( 'pre_http_request', $catalogue_http, 10, 3 );
 $catalogue = Checkflow_Portability::templates();
 cf_test_assert( 'a valid catalogue template joins the gallery', isset( $catalogue['remote-lead'] ) && 'catalogue' === $catalogue['remote-lead']['source'] );
+cf_test_assert(
+	'a catalogue template with a nested branch rule is kept',
+	isset( $catalogue['nested-rules']['steps'][0]['settings']['branches'][0]['rules']['all'][0]['any'] )
+);
 cf_test_assert( 'a malformed catalogue template is skipped', ! isset( $catalogue['broken'] ) );
 cf_test_assert( 'a catalogue template cannot replace a bundled one', isset( $catalogue['lead-capture']['label'] ) && 'Lead-capture landing page' === $catalogue['lead-capture']['label'] );
 $catalogue_hits_before = $catalogue_hits;
