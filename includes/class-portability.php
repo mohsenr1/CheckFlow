@@ -318,6 +318,16 @@ class Checkflow_Portability {
 						'settings' => array(
 							'next_step'   => 'thankyou',
 							'body'        => '<h2>Get the free guide</h2><p>Tell us where to send it and the download link will arrive by email.</p>',
+							// Keep a copy outside the WooCommerce session: every lead is
+							// emailed to the store admin so a cleared session or browser
+							// does not lose it. A branch with no conditions always matches.
+							'branches'    => array(
+								array(
+									'label'        => __( 'Email every new lead to the store admin', 'checkflow' ),
+									'rules'        => array(),
+									'notify_email' => (string) get_option( 'admin_email' ),
+								),
+							),
 							'form_fields' => array(
 								$email,
 							),

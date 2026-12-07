@@ -136,7 +136,7 @@ class Checkflow_Branches {
 	 * @return void
 	 */
 	public static function handle_incoming() {
-		if ( is_admin() || wp_doing_ajax() ) {
+		if ( is_admin() || wp_doing_ajax() || checkflow_is_preview_request() ) {
 			return;
 		}
 		$funnel = Checkflow_Resolver::funnel();
