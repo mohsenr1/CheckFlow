@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.10.7
+Stable tag: 0.10.8
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -70,6 +70,10 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed) and captured checkout carts. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.8 =
+* Feature: invoices can be downloaded as a server-generated PDF, with the order, billing and shipping details, line items, totals, note and footer from Settings → Invoice. The download is protected by the order key, the order's customer or a store manager.
+* Feature: a post-purchase offer can request a charge on the saved payment method. The offer editor has a “Charge the saved payment method after purchase” checkbox; gateways implement `checkflow_charge_upsell` and mark the order meta `_checkflow_offer_charge` as charged or failed.
 
 = 0.10.7 =
 * Fix: when a branch lead email is rejected by wp_mail(), the failure and the submitted lead data are kept under Checkflow → Health and in the Checkflow log instead of being lost.
@@ -140,7 +144,7 @@ Checkflow stores an anonymous visitor identifier, funnel and variant assignments
 * **Conditions cover every step and field.** Each step has its own Conditions panel with two plain-language lists: “Skip this step when…” (a matching rule removes the step from the journey) and “Show this step only when…” (every rule must match). Both read `data.<field>` from answers captured on any earlier step, so “if plan is free, skip the upsell” is a single rule. `skip_conditions` is evaluated in `Checkflow_Conditions::step_matches()` before the show rules.
 * **The diagram shows the rules.** A conditional step shows its first rule as a badge (hover for all), and a skip rule draws the dashed bypass it creates from the previous step to the step after, labelled with the rule.
 * **Less typing everywhere.** Next step, entry step, branch targets and offer accept/decline are step dropdowns; payment/shipping targets are a multi-select of the store's real gateways and rates; the step key fills itself from the title until edited; step content has one-click shortcode chips.
-* **Invoice shortcodes and designer.** `[checkflow_invoice]` renders a printable invoice for the current order (thank-you or order-received), with `[checkflow_invoice_button]` for the button alone. Settings → Invoice sets the heading, accent colour, footer, note, logo and SKU visibility; the script prints only the invoice, so the shopper can save it as PDF. Access is limited to the order key, the order's customer, or a store manager.
+* **Invoice shortcodes and designer.** `[checkflow_invoice]` renders a printable invoice for the current order (thank-you or order-received), with `[checkflow_invoice_button]` for the button alone. Settings → Invoice sets the heading, accent colour, footer, note, logo and SKU visibility; the print action saves the invoice as PDF, and the Download PDF action generates one on the server. Access is limited to the order key, the order's customer, or a store manager.
 * Fixed the field-condition hint: checkout fields are read as `data.billing_company`, and the picker now emits that form.
 
 = 0.6.3 =

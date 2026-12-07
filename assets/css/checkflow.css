@@ -1005,6 +1005,9 @@
 }
 
 .checkflow-invoice__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
 	margin: 14px 0 0;
 }
 

@@ -24,6 +24,8 @@ class Checkflow_Invoice {
 	public static function boot() {
 		add_shortcode( 'checkflow_invoice', array( __CLASS__, 'shortcode' ) );
 		add_shortcode( 'checkflow_invoice_button', array( __CLASS__, 'button_shortcode' ) );
+		add_action( 'admin_post_checkflow_invoice_pdf', array( __CLASS__, 'download_pdf' ) );
+		add_action( 'admin_post_nopriv_checkflow_invoice_pdf', array( __CLASS__, 'download_pdf' ) );
 	}
 
 	/**
@@ -278,7 +280,7 @@ class Checkflow_Invoice {
 			</div>
 
 			<?php if ( 'yes' === $atts['button'] ) : ?>
-				<?php echo self::button_html( __( 'Download / print invoice', 'checkflow' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+				<?php echo self::button_html( __( 'Download / print invoice', 'checkflow' ), '', $order ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 			<?php endif; ?>
 		</div>
 		<?php
@@ -288,14 +290,21 @@ class Checkflow_Invoice {
 	/**
 	 * Print button markup.
 	 *
-	 * @param string $label Button label.
-	 * @param string $class Extra class.
+	 * @param string        $label Button label.
+	 * @param string        $class Extra class.
+	 * @param WC_Order|null $order Order for the server-side PDF link.
 	 * @return string
 	 */
-	public static function button_html( $label, $class = '' ) {
-		return '<p class="checkflow-invoice__actions"><button type="button" class="checkflow-btn checkflow-btn--primary checkflow-invoice__print ' . esc_attr( $class ) . '" data-checkflow-invoice-print>' .
+	public static function button_html( $label, $class = '', $order = null ) {
+		$html = '<p class="checkflow-invoice__actions"><button type="button" class="checkflow-btn checkflow-btn--primary checkflow-invoice__print ' . esc_attr( $class ) . '" data-checkflow-invoice-print>' .
 			'<span class="dashicons dashicons-download" aria-hidden="true"></span> ' . esc_html( $label ) .
-			'</button></p>';
+			'</button>';
+		if ( $order ) {
+			$html .= '<a class="checkflow-btn checkflow-btn--secondary checkflow-invoice__pdf" href="' . esc_url( self::pdf_url( $order ) ) . '">' .
+				'<span class="dashicons dashicons-media-document" aria-hidden="true"></span> ' . esc_html__( 'Download PDF', 'checkflow' ) .
+				'</a>';
+		}
+		return $html . '</p>';
 	}
 
 	/**
@@ -314,10 +323,331 @@ class Checkflow_Invoice {
 			$atts,
 			'checkflow_invoice_button'
 		);
-		if ( ! self::order( $atts['order'] ? sanitize_text_field( $atts['order'] ) : '' ) ) {
+		$order = self::order( $atts['order'] ? sanitize_text_field( $atts['order'] ) : '' );
+		if ( ! $order ) {
 			return '';
 		}
 		wp_enqueue_script( 'checkflow-invoice', CHECKFLOW_URL . 'assets/js/invoice.js', array(), CHECKFLOW_VERSION, true );
-		return self::button_html( $atts['label'], $atts['class'] );
+		return self::button_html( $atts['label'], $atts['class'], $order );
+	}
+
+	/**
+	 * URL that generates the PDF for an order.
+	 *
+	 * The order key is the same secret WooCommerce uses for the thank-you and
+	 * order-pay pages, so no extra login or nonce is needed for guests.
+	 *
+	 * @param WC_Order $order Order.
+	 * @return string
+	 */
+	public static function pdf_url( $order ) {
+		return add_query_arg(
+			array(
+				'action' => 'checkflow_invoice_pdf',
+				'order'  => $order->get_id(),
+				'key'    => $order->get_order_key(),
+			),
+			admin_url( 'admin-post.php' )
+		);
+	}
+
+	/**
+	 * Stream an invoice PDF for the order in the request.
+	 *
+	 * @return void
+	 */
+	public static function download_pdf() {
+		$order_id = isset( $_GET['order'] ) ? absint( $_GET['order'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$key      = isset( $_GET['key'] ) ? sanitize_text_field( wp_unslash( $_GET['key'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$order    = $order_id ? wc_get_order( $order_id ) : null;
+
+		if ( ! $order || ! self::can_view( $order, $key ) ) {
+			wp_die(
+				esc_html__( 'You do not have permission to view this invoice.', 'checkflow' ),
+				'',
+				array( 'response' => 403 )
+			);
+		}
+
+		$pdf = self::pdf( $order );
+		if ( is_wp_error( $pdf ) ) {
+			wp_die( esc_html( $pdf->get_error_message() ), '', array( 'response' => 500 ) );
+		}
+
+		nocache_headers();
+		header( 'Content-Type: application/pdf' );
+		header( 'Content-Disposition: attachment; filename="' . sanitize_file_name( 'invoice-' . $order->get_order_number() . '.pdf' ) . '"' );
+		header( 'Content-Length: ' . strlen( $pdf ) );
+		header( 'X-Content-Type-Options: nosniff' );
+		echo $pdf; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- binary PDF.
+		exit;
+	}
+
+	/**
+	 * Build a PDF invoice.
+	 *
+	 * tFPDF is bundled because it renders without GD or an HTML-to-PDF
+	 * service; it only needs mbstring. The layout mirrors the shortcode
+	 * invoice without depending on the active theme.
+	 *
+	 * @param WC_Order $order Order.
+	 * @return string|WP_Error
+	 */
+	public static function pdf( $order ) {
+		if ( ! is_a( $order, 'WC_Order' ) ) {
+			return new WP_Error( 'checkflow_invoice_order', __( 'The order could not be found.', 'checkflow' ) );
+		}
+
+		$library = CHECKFLOW_DIR . 'includes/lib/tfpdf/';
+		if ( ! file_exists( $library . 'tfpdf.php' ) || ! file_exists( $library . 'font/unifont/ttfonts.php' ) ) {
+			return new WP_Error( 'checkflow_invoice_pdf', __( 'The PDF library is not available.', 'checkflow' ) );
+		}
+		require_once $library . 'font/unifont/ttfonts.php';
+		require_once $library . 'tfpdf.php';
+		if ( ! class_exists( 'tFPDF' ) ) {
+			return new WP_Error( 'checkflow_invoice_pdf', __( 'The PDF library could not be loaded.', 'checkflow' ) );
+		}
+		if ( ! function_exists( 'mb_convert_encoding' ) ) {
+			return new WP_Error( 'checkflow_invoice_pdf', __( 'The PDF library needs the mbstring PHP extension.', 'checkflow' ) );
+		}
+
+		$settings = checkflow_settings();
+		$accent   = isset( $settings['invoice_accent'] ) && $settings['invoice_accent'] ? $settings['invoice_accent'] : '#0b5cff';
+		$heading  = isset( $settings['invoice_heading'] ) && $settings['invoice_heading'] ? $settings['invoice_heading'] : __( 'Invoice', 'checkflow' );
+		$note     = isset( $settings['invoice_note'] ) ? (string) $settings['invoice_note'] : '';
+		$footer   = isset( $settings['invoice_footer'] ) ? (string) $settings['invoice_footer'] : '';
+		$show_sku = ! empty( $settings['invoice_show_sku'] );
+		$rgb      = self::pdf_color( $accent );
+
+		try {
+			$pdf = new \tFPDF( 'P', 'mm', 'A4' );
+			$pdf->AddFont( 'DejaVu', '', 'DejaVuSans.ttf', true );
+			$pdf->AddFont( 'DejaVu', 'B', 'DejaVuSans-Bold.ttf', true );
+			$pdf->SetMargins( 15, 15, 15 );
+			$pdf->SetAutoPageBreak( true, 18 );
+			$pdf->AddPage();
+
+			$pdf->SetFont( 'DejaVu', 'B', 16 );
+			$pdf->SetTextColor( 20, 24, 35 );
+			$pdf->Cell( 125, 9, self::pdf_text( get_bloginfo( 'name' ) ), 0, 0, 'L' );
+			$pdf->SetFont( 'DejaVu', '', 9 );
+			$pdf->Cell( 55, 9, '#' . self::pdf_text( $order->get_order_number() ), 0, 1, 'R' );
+
+			$pdf->SetFont( 'DejaVu', 'B', 22 );
+			$pdf->Cell( 0, 12, self::pdf_text( $heading ), 0, 1, 'L' );
+			$pdf->SetDrawColor( $rgb[0], $rgb[1], $rgb[2] );
+			$pdf->SetLineWidth( 0.8 );
+			$pdf->Line( 15, $pdf->GetY(), 195, $pdf->GetY() );
+			$pdf->Ln( 7 );
+
+			$meta = array(
+				array( __( 'Date', 'checkflow' ), wc_format_datetime( $order->get_date_created() ) ),
+				array( __( 'Status', 'checkflow' ), wc_get_order_status_name( $order->get_status() ) ),
+			);
+			if ( $order->get_payment_method_title() ) {
+				$meta[] = array( __( 'Payment', 'checkflow' ), $order->get_payment_method_title() );
+			}
+			$pdf->SetFont( 'DejaVu', 'B', 7.5 );
+			$pdf->SetTextColor( 110, 118, 132 );
+			foreach ( $meta as $column ) {
+				$pdf->Cell( 60, 4, strtoupper( self::pdf_text( $column[0] ) ), 0, 0, 'L' );
+			}
+			$pdf->Ln( 4 );
+			$pdf->SetFont( 'DejaVu', '', 9 );
+			$pdf->SetTextColor( 20, 24, 35 );
+			foreach ( $meta as $column ) {
+				$pdf->Cell( 60, 5, self::pdf_cut( self::pdf_text( $column[1] ), 34 ), 0, 0, 'L' );
+			}
+			$pdf->Ln( 11 );
+
+			$billing  = self::pdf_text( $order->get_formatted_billing_address() );
+			$billing  = $billing ? $billing : self::pdf_text( $order->get_formatted_billing_full_name() );
+			$billing .= $order->get_billing_email() ? "\n" . self::pdf_text( $order->get_billing_email() ) : '';
+			$billing .= $order->get_billing_phone() ? "\n" . self::pdf_text( $order->get_billing_phone() ) : '';
+			$shipping = self::pdf_text( $order->get_formatted_shipping_address() );
+
+			$pdf->SetFont( 'DejaVu', 'B', 7.5 );
+			$pdf->SetTextColor( 110, 118, 132 );
+			$pdf->Cell( 85, 5, strtoupper( __( 'Billed to', 'checkflow' ) ), 0, 0, 'L' );
+			if ( $shipping ) {
+				$pdf->SetX( 110 );
+				$pdf->Cell( 85, 5, strtoupper( __( 'Ship to', 'checkflow' ) ), 0, 0, 'L' );
+			}
+			$pdf->Ln( 5 );
+			$pdf->SetFont( 'DejaVu', '', 9 );
+			$pdf->SetTextColor( 20, 24, 35 );
+			$parties_y = $pdf->GetY();
+			$pdf->MultiCell( 85, 5, $billing, 0, 'L' );
+			$billing_bottom = $pdf->GetY();
+			if ( $shipping ) {
+				$pdf->SetXY( 110, $parties_y );
+				$pdf->MultiCell( 85, 5, $shipping, 0, 'L' );
+				$billing_bottom = max( $billing_bottom, $pdf->GetY() );
+			}
+			$pdf->SetY( $billing_bottom + 8 );
+
+			$pdf->SetFont( 'DejaVu', 'B', 8 );
+			$pdf->SetFillColor( $rgb[0], $rgb[1], $rgb[2] );
+			$pdf->SetTextColor( 255, 255, 255 );
+			$widths = $show_sku ? array( 82, 25, 14, 29, 30 ) : array( 107, 14, 29, 30 );
+			$labels = $show_sku
+				? array( __( 'Item', 'checkflow' ), __( 'SKU', 'checkflow' ), __( 'Qty', 'checkflow' ), __( 'Price', 'checkflow' ), __( 'Total', 'checkflow' ) )
+				: array( __( 'Item', 'checkflow' ), __( 'Qty', 'checkflow' ), __( 'Price', 'checkflow' ), __( 'Total', 'checkflow' ) );
+			foreach ( $labels as $index => $label ) {
+				$pdf->Cell( $widths[ $index ], 8, self::pdf_text( $label ), 0, 0, $index < ( $show_sku ? 2 : 1 ) ? 'L' : 'R', true );
+			}
+			$pdf->Ln( 8 );
+
+			$pdf->SetDrawColor( 228, 231, 237 );
+			$pdf->SetLineWidth( 0.2 );
+			foreach ( $order->get_items() as $item ) {
+				if ( $pdf->GetY() > 248 ) {
+					$pdf->AddPage();
+					$pdf->SetFillColor( $rgb[0], $rgb[1], $rgb[2] );
+					$pdf->SetTextColor( 255, 255, 255 );
+					$pdf->SetFont( 'DejaVu', 'B', 8 );
+					foreach ( $labels as $index => $label ) {
+						$pdf->Cell( $widths[ $index ], 8, self::pdf_text( $label ), 0, 0, $index < ( $show_sku ? 2 : 1 ) ? 'L' : 'R', true );
+					}
+					$pdf->Ln( 8 );
+					$pdf->SetDrawColor( 228, 231, 237 );
+				}
+
+				$product = $item->get_product();
+				$sku     = $product ? $product->get_sku() : '';
+				$name    = self::pdf_cut( self::pdf_text( $item->get_name() ), $show_sku ? 36 : 52 );
+				$qty     = max( 1, (int) $item->get_quantity() );
+				$price   = (float) $item->get_subtotal() / $qty;
+				$total   = (float) $item->get_total();
+
+				$pdf->SetFont( 'DejaVu', '', 9 );
+				$pdf->SetTextColor( 20, 24, 35 );
+				$pdf->Cell( $widths[0], 7, $name, 'B', 0, 'L' );
+				$column = 1;
+				if ( $show_sku ) {
+					$pdf->Cell( $widths[1], 7, self::pdf_cut( self::pdf_text( $sku ), 12 ), 'B', 0, 'L' );
+					$column = 2;
+				}
+				$pdf->Cell( $widths[ $column ], 7, (string) $qty, 'B', 0, 'R' );
+				$pdf->Cell( $widths[ $column + 1 ], 7, self::pdf_money( $price, $order ), 'B', 0, 'R' );
+				$pdf->Cell( $widths[ $column + 2 ], 7, self::pdf_money( $total, $order ), 'B', 1, 'R' );
+
+				$item_meta = str_replace( array( "\r", "\n" ), ' · ', self::pdf_text( wc_display_item_meta( $item, array( 'echo' => false ) ) ) );
+				if ( $item_meta ) {
+					$pdf->SetFont( 'DejaVu', '', 7 );
+					$pdf->SetTextColor( 110, 118, 132 );
+					$pdf->Cell( $widths[0], 4, self::pdf_cut( $item_meta, $show_sku ? 52 : 76 ), 0, 1, 'L' );
+				}
+			}
+
+			$pdf->Ln( 5 );
+			$pdf->SetFont( 'DejaVu', '', 9 );
+			$pdf->SetTextColor( 20, 24, 35 );
+			$totals = array( array( __( 'Subtotal', 'checkflow' ), (float) $order->get_subtotal() ) );
+			if ( (float) $order->get_discount_total() > 0 ) {
+				$totals[] = array( __( 'Discount', 'checkflow' ), -1 * (float) $order->get_discount_total() );
+			}
+			foreach ( $order->get_shipping_methods() as $shipping_item ) {
+				$totals[] = array( $shipping_item->get_name(), (float) $shipping_item->get_total() );
+			}
+			foreach ( $order->get_tax_totals() as $tax ) {
+				$totals[] = array( $tax->label, (float) $tax->amount );
+			}
+			foreach ( $totals as $row ) {
+				$pdf->SetX( 115 );
+				$pdf->Cell( 45, 6, self::pdf_cut( self::pdf_text( $row[0] ), 26 ), 0, 0, 'L' );
+				$pdf->Cell( 35, 6, self::pdf_money( $row[1], $order ), 0, 1, 'R' );
+			}
+			$pdf->SetX( 115 );
+			$pdf->SetFont( 'DejaVu', 'B', 11 );
+			$pdf->SetTextColor( $rgb[0], $rgb[1], $rgb[2] );
+			$pdf->Cell( 45, 8, self::pdf_text( __( 'Total', 'checkflow' ) ), 0, 0, 'L' );
+			$pdf->Cell( 35, 8, self::pdf_money( (float) $order->get_total(), $order ), 0, 1, 'R' );
+
+			if ( $note ) {
+				$pdf->Ln( 7 );
+				$pdf->SetFont( 'DejaVu', '', 9 );
+				$pdf->SetTextColor( 60, 66, 80 );
+				$pdf->MultiCell( 180, 5, self::pdf_text( $note ), 0, 'L' );
+			}
+			if ( $footer ) {
+				$pdf->Ln( 4 );
+				$pdf->SetFont( 'DejaVu', '', 8 );
+				$pdf->SetTextColor( 110, 118, 132 );
+				$pdf->MultiCell( 180, 4.5, self::pdf_text( $footer ), 0, 'L' );
+			}
+
+			return $pdf->Output( 'S' );
+		} catch ( \Throwable $error ) {
+			checkflow_log( 'Invoice PDF failed for order ' . $order->get_id() . ': ' . $error->getMessage(), 'error' );
+			return new WP_Error( 'checkflow_invoice_pdf', __( 'The invoice PDF could not be generated.', 'checkflow' ) );
+		}
+	}
+
+	/**
+	 * Turn an accent colour into an RGB triplet.
+	 *
+	 * @param string $hex Hex colour.
+	 * @return int[]
+	 */
+	protected static function pdf_color( $hex ) {
+		$hex = ltrim( (string) $hex, '#' );
+		if ( 3 === strlen( $hex ) ) {
+			$hex = $hex[0] . $hex[0] . $hex[1] . $hex[1] . $hex[2] . $hex[2];
+		}
+		if ( ! preg_match( '/^[0-9a-f]{6}$/i', $hex ) ) {
+			$hex = '0b5cff';
+		}
+		return array( hexdec( substr( $hex, 0, 2 ) ), hexdec( substr( $hex, 2, 2 ) ), hexdec( substr( $hex, 4, 2 ) ) );
+	}
+
+	/**
+	 * Plain UTF-8 text for the PDF.
+	 *
+	 * @param string $value Value.
+	 * @return string
+	 */
+	protected static function pdf_text( $value ) {
+		$value = preg_replace( '/<br\s*\/?>/i', "\n", (string) $value );
+		$value = preg_replace( '/<\/(p|div|li|address|h[1-6])>/i', "\n", $value );
+		$value = wp_strip_all_tags( $value, true );
+		$value = html_entity_decode( $value, ENT_QUOTES, 'UTF-8' );
+		$value = preg_replace( '/[^\S\n]+/u', ' ', $value );
+		$value = preg_replace( '/\n\s*\n+/', "\n", $value );
+		return trim( $value );
+	}
+
+	/**
+	 * Truncate text to a character count.
+	 *
+	 * @param string $value Value.
+	 * @param int    $limit Limit.
+	 * @return string
+	 */
+	protected static function pdf_cut( $value, $limit ) {
+		if ( function_exists( 'mb_strlen' ) && mb_strlen( $value, 'UTF-8' ) > $limit ) {
+			return mb_substr( $value, 0, max( 1, $limit - 1 ), 'UTF-8' ) . '…';
+		}
+		return $value;
+	}
+
+	/**
+	 * Format an amount in the order currency.
+	 *
+	 * @param float    $amount Amount.
+	 * @param WC_Order $order  Order.
+	 * @return string
+	 */
+	protected static function pdf_money( $amount, $order ) {
+		$currency = $order->get_currency();
+		$formatted = self::pdf_text( wc_price( $amount, array( 'currency' => $currency ) ) );
+		// DejaVu Sans has no glyph for some currency signs (rial, dirham,
+		// rupee, ...), which would print as a box. Fall back to the ISO code
+		// so every amount stays readable.
+		$unsupported = array( 'IRR', 'IRT', 'AFN', 'AED', 'SAR', 'QAR', 'KWD', 'BHD', 'OMR', 'JOD', 'IQD', 'LBP', 'SYP', 'YER', 'EGP', 'PKR', 'INR', 'BDT', 'LKR', 'NPR' );
+		if ( in_array( $currency, $unsupported, true ) || preg_match( '/[^\x{0000}-\x{00FF}\x{20AC}\x{00A3}\x{00A5}]/u', $formatted ) ) {
+			$formatted = number_format( (float) $amount, wc_get_price_decimals(), wc_get_price_decimal_separator(), wc_get_price_thousand_separator() ) . ' ' . $currency;
+		}
+		return $formatted;
 	}
 }

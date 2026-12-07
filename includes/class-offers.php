@@ -259,14 +259,30 @@ class Checkflow_Offers {
 
 		Checkflow_Events::update_order_revenue( $order->get_id(), $order->get_total() );
 
+		$charge = ! empty( $offer['charge'] );
+		if ( $charge ) {
+			$order->update_meta_data( '_checkflow_offer_charge', 'requested' );
+			$order->add_order_note(
+				sprintf(
+					/* translators: %s: offer title */
+					__( 'Checkflow offer "%s" was accepted after purchase; a gateway charge was requested.', 'checkflow' ),
+					isset( $offer['title'] ) ? $offer['title'] : $offer['id']
+				)
+			);
+			$order->save();
+		}
+
 		/**
 		 * Charge the additional amount (gateway dependent).
+		 *
+		 * A gateway integration should charge the order for the offer and set
+		 * the _checkflow_offer_charge order meta to "charged" (or "failed").
 		 *
 		 * @param bool     $charge Whether to charge the customer again.
 		 * @param WC_Order $order  Order.
 		 * @param array    $offer  Offer.
 		 */
-		do_action( 'checkflow_charge_upsell', false, $order, $offer );
+		do_action( 'checkflow_charge_upsell', $charge, $order, $offer );
 
 		return true;
 	}

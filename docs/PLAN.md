@@ -170,9 +170,10 @@ returned in the API response to make development testable.
 * Accept/decline are nonce-protected GET actions resolved on
   `template_redirect`, recorded as analytics events, then redirect to
   `accept_step` / `decline_step`.
-* `do_action('checkflow_charge_upsell', false, $order, $offer)` — a gateway
-  integration can charge the extra amount; default is "add to order, charge
-  separately/in person".
+* `do_action('checkflow_charge_upsell', $charge, $order, $offer)` — the offer’s
+  “Charge the saved payment method after purchase” switch passes `true` and a
+  gateway integration can charge the extra amount; the default is "add to
+  order, charge separately/in person".
 
 ## 9. Step data, forms, buttons and branches
 
@@ -514,7 +515,8 @@ Five problems accounted for most of the friction:
 * **Invoices are content, not code.** `[checkflow_invoice]` renders the order
   with the design configured under Settings → Invoice (heading, accent,
   logo, SKU, footer, note); `[checkflow_invoice_button]` adds the print /
-  save-as-PDF action alone. Both work on any builder page and appear as
+  save-as-PDF action alone. 0.10.8 adds a server-generated PDF download
+  beside the print action. Both work on any builder page and appear as
   one-click chips in the step content editor. Access requires the order key,
   the order's customer or a manager.
 
@@ -523,7 +525,6 @@ Five problems accounted for most of the friction:
 * Evaluate a rule against a real session from the editor (“test this rule”).
 * Drag-to-connect on the diagram writing `skip_conditions` directly.
 * Named, reusable rule sets shared across steps.
-* Server-side PDF generation (print / save-as-PDF is the current path).
 
 ## 16. File map
 
@@ -735,13 +736,15 @@ classic checkout, because that API only adds fields (§26).
   configurable pack URL is fetched, validated and cached and its templates
   join the gallery. A hosted, browsable marketplace front end is still to come.
 * AI copy variants (needs an external model; step copy is written by hand).
-* One-click post-purchase charging per gateway (`checkflow_charge_upsell`
-  exists; each gateway still has to implement the charge).
+* One-click post-purchase charging per gateway. 0.10.8 adds the per-offer
+  “Charge the saved payment method after purchase” switch, passes `true` to
+  `checkflow_charge_upsell` and records the request in the order; each gateway
+  still has to implement the charge itself.
 * Apple/Google Pay optimised layouts.
 * Drag-to-connect on the diagram writing `skip_conditions` directly.
-* Server-side PDF generation (print / save-as-PDF is the current path).
+* ~~Server-side PDF generation~~ — shipped in 0.10.8.
 
-Shipped from this list: add-on step types and self-stopping experiments
+Shipped from this list: server-side invoice PDFs in 0.10.8, add-on step types and self-stopping experiments
 in 0.9.0, audience segments in 0.9.4, branch email destinations and the
 editor rule tester in 0.9.5, store-wide audience segments in 0.9.6, the segment blast radius in 0.9.7, the segment review in 0.9.8, the custom
 and conditional checkout fields in the Checkout block in 0.9.9, the template

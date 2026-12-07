@@ -1835,6 +1835,7 @@ class Checkflow_Admin {
 			</label>
 			<label><?php esc_html_e( 'Title', 'checkflow' ); ?><input type="text" name="steps[<?php echo esc_attr( (string) $i ); ?>][offers][{{o}}][title]" value="<?php echo esc_attr( isset( $offer['title'] ) ? $offer['title'] : '' ); ?>"></label>
 			<label><?php esc_html_e( 'Price', 'checkflow' ); ?><input type="number" step="0.01" name="steps[<?php echo esc_attr( (string) $i ); ?>][offers][{{o}}][price]" value="<?php echo esc_attr( isset( $offer['price'] ) ? $offer['price'] : '' ); ?>" placeholder="<?php esc_attr_e( 'product price', 'checkflow' ); ?>"></label>
+			<label class="checkflow-wide"><input type="checkbox" name="steps[<?php echo esc_attr( (string) $i ); ?>][offers][{{o}}][charge]" value="1" <?php checked( ! empty( $offer['charge'] ) ); ?>> <?php esc_html_e( 'Charge the saved payment method after purchase', 'checkflow' ); ?></label>
 			<label><?php esc_html_e( 'Accept → step', 'checkflow' ); ?><?php echo self::step_select( 'steps[' . $i . '][offers][{{o}}][accept_step]', isset( $offer['accept_step'] ) ? (string) $offer['accept_step'] : '', __( '— Next step —', 'checkflow' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></label>
 			<label><?php esc_html_e( 'Decline → step', 'checkflow' ); ?><?php echo self::step_select( 'steps[' . $i . '][offers][{{o}}][decline_step]', isset( $offer['decline_step'] ) ? (string) $offer['decline_step'] : '', __( '— Next step —', 'checkflow' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></label>
 			<label class="checkflow-wide"><?php esc_html_e( 'Description', 'checkflow' ); ?><input type="text" name="steps[<?php echo esc_attr( (string) $i ); ?>][offers][{{o}}][description]" value="<?php echo esc_attr( isset( $offer['description'] ) ? $offer['description'] : '' ); ?>"></label>
@@ -3188,7 +3189,7 @@ class Checkflow_Admin {
 				'shipping_rules'  => self::parse_gateway_rules( $row, 'shipping', $errors ),
 				'coupon_rules'    => self::parse_coupon_rules( $row ),
 				'bumps'           => self::parse_repeater( $row, 'bumps', array( 'product_id', 'title', 'price', 'discount_percent', 'description', 'rules' ) ),
-				'offers'          => self::parse_repeater( $row, 'offers', array( 'product_id', 'title', 'price', 'description', 'accept_step', 'decline_step', 'rules' ) ),
+				'offers'          => self::parse_repeater( $row, 'offers', array( 'product_id', 'title', 'price', 'description', 'accept_step', 'decline_step', 'rules', 'charge' ) ),
 				'field_map'       => self::parse_field_map( $row ),
 				'button'          => self::parse_button( $row ),
 				'form_fields'     => self::parse_form_fields( $row ),

@@ -6,3 +6,8 @@ vendor/
 .DS_Store
 Thumbs.db
 screenshot*.png
+
+# tFPDF writes font metrics on first use
+includes/lib/tfpdf/font/unifont/*.mtx.php
+includes/lib/tfpdf/font/unifont/*.cw.dat
+includes/lib/tfpdf/font/unifont/*.cw127.php

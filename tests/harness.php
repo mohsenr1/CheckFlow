@@ -1294,6 +1294,63 @@ if ( $cf_block_order && ! is_wp_error( $cf_block_order ) ) {
 }
 
 // ---------------------------------------------------------------------------
+// Server-side invoice PDF.
+// ---------------------------------------------------------------------------
+$cf_pdf_order = function_exists( 'wc_create_order' ) ? wc_create_order() : null;
+if ( $cf_pdf_order && ! is_wp_error( $cf_pdf_order ) && $product ) {
+	$cf_pdf_order->add_product( $product, 1 );
+	$cf_pdf_order->set_address(
+		array(
+			'first_name' => 'PDF',
+			'last_name'  => 'Tester',
+			'address_1'  => '1 Invoice Way',
+			'city'       => 'Tehran',
+			'country'    => 'IR',
+		),
+		'billing'
+	);
+	$cf_pdf_order->calculate_totals();
+	$cf_pdf_order->save();
+	$cf_pdf = Checkflow_Invoice::pdf( $cf_pdf_order );
+	cf_test_assert( 'the invoice PDF is generated', is_string( $cf_pdf ) && 0 === strpos( $cf_pdf, '%PDF' ), is_wp_error( $cf_pdf ) ? $cf_pdf->get_error_message() : 'not a PDF' );
+	cf_test_assert( 'the invoice PDF has content', is_string( $cf_pdf ) && strlen( $cf_pdf ) > 1000, 'bytes=' . ( is_string( $cf_pdf ) ? strlen( $cf_pdf ) : 0 ) );
+	$cf_pdf_url = Checkflow_Invoice::pdf_url( $cf_pdf_order );
+	cf_test_assert( 'the PDF link carries the order and its key', false !== strpos( $cf_pdf_url, 'checkflow_invoice_pdf' ) && false !== strpos( $cf_pdf_url, $cf_pdf_order->get_order_key() ) );
+	$cf_pdf_order->delete( true );
+} else {
+	cf_test_assert( 'the invoice PDF test order is creatable', false );
+}
+
+// ---------------------------------------------------------------------------
+// Post-purchase offer charging request.
+// ---------------------------------------------------------------------------
+$cf_charge_order = function_exists( 'wc_create_order' ) ? wc_create_order() : null;
+if ( $cf_charge_order && ! is_wp_error( $cf_charge_order ) && $product ) {
+	$cf_charge_order->add_product( $product, 1 );
+	$cf_charge_order->calculate_totals();
+	$cf_charge_order->save();
+	$cf_charge_args = null;
+	$cf_charge_capture = function ( $charge, $order, $offer ) use ( &$cf_charge_args ) {
+		$cf_charge_args = array( $charge, $offer['id'] );
+	};
+	add_action( 'checkflow_charge_upsell', $cf_charge_capture, 10, 3 );
+	$cf_apply_offer = new ReflectionMethod( 'Checkflow_Offers', 'apply_to_order' );
+	$cf_apply_offer->setAccessible( true );
+	$cf_applied = $cf_apply_offer->invoke(
+		null,
+		$cf_charge_order,
+		array( 'id' => 'cftest-charge', 'product_id' => $product->get_id(), 'price' => 5, 'quantity' => 1, 'title' => 'Charge test', 'charge' => '1' )
+	);
+	remove_action( 'checkflow_charge_upsell', $cf_charge_capture, 10 );
+	cf_test_assert( 'an offer with charging enabled is added to the order', true === $cf_applied, is_wp_error( $cf_applied ) ? $cf_applied->get_error_message() : '' );
+	cf_test_assert( 'the gateway action receives the charge request', array( true, 'cftest-charge' ) === $cf_charge_args, wp_json_encode( $cf_charge_args ) );
+	cf_test_eq( 'the order records the pending charge', $cf_charge_order->get_meta( '_checkflow_offer_charge' ), 'requested' );
+	$cf_charge_order->delete( true );
+} else {
+	cf_test_assert( 'the offer charge test order is creatable', false );
+}
+
+// ---------------------------------------------------------------------------
 // Output.
 // ---------------------------------------------------------------------------
 $results = $GLOBALS['cf_test_results'];

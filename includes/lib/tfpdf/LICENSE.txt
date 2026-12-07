@@ -1,0 +1,10 @@
+tFPDF 1.34
+https://github.com/Setasign/tFPDF
+
+tFPDF is based on FPDF and is distributed under the GNU Lesser General
+Public License, version 2.1 or later.
+
+The bundled DejaVu fonts are distributed under the DejaVu Fonts license.
+See https://dejavu-fonts.github.io/License.html for the full text.
+
+This copy is bundled unmodified for server-side invoice PDF generation.
