@@ -395,10 +395,13 @@ class Checkflow_Admin {
 		$owner = Checkflow_Repository::override_funnel();
 		$owner = ( $owner && ( ! $funnel || $owner->id !== $funnel->id ) ) ? $owner : null;
 
-		$is_login_wall = $funnel && Checkflow_Auth::required( $funnel );
-		$takeover      = $funnel && $funnel->overrides( 'checkout' );
-		$cart_takeover = $funnel && $funnel->overrides( 'cart' );
-		$live          = $funnel && 'active' === $funnel->status;
+		$is_login_wall     = $funnel && Checkflow_Auth::required( $funnel );
+		$takeover          = $funnel && $funnel->overrides( 'checkout' );
+		$cart_takeover     = $funnel && $funnel->overrides( 'cart' );
+		// A funnel with no cart or checkout step has nothing for WooCommerce to
+		// take over, so its journey rail should not suggest a takeover.
+		$has_checkout_flow = $funnel && ( $funnel->step_of_type( 'cart' ) || $funnel->step_of_type( 'checkout' ) );
+		$live              = $funnel && 'active' === $funnel->status;
 
 		$export_url = $funnel ? wp_nonce_url( admin_url( 'admin-post.php?action=checkflow_export_funnel&id=' . (int) $funnel->id ), 'checkflow_export_funnel_' . (int) $funnel->id ) : '';
 		$test_url   = $funnel ? $funnel->url( '', array( 'cf_preview' => 1 ) ) : '';
@@ -503,7 +506,7 @@ class Checkflow_Admin {
 											<span class="dashicons dashicons-cart" aria-hidden="true"></span>
 											<?php esc_html_e( 'This funnel replaces the WooCommerce cart page.', 'checkflow' ); ?>
 										</p>
-									<?php else : ?>
+									<?php elseif ( $has_checkout_flow ) : ?>
 										<p class="checkflow-journey__takeover checkflow-journey__takeover--off">
 											<?php esc_html_e( 'WooCommerce still shows its own cart and checkout.', 'checkflow' ); ?>
 											<a href="#" data-journey-nav="settings"><?php esc_html_e( 'Set up takeover', 'checkflow' ); ?></a>
