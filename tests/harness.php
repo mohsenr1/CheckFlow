@@ -192,6 +192,8 @@ $lead_id = Checkflow_Portability::create_from_template( 'lead-capture' );
 $lead    = is_int( $lead_id ) ? Checkflow_Repository::get( $lead_id ) : null;
 cf_test_assert( 'the lead-capture template creates a landing form and a confirmation', $lead && isset( $lead->steps['landing'], $lead->steps['thankyou'] ) && 'landing' === $lead->steps['landing']->type );
 cf_test_eq( 'the lead-capture form collects an email', $lead && isset( $lead->steps['landing']->settings['form_fields'][0]['name'] ) ? $lead->steps['landing']->settings['form_fields'][0]['name'] : '', 'email' );
+$lead_thankyou = $lead ? Checkflow_Steps::default_content( $lead->steps['thankyou'], $lead, $lead->steps['thankyou']->settings, null ) : '';
+cf_test_assert( 'a lead-capture thank-you does not report a missing order', false === strpos( $lead_thankyou, 'could not find that order' ), 'html=' . $lead_thankyou );
 if ( $lead ) {
 	Checkflow_Repository::delete( $lead_id );
 }

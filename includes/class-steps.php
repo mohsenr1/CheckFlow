@@ -187,6 +187,11 @@ class Checkflow_Steps {
 		$next     = preg_match( '/\[\s*checkflow_continue\b/', $body ) ? '' : Checkflow_Forms::button( $step );
 		$continue = '' === $next ? '' : '<div class="checkflow-actions">' . $next . '</div>';
 		if ( ! $order ) {
+			// A funnel without a checkout step never creates an order, so its
+			// confirmation is a lead receipt rather than a missing order.
+			if ( ! $funnel || ! $funnel->step_of_type( 'checkout' ) ) {
+				return $continue;
+			}
 			return '<div class="checkflow-notice checkflow-notice--warning"><p>' . esc_html__( 'We could not find that order. If you just paid, check your email for the receipt.', 'checkflow' ) . '</p></div>' . $continue;
 		}
 
