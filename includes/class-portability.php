@@ -234,6 +234,13 @@ class Checkflow_Portability {
 			'settings' => array(),
 		);
 		$control  = array( array( 'label' => __( 'Control', 'checkflow' ), 'weight' => 100, 'settings' => array() ) );
+		$email    = array(
+			'name'        => 'email',
+			'label'       => __( 'Email address', 'checkflow' ),
+			'type'        => 'email',
+			'required'    => 1,
+			'placeholder' => 'you@example.com',
+		);
 
 		$templates = array(
 			'single-product' => array(
@@ -312,13 +319,7 @@ class Checkflow_Portability {
 							'next_step'   => 'thankyou',
 							'body'        => '<h2>Get the free guide</h2><p>Tell us where to send it and the download link will arrive by email.</p>',
 							'form_fields' => array(
-								array(
-									'name'        => 'email',
-									'label'       => __( 'Email address', 'checkflow' ),
-									'type'        => 'email',
-									'required'    => 1,
-									'placeholder' => 'you@example.com',
-								),
+								$email,
 							),
 							'button'      => array(
 								'label'  => __( 'Send me the guide', 'checkflow' ),
@@ -360,13 +361,7 @@ class Checkflow_Portability {
 									'required'    => 1,
 									'placeholder' => '',
 								),
-								array(
-									'name'        => 'email',
-									'label'       => __( 'Email address', 'checkflow' ),
-									'type'        => 'email',
-									'required'    => 1,
-									'placeholder' => 'you@example.com',
-								),
+								$email,
 							),
 							'button'      => array(
 								'label'  => __( 'Register', 'checkflow' ),
@@ -401,13 +396,7 @@ class Checkflow_Portability {
 							'next_step'   => 'thankyou',
 							'body'        => '<h2>Join the waitlist</h2><p>Be first through the door when we open.</p>',
 							'form_fields' => array(
-								array(
-									'name'        => 'email',
-									'label'       => __( 'Email address', 'checkflow' ),
-									'type'        => 'email',
-									'required'    => 1,
-									'placeholder' => 'you@example.com',
-								),
+								$email,
 								array(
 									'name'        => 'interest',
 									'label'       => __( 'What are you interested in?', 'checkflow' ),

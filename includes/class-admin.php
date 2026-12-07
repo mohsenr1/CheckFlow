@@ -307,12 +307,12 @@ class Checkflow_Admin {
 				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 					<?php wp_nonce_field( 'checkflow_import_funnel' ); ?>
 					<input type="hidden" name="action" value="checkflow_import_funnel">
-					<div class="checkflow-templates">
+					<div class="checkflow-grid">
 						<?php foreach ( Checkflow_Portability::templates() as $template_id => $template ) : ?>
 							<div class="checkflow-template">
 								<h3><?php echo esc_html( isset( $template['label'] ) ? $template['label'] : $template_id ); ?></h3>
-								<p><?php echo esc_html( isset( $template['description'] ) ? $template['description'] : '' ); ?></p>
-								<p class="checkflow-template__steps checkflow-mono"><?php echo esc_html( self::template_steps( $template ) ); ?></p>
+								<p class="description"><?php echo esc_html( isset( $template['description'] ) ? $template['description'] : '' ); ?></p>
+								<p class="checkflow-mono"><?php echo esc_html( self::template_steps( $template ) ); ?></p>
 								<button class="button" type="submit" name="checkflow_template" value="<?php echo esc_attr( $template_id ); ?>"><?php esc_html_e( 'Use this template', 'checkflow' ); ?></button>
 							</div>
 						<?php endforeach; ?>

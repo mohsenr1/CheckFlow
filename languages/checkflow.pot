@@ -118,7 +118,7 @@ msgstr ""
 msgid "A landing or form page. Pick a page, or build the form from the fields in “Buttons & forms”."
 msgstr ""
 
-#: includes/class-portability.php:300
+#: includes/class-portability.php:307
 msgid "A landing page with an email form, then a confirmation. No cart or checkout — for guides, waitlists and lead magnets."
 msgstr ""
 
@@ -135,7 +135,7 @@ msgstr ""
 msgid "A picked button is intercepted: fields inside its form, or in the data source selector, are sent to the next step."
 msgstr ""
 
-#: includes/class-portability.php:341
+#: includes/class-portability.php:342
 msgid "A registration form for a live session, with name and email, followed by a confirmation step."
 msgstr ""
 
@@ -257,7 +257,7 @@ msgstr ""
 msgid "Add the first step to decide where the journey starts."
 msgstr ""
 
-#: includes/class-portability.php:290
+#: includes/class-portability.php:297
 msgid "Add this at half price"
 msgstr ""
 
@@ -538,11 +538,11 @@ msgstr ""
 msgid "Cart total"
 msgstr ""
 
-#: includes/class-portability.php:270
+#: includes/class-portability.php:277
 msgid "Cart → checkout → offer → thank you, with the offer step placed after the order exists."
 msgstr ""
 
-#: includes/class-portability.php:241
+#: includes/class-portability.php:248
 msgid "Cart → checkout → thank you with the progress bar, ready for a one-product store."
 msgstr ""
 
@@ -615,7 +615,7 @@ msgstr ""
 
 #: includes/class-admin.php:953
 #: includes/class-portability.php:227
-#: includes/class-portability.php:281
+#: includes/class-portability.php:288
 #: includes/class-schema.php:288
 #: includes/class-step-types.php:42
 msgid "Checkout"
@@ -658,11 +658,11 @@ msgstr ""
 msgid "Checkout progress"
 msgstr ""
 
-#: includes/class-portability.php:269
+#: includes/class-portability.php:276
 msgid "Checkout with post-purchase upsell"
 msgstr ""
 
-#: includes/class-portability.php:272
+#: includes/class-portability.php:279
 msgid "Checkout with upsell"
 msgstr ""
 
@@ -674,7 +674,7 @@ msgstr ""
 msgid "Chosen payment method"
 msgstr ""
 
-#: includes/class-portability.php:389
+#: includes/class-portability.php:384
 msgid "Collect an email and one multiple-choice answer, then confirm. Handy for a launch waitlist that also tells you what people want."
 msgstr ""
 
@@ -998,9 +998,7 @@ msgstr ""
 msgid "Email a CRM or inbox"
 msgstr ""
 
-#: includes/class-portability.php:317
-#: includes/class-portability.php:365
-#: includes/class-portability.php:406
+#: includes/class-portability.php:239
 msgid "Email address"
 msgstr ""
 
@@ -1218,7 +1216,7 @@ msgstr ""
 msgid "Get started"
 msgstr ""
 
-#: includes/class-portability.php:310
+#: includes/class-portability.php:317
 msgid "Get the guide"
 msgstr ""
 
@@ -1373,8 +1371,8 @@ msgstr ""
 msgid "Item"
 msgstr ""
 
-#: includes/class-portability.php:399
-#: includes/class-portability.php:421
+#: includes/class-portability.php:394
+#: includes/class-portability.php:410
 msgid "Join the waitlist"
 msgstr ""
 
@@ -1428,11 +1426,11 @@ msgstr ""
 msgid "Last year"
 msgstr ""
 
-#: includes/class-portability.php:302
+#: includes/class-portability.php:309
 msgid "Lead capture"
 msgstr ""
 
-#: includes/class-portability.php:299
+#: includes/class-portability.php:306
 msgid "Lead-capture landing page"
 msgstr ""
 
@@ -1460,7 +1458,7 @@ msgstr ""
 msgid "Login / verification"
 msgstr ""
 
-#: includes/class-portability.php:251
+#: includes/class-portability.php:258
 msgid "Login required before checkout, phone OTP sign-in, email field hidden — the cash-on-delivery pattern."
 msgstr ""
 
@@ -1693,7 +1691,7 @@ msgstr ""
 msgid "Offers accepted"
 msgstr ""
 
-#: includes/class-portability.php:287
+#: includes/class-portability.php:294
 msgid "One more thing"
 msgstr ""
 
@@ -1859,8 +1857,8 @@ msgstr ""
 msgid "Phone, username or email"
 msgstr ""
 
-#: includes/class-portability.php:250
-#: includes/class-portability.php:253
+#: includes/class-portability.php:257
+#: includes/class-portability.php:260
 msgid "Phone-gated checkout"
 msgstr ""
 
@@ -1939,7 +1937,7 @@ msgstr ""
 msgid "Referrer host"
 msgstr ""
 
-#: includes/class-portability.php:372
+#: includes/class-portability.php:367
 msgid "Register"
 msgstr ""
 
@@ -2149,7 +2147,7 @@ msgstr ""
 msgid "Save settings"
 msgstr ""
 
-#: includes/class-portability.php:351
+#: includes/class-portability.php:352
 msgid "Save your seat"
 msgstr ""
 
@@ -2194,7 +2192,7 @@ msgstr ""
 msgid "Send code"
 msgstr ""
 
-#: includes/class-portability.php:324
+#: includes/class-portability.php:325
 msgid "Send me the guide"
 msgstr ""
 
@@ -2375,8 +2373,8 @@ msgstr ""
 msgid "Single currency (%s); fixed bump and offer prices are charged as written."
 msgstr ""
 
-#: includes/class-portability.php:240
-#: includes/class-portability.php:243
+#: includes/class-portability.php:247
+#: includes/class-portability.php:250
 msgid "Single-product checkout"
 msgstr ""
 
@@ -2422,7 +2420,7 @@ msgstr ""
 msgid "Start from a template"
 msgstr ""
 
-#: includes/class-portability.php:416
+#: includes/class-portability.php:405
 msgid "Starter, Pro, Team"
 msgstr ""
 
@@ -2537,7 +2535,7 @@ msgstr ""
 
 #: includes/class-admin.php:954
 #: includes/class-portability.php:233
-#: includes/class-portability.php:332
+#: includes/class-portability.php:333
 #: includes/class-schema.php:296
 #: includes/class-step-types.php:43
 msgid "Thank you"
@@ -2575,8 +2573,8 @@ msgstr ""
 msgid "That funnel does not exist."
 msgstr ""
 
-#: includes/class-portability.php:456
-#: includes/class-portability.php:461
+#: includes/class-portability.php:445
+#: includes/class-portability.php:450
 msgid "That template is not complete."
 msgstr ""
 
@@ -2867,7 +2865,7 @@ msgstr ""
 msgid "Unknown sign-in method."
 msgstr ""
 
-#: includes/class-portability.php:452
+#: includes/class-portability.php:441
 msgid "Unknown starter funnel."
 msgstr ""
 
@@ -2972,11 +2970,11 @@ msgstr ""
 msgid "Vonage (Nexmo)"
 msgstr ""
 
-#: includes/class-portability.php:391
+#: includes/class-portability.php:386
 msgid "Waitlist"
 msgstr ""
 
-#: includes/class-portability.php:388
+#: includes/class-portability.php:383
 msgid "Waitlist with a survey"
 msgstr ""
 
@@ -2992,8 +2990,8 @@ msgstr ""
 msgid "Webhook URL"
 msgstr ""
 
-#: includes/class-portability.php:340
-#: includes/class-portability.php:343
+#: includes/class-portability.php:341
+#: includes/class-portability.php:344
 msgid "Webinar registration"
 msgstr ""
 
@@ -3001,7 +2999,7 @@ msgstr ""
 msgid "What Checkflow can see about this store right now. Start here when a funnel does not behave the way the editor says it should."
 msgstr ""
 
-#: includes/class-portability.php:413
+#: includes/class-portability.php:402
 msgid "What are you interested in?"
 msgstr ""
 
@@ -3054,11 +3052,11 @@ msgstr ""
 msgid "You are not signed in."
 msgstr ""
 
-#: includes/class-portability.php:429
+#: includes/class-portability.php:418
 msgid "You are on the list"
 msgstr ""
 
-#: includes/class-portability.php:380
+#: includes/class-portability.php:375
 msgid "You are registered"
 msgstr ""
 
@@ -3084,7 +3082,7 @@ msgstr ""
 msgid "Your checkout page uses the Checkout block and no funnel replaces it. Field rules, payment/shipping rules and bump cart sync still run, but bump checkboxes and step content need the classic checkout: add [checkflow_step] to a page and assign it to the checkout step, or turn on the override."
 msgstr ""
 
-#: includes/class-portability.php:358
+#: includes/class-portability.php:359
 msgid "Your name"
 msgstr ""
 

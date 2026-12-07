@@ -208,7 +208,6 @@ $library_pack = function ( $templates ) {
 	return $templates;
 };
 add_filter( 'checkflow_funnel_templates', $library_pack );
-cf_test_assert( 'a template pack can add a template', isset( Checkflow_Portability::templates()['harness-pack'] ) );
 $pack_id = Checkflow_Portability::create_from_template( 'harness-pack' );
 $pack    = is_int( $pack_id ) ? Checkflow_Repository::get( $pack_id ) : null;
 cf_test_assert( 'a template registered by a pack imports', $pack && isset( $pack->steps['landing'] ) );
