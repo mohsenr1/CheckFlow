@@ -938,8 +938,10 @@ resolved.
 The same row can now be named by “show this field when”: the picker lists
 the step’s added fields after WooCommerce’s own, `parse_field_rules()`
 accepts those keys (and normalizes a bare key to `checkflow_<key>`), and
-both checkouts evaluate the rule. The classic JavaScript already hides the
-row and disables its inputs; the block gets a JSON Schema: a single
+both checkouts evaluate the rule. The classic JavaScript resolves a geo source
+from the shipping fields when the cart needs shipping (falling back to billing
+for an empty field), hides the row and disables its inputs, and the server
+evaluates the posted address; the block gets a JSON Schema: a single
 condition on `geo.country`, `geo.state`, `geo.postcode` or `geo.city`
 reads the address the order is placed with, the same address the server
 context reads: the shipping address when `cart.needs_shipping` is true,

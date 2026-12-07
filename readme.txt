@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.10.1
+Stable tag: 0.10.2
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -70,6 +70,9 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed) and captured checkout carts. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.2 =
+* Fix: geo state, postcode and city field rules now follow the shipping address on the classic checkout, in both the live form and the submitted order.
 
 = 0.10.1 =
 * Template catalogue: set a version 1 template-pack URL under Checkflow → Settings → Template catalogue and its valid templates appear in the Funnels gallery next to the bundled ones, marked “Catalogue”. Malformed entries are skipped, bundled ids always win, and packs import as drafts through the same path as starters.

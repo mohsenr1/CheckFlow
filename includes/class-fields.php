@@ -12,6 +12,9 @@ defined( 'ABSPATH' ) || exit;
  */
 class Checkflow_Fields {
 
+	/** @var array<string,bool> Conditional fields removed from the posted data. */
+	protected static $suppressed = array();
+
 	/**
 	 * Register hooks.
 	 *
@@ -353,10 +356,15 @@ class Checkflow_Fields {
 	 * @return array
 	 */
 	public static function filter_posted_data( $data ) {
+		self::$suppressed = array();
 		$config = self::settings();
 		if ( $config && ! empty( $config['conditional'] ) ) {
 			$context = Checkflow_Conditions::context();
 			$context['data'] = array_merge( (array) ( isset( $context['data'] ) ? $context['data'] : array() ), (array) $data );
+			// The checkout form carries the address being submitted, which is
+			// newer than the customer session a background AJAX refresh may not
+			// have written yet. Evaluate against those posted values.
+			$context['geo'] = self::geo_from_posted_data( $data, ! empty( $context['cart']['needs_shipping'] ) );
 			foreach ( (array) $config['conditional'] as $rule ) {
 				$field = isset( $rule['field'] ) ? sanitize_key( $rule['field'] ) : '';
 				if ( ! $field || empty( $rule['rules'] ) ) {
@@ -364,6 +372,7 @@ class Checkflow_Fields {
 				}
 				if ( ! Checkflow_Conditions::evaluate( $rule['rules'], $context ) ) {
 					unset( $data[ $field ] );
+					self::$suppressed[ $field ] = true;
 				}
 			}
 		}
@@ -407,6 +416,9 @@ class Checkflow_Fields {
 				continue;
 			}
 			$key = 0 === strpos( $key, 'checkflow_' ) ? $key : 'checkflow_' . $key;
+			if ( isset( self::$suppressed[ $key ] ) ) {
+				continue;
+			}
 			if ( ! isset( $_POST[ $key ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
 				continue;
 			}
@@ -456,9 +468,41 @@ class Checkflow_Fields {
 			return array( 'conditional' => array() );
 		}
 		return array(
-			'conditional' => array_values( (array) $config['conditional'] ),
-			'defaults'    => (object) self::field_defaults( $config ),
+			'conditional'   => array_values( (array) $config['conditional'] ),
+			'defaults'      => (object) self::field_defaults( $config ),
+			'needsShipping' => function_exists( 'WC' ) && WC()->cart ? (bool) WC()->cart->needs_shipping() : false,
 		);
+	}
+
+	/**
+	 * Geo values for the address a classic checkout submission will use.
+	 *
+	 * The shipping address wins when the cart needs shipping and that field
+	 * has a value; an empty shipping field falls back to billing, exactly as
+	 * WooCommerce ships to billing until the shopper fills it. This mirrors
+	 * the context Checkflow_Conditions builds from the customer session, but
+	 * reads the posted form so a just-changed address is not missed.
+	 *
+	 * @param array $data           Posted checkout data.
+	 * @param bool  $needs_shipping Whether the cart needs shipping.
+	 * @return array<string,string>
+	 */
+	public static function geo_from_posted_data( $data, $needs_shipping = false ) {
+		$data = is_array( $data ) ? $data : array();
+		$geo  = array();
+		foreach ( array( 'country', 'state', 'postcode', 'city' ) as $key ) {
+			$billing      = isset( $data[ 'billing_' . $key ] ) && is_scalar( $data[ 'billing_' . $key ] ) ? sanitize_text_field( (string) $data[ 'billing_' . $key ] ) : '';
+			$geo[ $key ] = $billing;
+		}
+		if ( $needs_shipping ) {
+			foreach ( array( 'country', 'state', 'postcode', 'city' ) as $key ) {
+				$shipping = isset( $data[ 'shipping_' . $key ] ) && is_scalar( $data[ 'shipping_' . $key ] ) ? sanitize_text_field( (string) $data[ 'shipping_' . $key ] ) : '';
+				if ( '' !== $shipping ) {
+					$geo[ $key ] = $shipping;
+				}
+			}
+		}
+		return $geo;
 	}
 
 	/**

@@ -1182,6 +1182,24 @@ cf_test_assert(
 	'the field condition picker lists the custom fields',
 	isset( Checkflow_Fields::conditional_fields( $cf_block_config )['checkflow_harness_custom_note'] )
 );
+$cf_posted_geo = array(
+	'billing_state'    => 'THR',
+	'billing_postcode' => '10001',
+	'billing_city'     => 'Tehran',
+	'shipping_state'   => 'ESF',
+	'shipping_postcode' => '90210',
+	'shipping_city'    => 'Isfahan',
+);
+$cf_geo_shipping = Checkflow_Fields::geo_from_posted_data( $cf_posted_geo, true );
+cf_test_eq( 'classic geo reads the posted shipping state', $cf_geo_shipping['state'], 'ESF' );
+cf_test_eq( 'classic geo reads the posted shipping postcode', $cf_geo_shipping['postcode'], '90210' );
+cf_test_eq( 'classic geo reads the posted shipping city', $cf_geo_shipping['city'], 'Isfahan' );
+$cf_geo_billing = Checkflow_Fields::geo_from_posted_data( $cf_posted_geo, false );
+cf_test_eq( 'classic geo reads billing when the cart does not ship', $cf_geo_billing['state'], 'THR' );
+$cf_posted_empty_shipping                  = $cf_posted_geo;
+$cf_posted_empty_shipping['shipping_city'] = '';
+$cf_geo_fallback                           = Checkflow_Fields::geo_from_posted_data( $cf_posted_empty_shipping, true );
+cf_test_eq( 'classic geo falls back to billing for an empty shipping field', $cf_geo_fallback['city'], 'Tehran' );
 
 if ( function_exists( 'woocommerce_register_additional_checkout_field' ) ) {
 	$cf_block_registered = woocommerce_register_additional_checkout_field( $cf_block_fields['checkflow/harness_custom_note'] );

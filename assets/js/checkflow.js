@@ -235,6 +235,20 @@
 		}
 		if ( rules.source ) {
 			var source = String( rules.source );
+			var geo = /^geo\.(country|state|postcode|city)$/.exec( source );
+			if ( geo ) {
+				// The order uses the shipping address when the cart needs
+				// shipping and that field is filled; an empty shipping field
+				// falls back to billing, matching the server context.
+				var geoValue = '';
+				if ( data.fields && data.fields.needsShipping ) {
+					geoValue = fieldValue( 'shipping_' + geo[ 1 ] );
+				}
+				if ( '' === geoValue ) {
+					geoValue = fieldValue( 'billing_' + geo[ 1 ] );
+				}
+				return compare( geoValue, rules.operator, rules.value );
+			}
 			var prefixed = /^(field|data)\./.test( source );
 			if ( prefixed ) {
 				source = source.replace( /^(field|data)\./, '' );
