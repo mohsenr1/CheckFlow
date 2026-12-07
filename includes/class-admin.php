@@ -4153,6 +4153,7 @@ class Checkflow_Admin {
 		self::notice();
 		$checks = Checkflow_Health::checks();
 		$maps   = Checkflow_Health::field_maps();
+		$failed_lead_emails = Checkflow_Branches::failed_emails();
 		$labels = array(
 			'pass' => __( 'OK', 'checkflow' ),
 			'warn' => __( 'Check', 'checkflow' ),
@@ -4175,6 +4176,27 @@ class Checkflow_Admin {
 					<?php endforeach; ?>
 				</tbody>
 			</table>
+
+			<?php if ( $failed_lead_emails ) : ?>
+				<div class="checkflow-card">
+					<h2><span class="dashicons dashicons-email-alt" aria-hidden="true"></span> <?php esc_html_e( 'Failed lead emails', 'checkflow' ); ?></h2>
+					<p class="description"><?php esc_html_e( 'A branch email that wp_mail() rejected is kept here with the submitted lead data, so the lead can still be followed up. The newest 20 failures are stored.', 'checkflow' ); ?></p>
+					<table class="widefat striped checkflow-table">
+						<thead><tr><th><?php esc_html_e( 'When', 'checkflow' ); ?></th><th><?php esc_html_e( 'Funnel / step', 'checkflow' ); ?></th><th><?php esc_html_e( 'To', 'checkflow' ); ?></th><th><?php esc_html_e( 'Error', 'checkflow' ); ?></th><th><?php esc_html_e( 'Lead data', 'checkflow' ); ?></th></tr></thead>
+						<tbody>
+							<?php foreach ( $failed_lead_emails as $failure ) : ?>
+								<tr>
+									<td><?php echo esc_html( wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) ( isset( $failure['time'] ) ? $failure['time'] : 0 ) ) ); ?></td>
+									<td><?php echo esc_html( trim( ( isset( $failure['funnel'] ) ? $failure['funnel'] : '' ) . ' / ' . ( isset( $failure['step'] ) ? $failure['step'] : '' ), ' /' ) ); ?></td>
+									<td><?php echo esc_html( isset( $failure['to'] ) ? $failure['to'] : '' ); ?></td>
+									<td><?php echo esc_html( isset( $failure['error'] ) ? $failure['error'] : '' ); ?></td>
+									<td><details><summary><?php esc_html_e( 'Show fields', 'checkflow' ); ?></summary><pre class="checkflow-mono"><?php echo esc_html( wp_json_encode( isset( $failure['data'] ) ? $failure['data'] : array(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) ); ?></pre></details></td>
+								</tr>
+							<?php endforeach; ?>
+						</tbody>
+					</table>
+				</div>
+			<?php endif; ?>
 
 			<div class="checkflow-card">
 				<h2><span class="dashicons dashicons-editor-code" aria-hidden="true"></span> <?php esc_html_e( 'Field mappings', 'checkflow' ); ?></h2>

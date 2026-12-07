@@ -198,6 +198,32 @@ cf_test_assert(
 	'the lead-capture template emails every lead to the store admin',
 	! empty( $lead_branches ) && (string) get_option( 'admin_email' ) === $lead_branches[0]['notify_email']
 );
+if ( $lead && isset( $lead->steps['landing'] ) ) {
+	Checkflow_Branches::clear_failed_emails();
+	$cf_mail_fail = static function () {
+		do_action( 'wp_mail_failed', new WP_Error( 'cf_test_mail', 'SMTP rejected the message.' ) );
+		return false;
+	};
+	add_filter( 'pre_wp_mail', $cf_mail_fail );
+	$cf_notify = new ReflectionMethod( 'Checkflow_Branches', 'notify' );
+	$cf_notify->setAccessible( true );
+	$cf_sent = $cf_notify->invoke(
+		null,
+		array( 'notify_email' => 'lead-failure@example.com', 'rules' => array() ),
+		$lead->steps['landing'],
+		array( 'email' => 'lead-failure@example.com', 'name' => 'Failure Test' )
+	);
+	remove_filter( 'pre_wp_mail', $cf_mail_fail );
+	$cf_failures = Checkflow_Branches::failed_emails();
+	cf_test_assert( 'a rejected lead email returns unsent', false === $cf_sent );
+	cf_test_assert(
+		'a failed lead email is recorded with the lead data',
+		1 === count( $cf_failures ) && 'lead-failure@example.com' === $cf_failures[0]['to'] && 'lead-failure@example.com' === $cf_failures[0]['data']['email']
+	);
+	cf_test_assert( 'the failure record explains why the email failed', ! empty( $cf_failures[0]['error'] ) && false !== strpos( $cf_failures[0]['error'], 'SMTP rejected' ) );
+	Checkflow_Branches::clear_failed_emails();
+}
+
 $lead_thankyou = $lead ? Checkflow_Steps::default_content( $lead->steps['thankyou'], $lead, $lead->steps['thankyou']->settings, null ) : '';
 cf_test_assert( 'a lead-capture thank-you does not report a missing order', false === strpos( $lead_thankyou, 'could not find that order' ), 'html=' . $lead_thankyou );
 cf_test_assert( 'a lead-capture landing page hides the secure-checkout footer', $lead && ! Checkflow_Steps::shows_secure_footer( $lead, $lead->steps['landing'] ) );

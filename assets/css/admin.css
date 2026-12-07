@@ -1983,6 +1983,14 @@
 	vertical-align: text-bottom;
 }
 
+/* Failed lead emails: keep the stored submission readable, not a wide pre. */
+.checkflow-table pre {
+	max-width: 420px;
+	max-height: 220px;
+	overflow: auto;
+	white-space: pre-wrap;
+}
+
 /* Template catalogue: last fetch result and the same-URL refresh. */
 .checkflow-catalogue-actions {
 	display: flex;

@@ -30,10 +30,35 @@ class Checkflow_Health {
 		$checks[] = self::page_cache();
 		$checks[] = self::currency();
 		$checks[] = self::sms();
+		$checks[] = self::lead_email_failures();
 		$checks[] = self::volume();
 		$checks[] = self::recovery();
 
 		return array_values( array_filter( $checks ) );
+	}
+
+	/**
+	 * Failed lead-email branches have a place to be inspected.
+	 *
+	 * @return array|null
+	 */
+	protected static function lead_email_failures() {
+		$failures = Checkflow_Branches::failed_emails();
+		if ( ! $failures ) {
+			return null;
+		}
+		$count = count( $failures );
+		return self::check(
+			'lead-email',
+			__( 'Lead email delivery', 'checkflow' ),
+			'warn',
+			sprintf(
+				/* translators: %d number of failed lead emails */
+				_n( '%d lead email failed. The submission details are kept below so the lead is not lost.', '%d lead emails failed. The submission details are kept below so the leads are not lost.', $count, 'checkflow' ),
+				$count
+			),
+			__( 'Check the store’s mail transport (SMTP) and the recipient address, then resend or follow up using the stored lead data.', 'checkflow' )
+		);
 	}
 
 	/**

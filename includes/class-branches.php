@@ -14,6 +14,12 @@ defined( 'ABSPATH' ) || exit;
  */
 class Checkflow_Branches {
 
+	/** Option holding recent lead-email failures, newest first. */
+	const FAILED_EMAILS_OPTION = 'checkflow_failed_branch_emails';
+
+	/** How many failures to keep for inspection. */
+	const FAILED_EMAILS_LIMIT = 20;
+
 	/**
 	 * Register hooks.
 	 *
@@ -317,12 +323,30 @@ class Checkflow_Branches {
 			return false;
 		}
 
-		$sent = wp_mail(
-			$email['to'],
-			isset( $email['subject'] ) ? (string) $email['subject'] : $subject,
-			isset( $email['message'] ) ? (string) $email['message'] : $message,
-			array( 'Content-Type: text/plain; charset=UTF-8' )
-		);
+		$mail_error = '';
+		$capture    = static function ( $error ) use ( &$mail_error ) {
+			if ( is_wp_error( $error ) ) {
+				$mail_error = $error->get_error_message();
+			}
+		};
+		add_action( 'wp_mail_failed', $capture );
+		try {
+			$sent = wp_mail(
+				$email['to'],
+				isset( $email['subject'] ) ? (string) $email['subject'] : $subject,
+				isset( $email['message'] ) ? (string) $email['message'] : $message,
+				array( 'Content-Type: text/plain; charset=UTF-8' )
+			);
+		} catch ( \Throwable $throwable ) {
+			$sent       = false;
+			$mail_error = $throwable->getMessage();
+		} finally {
+			remove_action( 'wp_mail_failed', $capture );
+		}
+
+		if ( ! $sent ) {
+			self::record_failure( $email, $step, $data, $mail_error );
+		}
 
 		/**
 		 * Fires after a branch email has been handed to wp_mail().
@@ -335,6 +359,68 @@ class Checkflow_Branches {
 		do_action( 'checkflow_step_email', $branch, $step, $data, $sent );
 
 		return (bool) $sent;
+	}
+
+	/**
+	 * Keep a failed lead email so the submission is not lost with the request.
+	 *
+	 * @param array          $email Filtered email (to, subject, message).
+	 * @param Checkflow_Step $step  Source step.
+	 * @param array          $data  Submitted data.
+	 * @param string         $error Mail error, when WordPress supplied one.
+	 * @return void
+	 */
+	protected static function record_failure( $email, $step, $data, $error ) {
+		$funnel    = $step->funnel ? $step->funnel : null;
+		$recipient = isset( $email['to'] ) ? $email['to'] : '';
+		$recipient = is_array( $recipient ) ? implode( ', ', array_map( 'sanitize_email', $recipient ) ) : sanitize_email( (string) $recipient );
+		$row       = array(
+			'time'      => time(),
+			'to'        => $recipient,
+			'subject'   => isset( $email['subject'] ) ? sanitize_text_field( (string) $email['subject'] ) : '',
+			'error'     => '' !== trim( (string) $error ) ? sanitize_text_field( (string) $error ) : __( 'wp_mail() returned false without an error message.', 'checkflow' ),
+			'funnel'    => $funnel && '' !== (string) $funnel->name ? $funnel->name : '',
+			'funnel_id' => $funnel ? (int) $funnel->id : 0,
+			'step'      => '' !== (string) $step->title ? $step->title : $step->key,
+			'step_id'   => (int) $step->id,
+			'data'      => is_array( $data ) ? $data : array(),
+		);
+
+		$rows = get_option( self::FAILED_EMAILS_OPTION, array() );
+		$rows = is_array( $rows ) ? $rows : array();
+		array_unshift( $rows, $row );
+		update_option( self::FAILED_EMAILS_OPTION, array_slice( $rows, 0, self::FAILED_EMAILS_LIMIT ), false );
+
+		checkflow_log(
+			sprintf(
+				/* translators: 1: recipient, 2: funnel, 3: step, 4: error */
+				__( 'Lead email to %1$s failed for “%2$s” / “%3$s”: %4$s', 'checkflow' ),
+				$row['to'],
+				$row['funnel'],
+				$row['step'],
+				$row['error']
+			),
+			'error'
+		);
+	}
+
+	/**
+	 * Recent lead-email failures, newest first.
+	 *
+	 * @return array[]
+	 */
+	public static function failed_emails() {
+		$rows = get_option( self::FAILED_EMAILS_OPTION, array() );
+		return is_array( $rows ) ? array_values( array_filter( $rows, 'is_array' ) ) : array();
+	}
+
+	/**
+	 * Forget the stored lead-email failures.
+	 *
+	 * @return void
+	 */
+	public static function clear_failed_emails() {
+		delete_option( self::FAILED_EMAILS_OPTION );
 	}
 
 	/**

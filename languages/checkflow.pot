@@ -2,7 +2,7 @@
 # This file is distributed under the GPL-2.0-or-later license.
 msgid ""
 msgstr ""
-"Project-Id-Version: Checkflow 0.10.6\n"
+"Project-Id-Version: Checkflow 0.10.7\n"
 "Report-Msgid-Bugs-To: https://virtualwave.dev/checkflow\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -50,11 +50,11 @@ msgstr ""
 msgid "%1$d variants"
 msgstr ""
 
-#: includes/class-health.php:278
+#: includes/class-health.php:303
 msgid "%1$s events in 30 days (retention %2$d days). Reports read live aggregates with a 60-second cache; consider lowering retention."
 msgstr ""
 
-#: includes/class-health.php:280
+#: includes/class-health.php:305
 msgid "%1$s events in 30 days, retention %2$d days."
 msgstr ""
 
@@ -62,15 +62,15 @@ msgstr ""
 msgid "%1$s is your %2$s verification code. It expires in %3$d minutes."
 msgstr ""
 
-#: includes/class-health.php:112
+#: includes/class-health.php:137
 msgid "%1$s points at page #%2$d, which no longer exists."
 msgstr ""
 
-#: includes/class-health.php:116
+#: includes/class-health.php:141
 msgid "%1$s uses “%2$s”, a page that is not published."
 msgstr ""
 
-#: includes/class-health.php:296
+#: includes/class-health.php:321
 msgid "%d abandoned cart(s) open. Reminders run every 15 minutes via WP-Cron."
 msgstr ""
 
@@ -84,7 +84,7 @@ msgstr ""
 msgid "%d rule(s)"
 msgstr ""
 
-#: includes/class-health.php:93
+#: includes/class-health.php:118
 msgid "%s is serving its checkout step at the native /checkout/ URL."
 msgstr ""
 
@@ -97,6 +97,10 @@ msgstr ""
 msgid "(not available)"
 msgstr ""
 
+#: includes/class-admin.php:4183
+msgid "A branch email that wp_mail() rejected is kept here with the submitted lead data, so the lead can still be followed up. The newest 20 failures are stored."
+msgstr ""
+
 #: includes/class-admin.php:1698
 msgid "A branch runs when the shopper leaves this step. The first matching branch emails or posts its payload to your CRM and can send the shopper to another step. A branch with no rules always matches. Branches never run in the preview or in the WordPress admin."
 msgstr ""
@@ -105,7 +109,7 @@ msgstr ""
 msgid "A country default must be a country you sell to; a state default must belong to that country."
 msgstr ""
 
-#: includes/class-health.php:91
+#: includes/class-health.php:116
 msgid "A funnel has the override flag but no checkout step, so nothing can replace checkout."
 msgstr ""
 
@@ -160,9 +164,9 @@ msgid "API secret (Twilio auth token)"
 msgstr ""
 
 #: includes/class-admin.php:2968
-#: includes/class-health.php:290
-#: includes/class-health.php:298
-#: includes/class-health.php:300
+#: includes/class-health.php:315
+#: includes/class-health.php:323
+#: includes/class-health.php:325
 msgid "Abandoned checkout recovery"
 msgstr ""
 
@@ -291,7 +295,7 @@ msgstr ""
 msgid "All funnels"
 msgstr ""
 
-#: includes/class-health.php:56
+#: includes/class-health.php:81
 msgid "All tables present (schema %s)."
 msgstr ""
 
@@ -307,7 +311,7 @@ msgstr ""
 msgid "Always show"
 msgstr ""
 
-#: includes/class-health.php:259
+#: includes/class-health.php:284
 msgid "An HTTPS HTTP gateway is configured. Send a code from the login wall to confirm the provider accepts the payload."
 msgstr ""
 
@@ -319,9 +323,9 @@ msgstr ""
 msgid "An order bump offers one extra product with a discount on this step; the shopper ticks it and it is added to the order."
 msgstr ""
 
-#: includes/class-health.php:275
-#: includes/class-health.php:278
-#: includes/class-health.php:280
+#: includes/class-health.php:300
+#: includes/class-health.php:303
+#: includes/class-health.php:305
 msgid "Analytics volume"
 msgstr ""
 
@@ -566,7 +570,7 @@ msgstr ""
 msgid "Catalogue not loaded yet."
 msgstr ""
 
-#: includes/class-admin.php:4247
+#: includes/class-admin.php:4269
 msgid "Catalogue refresh finished."
 msgstr ""
 
@@ -578,9 +582,13 @@ msgstr ""
 msgid "Channel"
 msgstr ""
 
-#: includes/class-admin.php:4158
-#: includes/class-admin.php:4167
+#: includes/class-admin.php:4159
+#: includes/class-admin.php:4168
 msgid "Check"
+msgstr ""
+
+#: includes/class-health.php:60
+msgid "Check the store’s mail transport (SMTP) and the recipient address, then resend or follow up using the stored lead data."
 msgstr ""
 
 #: includes/class-admin.php:1959
@@ -596,12 +604,12 @@ msgstr ""
 msgid "Checkflow"
 msgstr ""
 
-#: includes/class-branches.php:290
+#: includes/class-branches.php:296
 #: includes/class-stats.php:596
 msgid "Checkflow funnel"
 msgstr ""
 
-#: includes/class-admin.php:4163
+#: includes/class-admin.php:4164
 msgid "Checkflow health"
 msgstr ""
 
@@ -647,7 +655,7 @@ msgstr ""
 
 #: includes/class-admin.php:1924
 #: includes/class-admin.php:2558
-#: includes/class-admin.php:4185
+#: includes/class-admin.php:4207
 msgid "Checkout field"
 msgstr ""
 
@@ -665,16 +673,16 @@ msgstr ""
 msgid "Checkout is currently replaced by “%s”. Open Funnel settings, tick “Take the checkout takeover away from …”, and save again."
 msgstr ""
 
-#: includes/class-health.php:84
-#: includes/class-health.php:87
-#: includes/class-health.php:91
-#: includes/class-health.php:93
+#: includes/class-health.php:109
+#: includes/class-health.php:112
+#: includes/class-health.php:116
+#: includes/class-health.php:118
 msgid "Checkout override"
 msgstr ""
 
-#: includes/class-health.php:144
-#: includes/class-health.php:149
-#: includes/class-health.php:153
+#: includes/class-health.php:169
+#: includes/class-health.php:174
+#: includes/class-health.php:178
 msgid "Checkout page type"
 msgstr ""
 
@@ -794,9 +802,9 @@ msgstr ""
 msgid "Create a funnel first."
 msgstr ""
 
-#: includes/class-health.php:199
-#: includes/class-health.php:219
 #: includes/class-health.php:224
+#: includes/class-health.php:244
+#: includes/class-health.php:249
 msgid "Currencies"
 msgstr ""
 
@@ -893,8 +901,8 @@ msgstr ""
 msgid "Data source selector (optional)"
 msgstr ""
 
-#: includes/class-health.php:54
-#: includes/class-health.php:56
+#: includes/class-health.php:79
+#: includes/class-health.php:81
 msgid "Database tables"
 msgstr ""
 
@@ -940,7 +948,7 @@ msgstr ""
 msgid "Delete this funnel and all of its steps?"
 msgstr ""
 
-#: includes/class-admin.php:4243
+#: includes/class-admin.php:4265
 msgid "Deleted."
 msgstr ""
 
@@ -949,11 +957,11 @@ msgstr ""
 msgid "Description"
 msgstr ""
 
-#: includes/class-admin.php:4167
+#: includes/class-admin.php:4168
 msgid "Detail"
 msgstr ""
 
-#: includes/class-health.php:181
+#: includes/class-health.php:206
 msgid "Detected: %s. Funnel steps send nocache_headers(), but confirm that the plugin honours them; otherwise A/B assignments and gated steps can be served from cache to the wrong shopper."
 msgstr ""
 
@@ -1081,6 +1089,10 @@ msgstr ""
 msgid "Entry"
 msgstr ""
 
+#: includes/class-admin.php:4185
+msgid "Error"
+msgstr ""
+
 #: includes/class-events.php:51
 msgid "Every 15 minutes (Checkflow)"
 msgstr ""
@@ -1089,11 +1101,11 @@ msgstr ""
 msgid "Every rule here must match; otherwise the shopper goes straight to the next visible step."
 msgstr ""
 
-#: includes/class-health.php:128
+#: includes/class-health.php:153
 msgid "Every step is rendered by Checkflow; no builder pages are assigned."
 msgstr ""
 
-#: includes/class-health.php:182
+#: includes/class-health.php:207
 msgid "Exclude /checkflow/* and any page assigned to a step."
 msgstr ""
 
@@ -1129,7 +1141,11 @@ msgstr ""
 msgid "Extra skip conditions (JSON)"
 msgstr ""
 
-#: includes/class-admin.php:4180
+#: includes/class-admin.php:4182
+msgid "Failed lead emails"
+msgstr ""
+
+#: includes/class-admin.php:4202
 msgid "Field mappings"
 msgstr ""
 
@@ -1156,7 +1172,7 @@ msgstr ""
 msgid "Fix these before saving"
 msgstr ""
 
-#: includes/class-health.php:232
+#: includes/class-health.php:257
 msgid "Fixed prices are converted from the base currency before they are charged."
 msgstr ""
 
@@ -1183,12 +1199,16 @@ msgstr ""
 #: includes/class-admin.php:272
 #: includes/class-admin.php:797
 #: includes/class-admin.php:2676
-#: includes/class-admin.php:4185
+#: includes/class-admin.php:4207
 msgid "Funnel"
 msgstr ""
 
-#: includes/class-health.php:66
-#: includes/class-health.php:68
+#: includes/class-admin.php:4185
+msgid "Funnel / step"
+msgstr ""
+
+#: includes/class-health.php:91
+#: includes/class-health.php:93
 msgid "Funnel URLs"
 msgstr ""
 
@@ -1224,7 +1244,7 @@ msgstr ""
 msgid "Funnel: %1$s\nStep: %2$s\nWinner: %3$s\nViews: %4$d\nOrders: %5$d\nChance to be best: %6$.4f\n"
 msgstr ""
 
-#: includes/class-branches.php:350
+#: includes/class-branches.php:436
 msgid "Funnel: %s"
 msgstr ""
 
@@ -1349,7 +1369,7 @@ msgstr ""
 msgid "Imported funnel"
 msgstr ""
 
-#: includes/class-admin.php:4246
+#: includes/class-admin.php:4268
 msgid "Imported. Review it, then activate when ready."
 msgstr ""
 
@@ -1458,6 +1478,18 @@ msgstr ""
 msgid "Lead capture"
 msgstr ""
 
+#: includes/class-admin.php:4185
+msgid "Lead data"
+msgstr ""
+
+#: includes/class-health.php:53
+msgid "Lead email delivery"
+msgstr ""
+
+#: includes/class-branches.php:397
+msgid "Lead email to %1$s failed for “%2$s” / “%3$s”: %4$s"
+msgstr ""
+
 #: includes/class-portability.php:306
 msgid "Lead-capture landing page"
 msgstr ""
@@ -1518,7 +1550,7 @@ msgstr ""
 msgid "Methods"
 msgstr ""
 
-#: includes/class-health.php:54
+#: includes/class-health.php:79
 msgid "Missing tables: %s. Deactivate and reactivate the plugin, or reload any admin page."
 msgstr ""
 
@@ -1534,7 +1566,7 @@ msgstr ""
 msgid "More settings"
 msgstr ""
 
-#: includes/class-health.php:84
+#: includes/class-health.php:109
 msgid "More than one active funnel replaces checkout (%s). Re-save one funnel so the flag is cleared on the others."
 msgstr ""
 
@@ -1554,11 +1586,11 @@ msgstr ""
 msgid "Move up"
 msgstr ""
 
-#: includes/class-health.php:228
+#: includes/class-health.php:253
 msgid "Multi-currency detected (%1$s) and %2$d fixed bump/offer price(s) exist. %3$s"
 msgstr ""
 
-#: includes/class-health.php:219
+#: includes/class-health.php:244
 msgid "Multi-currency detected (%s); no fixed bump/offer prices are set, so catalogue prices are used."
 msgstr ""
 
@@ -1575,7 +1607,7 @@ msgstr ""
 msgid "New funnel"
 msgstr ""
 
-#: includes/class-branches.php:288
+#: includes/class-branches.php:294
 msgid "New lead: %1$s in %2$s"
 msgstr ""
 
@@ -1622,19 +1654,19 @@ msgstr ""
 msgid "No account found for this phone number."
 msgstr ""
 
-#: includes/class-health.php:233
+#: includes/class-health.php:258
 msgid "No conversion is available, so those overrides fall back to the catalogue price instead of charging the wrong amount. Discount percentages keep working: they are relative."
 msgstr ""
 
-#: includes/class-health.php:275
+#: includes/class-health.php:300
 msgid "No events in the last 30 days yet."
 msgstr ""
 
-#: includes/class-health.php:175
+#: includes/class-health.php:200
 msgid "No full-page cache detected. Funnel steps send nocache_headers(), which is enough here."
 msgstr ""
 
-#: includes/class-health.php:87
+#: includes/class-health.php:112
 msgid "No funnel replaces checkout, so the store is running the native WooCommerce checkout. That is correct if you use Checkflow only for offers or landing steps."
 msgstr ""
 
@@ -1650,7 +1682,7 @@ msgstr ""
 msgid "No password needed — we will text you a code."
 msgstr ""
 
-#: includes/class-admin.php:4182
+#: includes/class-admin.php:4204
 msgid "No step maps a builder field onto a checkout field yet."
 msgstr ""
 
@@ -1687,11 +1719,11 @@ msgstr ""
 msgid "Number"
 msgstr ""
 
-#: includes/class-admin.php:4157
+#: includes/class-admin.php:4158
 msgid "OK"
 msgstr ""
 
-#: includes/class-health.php:290
+#: includes/class-health.php:315
 msgid "Off. Checkflow already captures checkout carts; turning it on sends a reminder with a cart-restoring link."
 msgstr ""
 
@@ -1735,7 +1767,7 @@ msgstr ""
 msgid "Open provider setup"
 msgstr ""
 
-#: includes/class-admin.php:4193
+#: includes/class-admin.php:4215
 msgid "Open with debug overlay"
 msgstr ""
 
@@ -1806,8 +1838,8 @@ msgstr ""
 msgid "Page (any builder, optional)"
 msgstr ""
 
-#: includes/class-health.php:175
-#: includes/class-health.php:179
+#: includes/class-health.php:200
+#: includes/class-health.php:204
 msgid "Page cache"
 msgstr ""
 
@@ -1932,7 +1964,7 @@ msgstr ""
 msgid "Priority"
 msgstr ""
 
-#: includes/class-admin.php:4159
+#: includes/class-admin.php:4160
 msgid "Problem"
 msgstr ""
 
@@ -2089,11 +2121,11 @@ msgstr ""
 msgid "Revenue by traffic source"
 msgstr ""
 
-#: includes/class-admin.php:4245
+#: includes/class-admin.php:4267
 msgid "Revenue repaired."
 msgstr ""
 
-#: includes/class-health.php:68
+#: includes/class-health.php:93
 msgid "Rewrite rules match the current version."
 msgstr ""
 
@@ -2134,7 +2166,7 @@ msgstr ""
 msgid "SMS"
 msgstr ""
 
-#: includes/class-health.php:247
+#: includes/class-health.php:272
 msgid "SMS delivery is disabled, so phone codes cannot be sent. Use the log gateway while developing."
 msgstr ""
 
@@ -2146,11 +2178,11 @@ msgstr ""
 msgid "SMS endpoint URL is missing or invalid."
 msgstr ""
 
-#: includes/class-health.php:247
-#: includes/class-health.php:250
-#: includes/class-health.php:254
-#: includes/class-health.php:257
-#: includes/class-health.php:259
+#: includes/class-health.php:272
+#: includes/class-health.php:275
+#: includes/class-health.php:279
+#: includes/class-health.php:282
+#: includes/class-health.php:284
 msgid "SMS gateway"
 msgstr ""
 
@@ -2188,7 +2220,7 @@ msgstr ""
 msgid "Saved"
 msgstr ""
 
-#: includes/class-admin.php:4242
+#: includes/class-admin.php:4264
 msgid "Saved."
 msgstr ""
 
@@ -2240,7 +2272,7 @@ msgstr ""
 msgid "Sending…"
 msgstr ""
 
-#: includes/class-health.php:235
+#: includes/class-health.php:260
 msgid "Set prices as a discount percentage, or hook checkflow_convert_amount."
 msgstr ""
 
@@ -2327,6 +2359,10 @@ msgstr ""
 msgid "Show"
 msgstr ""
 
+#: includes/class-admin.php:4193
+msgid "Show fields"
+msgstr ""
+
 #: includes/class-admin.php:1344
 msgid "Show only fields I changed"
 msgstr ""
@@ -2401,7 +2437,7 @@ msgstr ""
 msgid "Signed token (JWT)"
 msgstr ""
 
-#: includes/class-health.php:199
+#: includes/class-health.php:224
 msgid "Single currency (%s); fixed bump and offer prices are charged as written."
 msgstr ""
 
@@ -2422,7 +2458,7 @@ msgstr ""
 msgid "Slug"
 msgstr ""
 
-#: includes/class-admin.php:4244
+#: includes/class-admin.php:4266
 msgid "Something needs attention."
 msgstr ""
 
@@ -2439,7 +2475,7 @@ msgstr ""
 msgid "Source field selector"
 msgstr ""
 
-#: includes/class-admin.php:4185
+#: includes/class-admin.php:4207
 msgid "Source selector"
 msgstr ""
 
@@ -2467,12 +2503,12 @@ msgstr ""
 
 #: includes/class-admin.php:274
 #: includes/class-admin.php:593
-#: includes/class-admin.php:4167
+#: includes/class-admin.php:4168
 #: includes/class-invoice.php:179
 msgid "Status"
 msgstr ""
 
-#: includes/class-admin.php:4185
+#: includes/class-admin.php:4207
 msgid "Step"
 msgstr ""
 
@@ -2497,9 +2533,9 @@ msgstr ""
 msgid "Step key"
 msgstr ""
 
-#: includes/class-health.php:125
-#: includes/class-health.php:128
-#: includes/class-health.php:130
+#: includes/class-health.php:150
+#: includes/class-health.php:153
+#: includes/class-health.php:155
 msgid "Step pages"
 msgstr ""
 
@@ -2512,7 +2548,7 @@ msgstr ""
 msgid "Step type"
 msgstr ""
 
-#: includes/class-branches.php:351
+#: includes/class-branches.php:437
 msgid "Step: %s"
 msgstr ""
 
@@ -2622,11 +2658,11 @@ msgstr ""
 msgid "The Checkout step’s own email field settings run first. This policy only fills in an address when the checkout submitted none: it uses the phone number, or “guest” plus random digits, followed by the guest email domain in Checkflow → Settings. Order emails and account mail then go to that generated address, so the shopper never receives them. If you hide the email field on the checkout step but keep “Ask for an email address” here, no address is generated and WooCommerce rejects the order for a missing email."
 msgstr ""
 
-#: includes/class-health.php:254
+#: includes/class-health.php:279
 msgid "The HTTP gateway has no valid endpoint URL, so every code send will fail."
 msgstr ""
 
-#: includes/class-health.php:257
+#: includes/class-health.php:282
 msgid "The SMS endpoint must use HTTPS outside a local environment."
 msgstr ""
 
@@ -2634,7 +2670,7 @@ msgstr ""
 msgid "The SMS endpoint must use HTTPS."
 msgstr ""
 
-#: includes/class-health.php:144
+#: includes/class-health.php:169
 msgid "The WooCommerce checkout page uses the classic form, which Checkflow can wrap completely."
 msgstr ""
 
@@ -2647,15 +2683,15 @@ msgstr ""
 msgid "The catalogue could not be loaded."
 msgstr ""
 
-#: includes/class-health.php:149
+#: includes/class-health.php:174
 msgid "The checkout page holds the Checkout block, but a funnel replaces checkout, so shoppers get the funnel’s classic checkout form at that URL."
 msgstr ""
 
-#: includes/class-health.php:120
+#: includes/class-health.php:145
 msgid "The checkout step page “%s” contains neither [checkflow_step] nor the WooCommerce checkout form, so no order form is rendered."
 msgstr ""
 
-#: includes/class-admin.php:4198
+#: includes/class-admin.php:4220
 msgid "The debug overlay lists every mapping, whether the source exists, its current value and the last time it was copied. Append ?cf_debug=1 to any funnel step while signed in as an administrator."
 msgstr ""
 
@@ -2663,7 +2699,7 @@ msgstr ""
 msgid "The field is hidden and not submitted while the condition is false."
 msgstr ""
 
-#: includes/class-health.php:66
+#: includes/class-health.php:91
 msgid "The funnel URL rules have not been flushed for this version yet. Load any admin page once, or save Settings → Permalinks."
 msgstr ""
 
@@ -2683,7 +2719,7 @@ msgstr ""
 msgid "The key “%1$s” on step %2$d can only use letters, numbers, dashes and underscores."
 msgstr ""
 
-#: includes/class-health.php:250
+#: includes/class-health.php:275
 msgid "The log gateway is active: codes are written to the WooCommerce log and never reach a phone."
 msgstr ""
 
@@ -2703,7 +2739,7 @@ msgstr ""
 msgid "The rules are not valid JSON."
 msgstr ""
 
-#: includes/class-health.php:298
+#: includes/class-health.php:323
 msgid "The scan event is not scheduled yet; it is scheduled on the next admin request."
 msgstr ""
 
@@ -2826,6 +2862,10 @@ msgstr ""
 #: includes/class-admin.php:1807
 #: includes/class-admin.php:1836
 msgid "Title"
+msgstr ""
+
+#: includes/class-admin.php:4185
+msgid "To"
 msgstr ""
 
 #: includes/class-admin.php:2940
@@ -3060,12 +3100,16 @@ msgstr ""
 msgid "Webinar registration"
 msgstr ""
 
-#: includes/class-admin.php:4164
+#: includes/class-admin.php:4165
 msgid "What Checkflow can see about this store right now. Start here when a funnel does not behave the way the editor says it should."
 msgstr ""
 
 #: includes/class-portability.php:412
 msgid "What are you interested in?"
+msgstr ""
+
+#: includes/class-admin.php:4185
+msgid "When"
 msgstr ""
 
 #: includes/class-admin.php:1478
@@ -3143,7 +3187,7 @@ msgstr ""
 msgid "Your cart is empty."
 msgstr ""
 
-#: includes/class-health.php:155
+#: includes/class-health.php:180
 msgid "Your checkout page uses the Checkout block and no funnel replaces it. Field rules, payment/shipping rules and bump cart sync still run, but bump checkboxes and step content need the classic checkout: add [checkflow_step] to a page and assign it to the checkout step, or turn on the override."
 msgstr ""
 
@@ -3336,6 +3380,10 @@ msgstr ""
 
 #: includes/class-admin.php:2566
 msgid "when"
+msgstr ""
+
+#: includes/class-branches.php:381
+msgid "wp_mail() returned false without an error message."
 msgstr ""
 
 #: includes/class-admin.php:1901
