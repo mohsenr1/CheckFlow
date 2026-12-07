@@ -28,6 +28,7 @@ class Checkflow_Admin {
 		add_action( 'admin_post_checkflow_save_funnel', array( __CLASS__, 'save_funnel' ) );
 		add_action( 'admin_post_checkflow_delete_funnel', array( __CLASS__, 'delete_funnel' ) );
 		add_action( 'admin_post_checkflow_save_settings', array( __CLASS__, 'save_settings' ) );
+		add_action( 'admin_post_checkflow_refresh_catalogue', array( __CLASS__, 'refresh_catalogue' ) );
 		add_action( 'admin_post_checkflow_repair_revenue', array( __CLASS__, 'repair_revenue' ) );
 		add_action( 'admin_post_checkflow_export_funnel', array( __CLASS__, 'export_funnel' ) );
 		add_action( 'admin_post_checkflow_import_funnel', array( __CLASS__, 'import_funnel' ) );
@@ -3052,7 +3053,41 @@ class Checkflow_Admin {
 							<input type="url" name="settings[template_catalogue_url]" value="<?php echo esc_attr( $settings['template_catalogue_url'] ); ?>" placeholder="https://example.com/checkflow-templates.json">
 						</label>
 					</div>
-					<p class="description"><?php esc_html_e( 'A template pack is a JSON document shaped like {"format":1,"templates":{"id":{"label":"…","description":"…","funnel":{…},"steps":[…]}}}. Its valid templates appear in the Funnels library next to the bundled ones and import as drafts; an id that already exists keeps the existing template. The response is cached for 12 hours. Leave empty to use only bundled templates.', 'checkflow' ); ?></p>
+					<?php $catalogue_status = Checkflow_Portability::catalogue_status(); ?>
+					<?php if ( $catalogue_status ) : ?>
+						<div class="checkflow-catalogue-actions">
+							<p class="checkflow-catalogue-status checkflow-catalogue-status--<?php echo esc_attr( $catalogue_status['state'] ); ?>">
+								<?php if ( 'loaded' === $catalogue_status['state'] ) : ?>
+									<span class="dashicons dashicons-yes-alt" aria-hidden="true"></span>
+									<?php
+									echo esc_html(
+										sprintf(
+											/* translators: %s number of templates in the catalogue */
+											_n( 'Catalogue loaded: %s template.', 'Catalogue loaded: %s templates.', $catalogue_status['count'], 'checkflow' ),
+											number_format_i18n( $catalogue_status['count'] )
+										)
+									);
+									?>
+								<?php elseif ( 'error' === $catalogue_status['state'] ) : ?>
+									<span class="dashicons dashicons-warning" aria-hidden="true"></span>
+									<?php
+									echo esc_html(
+										sprintf(
+											/* translators: %s catalogue error message */
+											__( 'Catalogue failed: %s', 'checkflow' ),
+											'' !== $catalogue_status['error'] ? $catalogue_status['error'] : __( 'The catalogue could not be loaded.', 'checkflow' )
+										)
+									);
+									?>
+								<?php else : ?>
+									<span class="dashicons dashicons-clock" aria-hidden="true"></span>
+									<?php esc_html_e( 'Catalogue not loaded yet.', 'checkflow' ); ?>
+								<?php endif; ?>
+							</p>
+							<a class="button" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=checkflow_refresh_catalogue' ), 'checkflow_refresh_catalogue' ) ); ?>"><?php esc_html_e( 'Refresh catalogue', 'checkflow' ); ?></a>
+						</div>
+					<?php endif; ?>
+					<p class="description"><?php esc_html_e( 'A template pack is a JSON document shaped like {"format":1,"templates":{"id":{"label":"…","description":"…","funnel":{…},"steps":[…]}}}. Its valid templates appear in the Funnels library next to the bundled ones and import as drafts; an id that already exists keeps the existing template. The response is cached for 12 hours; use Refresh catalogue to reload the same URL after it changes. Leave empty to use only bundled templates.', 'checkflow' ); ?></p>
 				</div>
 
 				<div class="checkflow-card">
@@ -3306,6 +3341,22 @@ class Checkflow_Admin {
 		check_admin_referer( 'checkflow_delete_funnel_' . $id );
 		Checkflow_Repository::delete( $id );
 		self::redirect( 'deleted', __( 'Funnel deleted.', 'checkflow' ) );
+	}
+
+	/**
+	 * Reload the configured catalogue after it changes at the same URL.
+	 *
+	 * @return void
+	 */
+	public static function refresh_catalogue() {
+		if ( ! current_user_can( 'manage_woocommerce' ) ) {
+			wp_die( esc_html__( 'Not allowed.', 'checkflow' ) );
+		}
+		check_admin_referer( 'checkflow_refresh_catalogue' );
+		Checkflow_Portability::flush_catalogue();
+		Checkflow_Portability::catalogue_templates();
+		wp_safe_redirect( checkflow_admin_url( array( 'page' => 'checkflow-settings', 'checkflow_msg' => 'catalogue' ) ) );
+		exit;
 	}
 
 	/**
@@ -4188,11 +4239,12 @@ class Checkflow_Admin {
 		$detail = isset( $_GET['checkflow_detail'] ) ? sanitize_text_field( rawurldecode( wp_unslash( $_GET['checkflow_detail'] ) ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$class  = 'error' === $msg ? 'notice-error' : 'notice-success';
 		$text   = array(
-			'saved'   => __( 'Saved.', 'checkflow' ),
-			'deleted' => __( 'Deleted.', 'checkflow' ),
-			'error'   => __( 'Something needs attention.', 'checkflow' ),
-			'repaired' => __( 'Revenue repaired.', 'checkflow' ),
-			'imported' => __( 'Imported. Review it, then activate when ready.', 'checkflow' ),
+			'saved'     => __( 'Saved.', 'checkflow' ),
+			'deleted'   => __( 'Deleted.', 'checkflow' ),
+			'error'     => __( 'Something needs attention.', 'checkflow' ),
+			'repaired'  => __( 'Revenue repaired.', 'checkflow' ),
+			'imported'  => __( 'Imported. Review it, then activate when ready.', 'checkflow' ),
+			'catalogue' => __( 'Catalogue refresh finished.', 'checkflow' ),
 		);
 		$label = isset( $text[ $msg ] ) ? $text[ $msg ] : $msg;
 		echo '<div class="notice ' . esc_attr( $class ) . ' is-dismissible"><p><strong>' . esc_html( $label ) . '</strong> ' . esc_html( $detail ) . '</p></div>';

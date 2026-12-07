@@ -308,6 +308,11 @@ cf_test_assert(
 	isset( $catalogue['nested-rules']['steps'][0]['settings']['branches'][0]['rules']['all'][0]['any'] )
 );
 cf_test_assert( 'a malformed catalogue template is skipped', ! isset( $catalogue['broken'] ) );
+$catalogue_status = Checkflow_Portability::catalogue_status();
+cf_test_assert(
+	'the catalogue status reports the loaded template count',
+	$catalogue_status && 'loaded' === $catalogue_status['state'] && 3 === $catalogue_status['count']
+);
 cf_test_assert( 'a catalogue template cannot replace a bundled one', isset( $catalogue['lead-capture']['label'] ) && 'Lead-capture landing page' === $catalogue['lead-capture']['label'] );
 $catalogue_hits_before = $catalogue_hits;
 Checkflow_Portability::templates();
@@ -336,6 +341,11 @@ add_filter( 'pre_http_request', $catalogue_bad, 10, 3 );
 Checkflow_Portability::flush_catalogue( $catalogue_url );
 $catalogue_bad_library = Checkflow_Portability::templates();
 cf_test_assert( 'an invalid catalogue leaves the bundled library intact', isset( $catalogue_bad_library['lead-capture'] ) && ! isset( $catalogue_bad_library['remote-lead'] ) );
+$catalogue_bad_status = Checkflow_Portability::catalogue_status();
+cf_test_assert(
+	'the catalogue status keeps the fetch error',
+	$catalogue_bad_status && 'error' === $catalogue_bad_status['state'] && false !== strpos( $catalogue_bad_status['error'], 'not valid JSON' )
+);
 $catalogue_bad_before = $catalogue_bad_hits;
 Checkflow_Portability::templates();
 cf_test_eq( 'a failed catalogue fetch is cached briefly', $catalogue_bad_hits, $catalogue_bad_before );

@@ -463,26 +463,94 @@ class Checkflow_Portability {
 			return array();
 		}
 
-		$key    = 'checkflow_catalogue_' . md5( $url );
-		$cached = get_transient( $key );
+		$key        = 'checkflow_catalogue_' . md5( $url );
+		$status_key = 'checkflow_catalogue_status_' . md5( $url );
+		$cached     = get_transient( $key );
 		if ( is_array( $cached ) ) {
 			return $cached;
 		}
 
 		$templates = self::fetch_catalogue( $url );
 		if ( is_wp_error( $templates ) ) {
-			set_transient( $key, array(), 15 * MINUTE_IN_SECONDS );
+			$ttl = 15 * MINUTE_IN_SECONDS;
+			set_transient( $key, array(), $ttl );
+			set_transient(
+				$status_key,
+				array(
+					'state' => 'error',
+					'count' => 0,
+					'error' => $templates->get_error_message(),
+				),
+				$ttl
+			);
 			return array();
 		}
 
-		$ttl = (int) apply_filters( 'checkflow_catalogue_ttl', 12 * HOUR_IN_SECONDS );
-		set_transient( $key, $templates, max( 60, $ttl ) );
+		$ttl = max( 60, (int) apply_filters( 'checkflow_catalogue_ttl', 12 * HOUR_IN_SECONDS ) );
+		set_transient( $key, $templates, $ttl );
+		set_transient(
+			$status_key,
+			array(
+				'state' => 'loaded',
+				'count' => count( $templates ),
+				'error' => '',
+			),
+			$ttl
+		);
 
 		return $templates;
 	}
 
 	/**
-	 * Drop the cached pack for a URL.
+	 * Last known state of the configured pack, without fetching it again.
+	 *
+	 * @return array{state:string,count:int,error:string}|null
+	 */
+	public static function catalogue_status() {
+		$configured = checkflow_setting( 'template_catalogue_url', '' );
+		$url        = is_string( $configured ) ? trim( $configured ) : '';
+		if ( '' === $url || ! preg_match( '#^https?://#i', $url ) ) {
+			return null;
+		}
+		$url = esc_url_raw( $url );
+		if ( '' === $url ) {
+			return null;
+		}
+
+		$status = get_transient( 'checkflow_catalogue_status_' . md5( $url ) );
+		if ( is_array( $status ) && isset( $status['state'] ) && in_array( $status['state'], array( 'loaded', 'error' ), true ) ) {
+			return array(
+				'state' => $status['state'],
+				'count' => isset( $status['count'] ) ? (int) $status['count'] : 0,
+				'error' => isset( $status['error'] ) ? (string) $status['error'] : '',
+			);
+		}
+
+		$cached = get_transient( 'checkflow_catalogue_' . md5( $url ) );
+		if ( is_array( $cached ) ) {
+			if ( $cached ) {
+				return array(
+					'state' => 'loaded',
+					'count' => count( $cached ),
+					'error' => '',
+				);
+			}
+			return array(
+				'state' => 'error',
+				'count' => 0,
+				'error' => __( 'The catalogue could not be loaded.', 'checkflow' ),
+			);
+		}
+
+		return array(
+			'state' => 'unknown',
+			'count' => 0,
+			'error' => '',
+		);
+	}
+
+	/**
+	 * Drop the cached pack and its last status for a URL.
 	 *
 	 * @param string|null $url URL; the configured one when null.
 	 * @return void
@@ -495,7 +563,12 @@ class Checkflow_Portability {
 		if ( '' === $url ) {
 			return;
 		}
-		delete_transient( 'checkflow_catalogue_' . md5( esc_url_raw( $url ) ) );
+		$url = esc_url_raw( $url );
+		if ( '' === $url ) {
+			return;
+		}
+		delete_transient( 'checkflow_catalogue_' . md5( $url ) );
+		delete_transient( 'checkflow_catalogue_status_' . md5( $url ) );
 	}
 
 	/**

@@ -1983,6 +1983,37 @@
 	vertical-align: text-bottom;
 }
 
+/* Template catalogue: last fetch result and the same-URL refresh. */
+.checkflow-catalogue-actions {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	flex-wrap: wrap;
+	margin: 10px 0 4px;
+}
+.checkflow-catalogue-status {
+	display: flex;
+	align-items: flex-start;
+	gap: 6px;
+	margin: 0;
+	font-weight: 600;
+}
+.checkflow-catalogue-status .dashicons {
+	width: 16px;
+	height: 16px;
+	font-size: 16px;
+	line-height: 1.5;
+}
+.checkflow-catalogue-status--loaded {
+	color: #007017;
+}
+.checkflow-catalogue-status--error {
+	color: #b32d2e;
+}
+.checkflow-catalogue-status--unknown {
+	color: #646970;
+}
+
 /* WP's .dashicons and .checkflow-switch display rules beat the user agent's
    [hidden] style, so attribute-hidden badges and confirmations need this. */
 .checkflow-admin [hidden] {
