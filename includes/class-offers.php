@@ -335,15 +335,7 @@ class Checkflow_Offers {
 	 * @return WP_Error
 	 */
 	protected static function revert_failed_charge( $order, $offer, $item_id, $taken ) {
-		if ( $item_id ) {
-			$order->remove_item( $item_id );
-		}
-		$taken = array_values( array_diff( array_map( 'strval', (array) $taken ), array( (string) $offer['id'] ) ) );
-		$order->update_meta_data( '_checkflow_offers_taken', $taken );
-		$order->calculate_totals( false );
-		$order->save();
-
-		Checkflow_Events::update_order_revenue( $order->get_id(), $order->get_total() );
+		self::rollback( $order, $offer['id'] );
 
 		$records = $order->get_meta( '_checkflow_offer_charges' );
 		$message = is_array( $records ) && isset( $records[ $offer['id'] ]['message'] ) ? (string) $records[ $offer['id'] ]['message'] : '';
@@ -352,6 +344,47 @@ class Checkflow_Offers {
 		}
 
 		return new WP_Error( 'checkflow_offer_charge_failed', $message );
+	}
+
+	/**
+	 * Remove an offer that was never paid for from an order.
+	 *
+	 * Used when a charge is declined during checkout and again later, when a
+	 * PaymentIntent left in the processing state ends without success, so the
+	 * shopper is never left with an item that was not paid for.
+	 *
+	 * @param WC_Order $order    Order.
+	 * @param string   $offer_id Offer id.
+	 * @return bool Whether anything was removed.
+	 */
+	public static function rollback( $order, $offer_id ) {
+		if ( ! is_a( $order, 'WC_Order' ) || '' === (string) $offer_id ) {
+			return false;
+		}
+		$offer_id = (string) $offer_id;
+		$item_id  = 0;
+		foreach ( $order->get_items() as $id => $item ) {
+			if ( $offer_id === (string) $item->get_meta( '_checkflow_offer' ) ) {
+				$item_id = (int) $id;
+				break;
+			}
+		}
+
+		$taken = self::taken_ids( $order );
+		if ( ! $item_id && ! in_array( $offer_id, $taken, true ) ) {
+			return false;
+		}
+
+		if ( $item_id ) {
+			$order->remove_item( $item_id );
+		}
+		$order->update_meta_data( '_checkflow_offers_taken', array_values( array_diff( $taken, array( $offer_id ) ) ) );
+		$order->calculate_totals( false );
+		$order->save();
+
+		Checkflow_Events::update_order_revenue( $order->get_id(), $order->get_total() );
+
+		return true;
 	}
 
 	/**

@@ -201,6 +201,9 @@ class Checkflow_Schema {
 		if ( ! wp_next_scheduled( 'checkflow_recovery_scan' ) ) {
 			wp_schedule_event( time() + ( 15 * MINUTE_IN_SECONDS ), 'checkflow_fifteen_minutes', 'checkflow_recovery_scan' );
 		}
+		if ( ! wp_next_scheduled( 'checkflow_reconcile_offer_charges' ) ) {
+			wp_schedule_event( time() + ( 15 * MINUTE_IN_SECONDS ), 'checkflow_fifteen_minutes', 'checkflow_reconcile_offer_charges' );
+		}
 
 		flush_rewrite_rules();
 	}
@@ -213,6 +216,7 @@ class Checkflow_Schema {
 	public static function deactivate() {
 		wp_clear_scheduled_hook( 'checkflow_daily_maintenance' );
 		wp_clear_scheduled_hook( 'checkflow_recovery_scan' );
+		wp_clear_scheduled_hook( 'checkflow_reconcile_offer_charges' );
 		flush_rewrite_rules();
 	}
 

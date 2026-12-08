@@ -62,6 +62,40 @@ class Checkflow_Stripe_Charging {
 	 */
 	public static function boot() {
 		add_action( 'checkflow_charge_upsell', array( __CLASS__, 'charge' ), 10, 3 );
+		add_action( 'checkflow_reconcile_offer_charges', array( __CLASS__, 'reconcile' ) );
+		add_action( 'init', array( __CLASS__, 'ensure_schedule' ) );
+		add_filter( 'cron_schedules', array( __CLASS__, 'schedules' ) );
+	}
+
+	/**
+	 * Keep the reconciliation sweep scheduled.
+	 *
+	 * Activation schedules it, but an install upgraded in place, or one whose
+	 * cron events were cleared, would otherwise leave pending charges
+	 * unchecked forever.
+	 *
+	 * @return void
+	 */
+	public static function ensure_schedule() {
+		if ( ! wp_next_scheduled( 'checkflow_reconcile_offer_charges' ) ) {
+			wp_schedule_event( time() + ( 15 * MINUTE_IN_SECONDS ), 'checkflow_fifteen_minutes', 'checkflow_reconcile_offer_charges' );
+		}
+	}
+
+	/**
+	 * Fifteen minute schedule used by the reconciliation sweep.
+	 *
+	 * @param array $schedules Schedules.
+	 * @return array
+	 */
+	public static function schedules( $schedules ) {
+		if ( ! isset( $schedules['checkflow_fifteen_minutes'] ) ) {
+			$schedules['checkflow_fifteen_minutes'] = array(
+				'interval' => 15 * MINUTE_IN_SECONDS,
+				'display'  => __( 'Every 15 minutes (Checkflow)', 'checkflow' ),
+			);
+		}
+		return $schedules;
 	}
 
 	/**
@@ -368,6 +402,39 @@ class Checkflow_Stripe_Charging {
 			)
 		);
 
+		return self::parse( $response );
+	}
+
+	/**
+	 * Read a PaymentIntent from Stripe.
+	 *
+	 * @param string $intent PaymentIntent id.
+	 * @param string $secret Secret key.
+	 * @return array|WP_Error
+	 */
+	public static function retrieve( $intent, $secret ) {
+		$response = wp_remote_get(
+			self::API . '/' . rawurlencode( (string) $intent ),
+			array(
+				'timeout'     => 20,
+				'redirection' => 0,
+				'headers'     => array(
+					'Authorization' => 'Bearer ' . $secret,
+					'User-Agent'    => 'Checkflow/' . CHECKFLOW_VERSION,
+				),
+			)
+		);
+
+		return self::parse( $response );
+	}
+
+	/**
+	 * Turn a Stripe HTTP response into the decoded body or an error.
+	 *
+	 * @param array|WP_Error $response HTTP response.
+	 * @return array|WP_Error
+	 */
+	protected static function parse( $response ) {
 		if ( is_wp_error( $response ) ) {
 			return new WP_Error(
 				'checkflow_stripe_http',
@@ -405,6 +472,116 @@ class Checkflow_Stripe_Charging {
 		}
 
 		return $body;
+	}
+
+	/**
+	 * Settle charges Stripe left in the processing state.
+	 *
+	 * A PaymentIntent that returns `processing` is checked again here. When
+	 * Stripe reports it succeeded the order is marked charged and keeps the
+	 * extra item; when the intent ends in a state that cannot complete, the
+	 * offer is removed from the order and the charge is recorded as failed, so
+	 * nothing stays pending forever.
+	 *
+	 * @return int Number of offers settled.
+	 */
+	public static function reconcile() {
+		if ( ! function_exists( 'wc_get_orders' ) ) {
+			return 0;
+		}
+		$secret = self::secret_key();
+		if ( '' === $secret ) {
+			return 0;
+		}
+		if ( get_transient( 'checkflow_offer_reconcile_lock' ) ) {
+			return 0;
+		}
+		set_transient( 'checkflow_offer_reconcile_lock', 1, 5 * MINUTE_IN_SECONDS );
+
+		$settled = 0;
+		try {
+			$orders = wc_get_orders(
+				array(
+					'limit'      => 25,
+					'type'       => 'shop_order',
+					'meta_query' => array(
+						array(
+							'key'   => self::META,
+							'value' => 'processing',
+						),
+					),
+					'orderby'    => 'date',
+					'order'      => 'ASC',
+				)
+			);
+
+			foreach ( (array) $orders as $order ) {
+				if ( ! is_a( $order, 'WC_Order' ) || 'processing' !== (string) $order->get_meta( self::META ) ) {
+					continue;
+				}
+				foreach ( self::records( $order ) as $offer_id => $record ) {
+					if ( ! is_array( $record ) || 'processing' !== ( isset( $record['status'] ) ? (string) $record['status'] : '' ) ) {
+						continue;
+					}
+					$intent = isset( $record['intent'] ) ? (string) $record['intent'] : '';
+					if ( '' === $intent ) {
+						continue;
+					}
+
+					$result = self::retrieve( $intent, $secret );
+					if ( is_wp_error( $result ) ) {
+						continue;
+					}
+					$state = isset( $result['status'] ) ? (string) $result['status'] : '';
+					if ( 'succeeded' !== $state && ! in_array( $state, array( 'canceled', 'requires_payment_method', 'requires_action', 'requires_confirmation' ), true ) ) {
+						// Still processing, or authorized but not captured: leave it
+						// for the next sweep instead of guessing.
+						continue;
+					}
+
+					$offer = array(
+						'id'       => (string) $offer_id,
+						'title'    => self::offer_title( $order, $offer_id ),
+						'price'    => isset( $record['amount'] ) ? (float) $record['amount'] : 0,
+						'quantity' => 1,
+					);
+					$extra = array(
+						'intent'  => $intent,
+						'charge'  => isset( $result['latest_charge'] ) && is_string( $result['latest_charge'] ) ? $result['latest_charge'] : ( isset( $record['charge'] ) ? (string) $record['charge'] : '' ),
+						'attempt' => isset( $record['attempt'] ) ? (int) $record['attempt'] : 1,
+						'settled' => time(),
+					);
+
+					if ( 'succeeded' === $state ) {
+						self::finish( $order, $offer, 'charged', '', $extra );
+					} else {
+						Checkflow_Offers::rollback( $order, $offer_id );
+						self::finish( $order, $offer, 'failed', self::error_message( $result, $state ), $extra );
+					}
+					$settled++;
+				}
+			}
+		} finally {
+			delete_transient( 'checkflow_offer_reconcile_lock' );
+		}
+
+		return $settled;
+	}
+
+	/**
+	 * Name of the line item added for an offer, when it is still there.
+	 *
+	 * @param WC_Order $order    Order.
+	 * @param string   $offer_id Offer id.
+	 * @return string
+	 */
+	protected static function offer_title( $order, $offer_id ) {
+		foreach ( $order->get_items() as $item ) {
+			if ( (string) $item->get_meta( '_checkflow_offer' ) === (string) $offer_id ) {
+				return (string) $item->get_name();
+			}
+		}
+		return '';
 	}
 
 	/**

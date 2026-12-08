@@ -1810,6 +1810,138 @@ if ( $cf_unpaid_order ) {
 	cf_test_assert( 'the unpaid test order is creatable', false );
 }
 
+// ---------------------------------------------------------------------------
+// 27b. A processing charge is settled later, not left pending forever.
+// ---------------------------------------------------------------------------
+Checkflow_Stripe_Charging::ensure_schedule();
+cf_test_assert( 'the pending charge sweep is scheduled', false !== wp_next_scheduled( 'checkflow_reconcile_offer_charges' ) );
+
+$cf_http_calls    = array();
+$cf_http_response = array(
+	'headers'  => array(),
+	'body'     => wp_json_encode( array( 'id' => 'pi_pending_1', 'status' => 'processing', 'amount' => 500, 'currency' => 'usd' ) ),
+	'response' => array(
+		'code'    => 200,
+		'message' => 'OK',
+	),
+	'cookies'  => array(),
+);
+$cf_pending_order = $product ? $cf_make_stripe_order( $product ) : null;
+if ( $cf_pending_order ) {
+	$cf_pending_result = $cf_apply_offer->invoke(
+		null,
+		$cf_pending_order,
+		array(
+			'id'         => 'cfstripe-pending',
+			'product_id' => $product->get_id(),
+			'price'      => 5,
+			'quantity'   => 1,
+			'title'      => 'Pending upsell',
+			'charge'     => '1',
+		)
+	);
+	cf_test_assert( 'a processing charge keeps the offer', true === $cf_pending_result, is_wp_error( $cf_pending_result ) ? $cf_pending_result->get_error_message() : '' );
+	cf_test_eq( 'a processing charge is recorded as pending', $cf_pending_order->get_meta( '_checkflow_offer_charge' ), 'processing' );
+	$cf_pending_id = $cf_pending_order->get_id();
+
+	$cf_http_calls    = array();
+	$cf_http_response = array(
+		'headers'  => array(),
+		'body'     => wp_json_encode( array( 'id' => 'pi_pending_1', 'status' => 'succeeded', 'latest_charge' => 'ch_pending_1' ) ),
+		'response' => array(
+			'code'    => 200,
+			'message' => 'OK',
+		),
+		'cookies'  => array(),
+	);
+	delete_transient( 'checkflow_offer_reconcile_lock' );
+	Checkflow_Stripe_Charging::reconcile();
+	$cf_pending_calls = array_values(
+		array_filter(
+			$cf_http_calls,
+			function ( $call ) {
+				return isset( $call['url'] ) && false !== strpos( $call['url'], 'pi_pending_1' );
+			}
+		)
+	);
+	cf_test_assert( 'reconcile reads the stored PaymentIntent', 1 === count( $cf_pending_calls ), wp_json_encode( $cf_http_calls ) );
+	cf_test_eq( 'the lookup uses the Stripe secret key', isset( $cf_pending_calls[0]['args']['headers']['Authorization'] ) ? $cf_pending_calls[0]['args']['headers']['Authorization'] : '', 'Bearer sk_test_harness' );
+	$cf_pending_reloaded = wc_get_order( $cf_pending_id );
+	cf_test_eq( 'a succeeded intent settles as charged', $cf_pending_reloaded->get_meta( '_checkflow_offer_charge' ), 'charged' );
+	$cf_pending_records = $cf_pending_reloaded->get_meta( '_checkflow_offer_charges' );
+	cf_test_eq( 'the settled record stores the charge id', isset( $cf_pending_records['cfstripe-pending']['charge'] ) ? $cf_pending_records['cfstripe-pending']['charge'] : '', 'ch_pending_1' );
+	cf_test_eq( 'the settled offer keeps its line item', count( $cf_pending_reloaded->get_items() ), 2 );
+	$cf_pending_order->delete( true );
+} else {
+	cf_test_assert( 'the pending charge test order is creatable', false );
+}
+
+$cf_http_calls    = array();
+$cf_http_response = array(
+	'headers'  => array(),
+	'body'     => wp_json_encode( array( 'id' => 'pi_pending_2', 'status' => 'processing', 'amount' => 500, 'currency' => 'usd' ) ),
+	'response' => array(
+		'code'    => 200,
+		'message' => 'OK',
+	),
+	'cookies'  => array(),
+);
+$cf_cancel_order = $product ? $cf_make_stripe_order( $product ) : null;
+if ( $cf_cancel_order ) {
+	$cf_cancel_total = $cf_cancel_order->get_total();
+	$cf_cancel_result = $cf_apply_offer->invoke(
+		null,
+		$cf_cancel_order,
+		array(
+			'id'         => 'cfstripe-cancel',
+			'product_id' => $product->get_id(),
+			'price'      => 5,
+			'quantity'   => 1,
+			'title'      => 'Canceled upsell',
+			'charge'     => '1',
+		)
+	);
+	cf_test_assert( 'the second processing charge keeps its offer', true === $cf_cancel_result, is_wp_error( $cf_cancel_result ) ? $cf_cancel_result->get_error_message() : '' );
+	$cf_cancel_id = $cf_cancel_order->get_id();
+
+	$cf_http_calls    = array();
+	$cf_http_response = array(
+		'headers'  => array(),
+		'body'     => wp_json_encode(
+			array(
+				'id'                => 'pi_pending_2',
+				'status'            => 'canceled',
+				'last_payment_error' => array( 'message' => 'The payment was canceled.' ),
+			)
+		),
+		'response' => array(
+			'code'    => 200,
+			'message' => 'OK',
+		),
+		'cookies'  => array(),
+	);
+	delete_transient( 'checkflow_offer_reconcile_lock' );
+	Checkflow_Stripe_Charging::reconcile();
+	$cf_cancel_reloaded = wc_get_order( $cf_cancel_id );
+	cf_test_eq( 'a canceled intent is recorded as failed', $cf_cancel_reloaded->get_meta( '_checkflow_offer_charge' ), 'failed' );
+	cf_test_eq( 'the canceled offer is removed from the order', count( $cf_cancel_reloaded->get_items() ), 1 );
+	cf_test_eq( 'the order total goes back to what the shopper paid', $cf_cancel_reloaded->get_total(), $cf_cancel_total );
+	$cf_cancel_records = $cf_cancel_reloaded->get_meta( '_checkflow_offer_charges' );
+	cf_test_assert(
+		'the failure keeps the Stripe reason',
+		isset( $cf_cancel_records['cfstripe-cancel']['message'] ) && false !== strpos( $cf_cancel_records['cfstripe-cancel']['message'], 'was canceled' ),
+		wp_json_encode( $cf_cancel_records )
+	);
+	$cf_cancel_notes = '';
+	foreach ( wc_get_order_notes( array( 'order_id' => $cf_cancel_id ) ) as $cf_note ) {
+		$cf_cancel_notes .= ' ' . $cf_note->content;
+	}
+	cf_test_assert( 'the order note says the offer was removed', false !== strpos( $cf_cancel_notes, 'removed from the order' ), $cf_cancel_notes );
+	$cf_cancel_order->delete( true );
+} else {
+	cf_test_assert( 'the canceled charge test order is creatable', false );
+}
+
 cf_test_eq( 'yen has no minor unit', Checkflow_Stripe_Charging::minor_units( 1500, 'JPY' ), 1500 );
 cf_test_eq( 'dinar is charged in thousandths', Checkflow_Stripe_Charging::minor_units( 1.5, 'KWD' ), 1500 );
 cf_test_eq( 'dollars are charged in cents', Checkflow_Stripe_Charging::minor_units( 12.34, 'USD' ), 1234 );

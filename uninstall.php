@@ -29,6 +29,7 @@ delete_option( 'checkflow_segments_migrated' );
 delete_option( 'checkflow_failed_branch_emails' );
 wp_clear_scheduled_hook( 'checkflow_daily_maintenance' );
 wp_clear_scheduled_hook( 'checkflow_recovery_scan' );
+wp_clear_scheduled_hook( 'checkflow_reconcile_offer_charges' );
 
 $wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE 'checkflow_offer_lock_%'" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 $wpdb->query( "DELETE FROM {$wpdb->postmeta} WHERE meta_key = '_checkflow_step'" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
