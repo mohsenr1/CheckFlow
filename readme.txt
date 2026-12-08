@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.10.10
+Stable tag: 0.10.11
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -60,16 +60,19 @@ The funnel checkout renders the classic WooCommerce checkout form, which every g
 No. WooCommerce still creates the order and gateways run normally; Checkflow only controls the journey around them.
 
 = What personal data does it store? =
-An anonymous visitor id (first-party cookie, 400 days) with the steps and variants it saw, plus events such as a step view or an order. With the login wall, a phone number and its verification state are stored on the customer account and a one-time code is kept hashed for at most 10 minutes. With recovery enabled, the billing name, email and phone entered at checkout and a snapshot of the cart are kept until the reminder is sent or the retention period passes. Tools → Export Personal Data and Erase Personal Data cover all of it.
+An anonymous visitor id (first-party cookie, 400 days) with the steps and variants it saw, plus events such as a step view or an order. With the login wall, a phone number and its verification state are stored on the customer account and a one-time code is kept hashed for at most 10 minutes. With recovery enabled, the billing name, email and phone entered at checkout and a snapshot of the cart are kept until the reminder is sent or the retention period passes. When a branch lead email is rejected by the site's mailer, the values the visitor submitted are kept under Checkflow → Health so the lead is not lost. Tools → Export Personal Data and Erase Personal Data cover all of it, including those stored failed lead emails.
 
 = Which external services does it call? =
 Only the ones you configure. Checkflow itself contacts no third party: it sends SMS through the SMS gateway you enter under Settings (or your own `checkflow_sms_send` hook), posts branch webhooks to the URLs you enter on a step, emails branch destinations to the address you enter there, and sends recovery email through your site's `wp_mail`. Nothing is sent until you configure it.
 
 == Privacy ==
 
-Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed) and captured checkout carts. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
+Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.11 =
+* Fix: the failed lead emails kept under Checkflow → Health are now part of Tools → Export Personal Data and Tools → Erase Personal Data. The export lists the submitted values, funnel and step for the visitor's address (not the store's recipient), erasing deletes the stored submissions, and the suggested privacy policy text describes them.
 
 = 0.10.10 =
 * Fix: invoice PDFs drop invisible right-to-left marks, zero-width joiners and other formatting characters. tFPDF measures an unmapped character as 65535 units wide, so one of them pushed a Persian address off the page, and characters a font cannot draw printed as empty boxes. A glyph the PDF font genuinely lacks now prints as `?` and is logged, addresses already stored in Arabic presentation forms are shaped again, and the bundled Vazirmatn font plus shaping remains the default for right-to-left text.

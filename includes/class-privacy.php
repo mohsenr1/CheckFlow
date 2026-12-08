@@ -32,10 +32,21 @@ class Checkflow_Privacy {
 		if ( ! function_exists( 'wp_add_privacy_policy_content' ) ) {
 			return;
 		}
+		wp_add_privacy_policy_content( 'Checkflow', self::policy_content() );
+	}
+
+	/**
+	 * The suggested policy text.
+	 *
+	 * @return string
+	 */
+	public static function policy_content() {
 		$content  = '<p>' . esc_html__( 'Checkflow records funnel activity so the store can measure its checkout journey. It stores an anonymous visitor identifier in a first-party cookie (checkflow_sid, 400 days), the funnel steps and A/B variants that identifier was shown, and events such as a step view or an order being created.', 'checkflow' ) . '</p>';
 		$content .= '<p>' . esc_html__( 'When the login wall is enabled, a phone number and whether it was verified are stored against the customer account. A one-time code is stored hashed for at most 10 minutes and is sent to the phone number through the SMS gateway the store configured.', 'checkflow' ) . '</p>';
 		$content .= '<p>' . esc_html__( 'If abandoned checkout recovery is enabled, the store keeps the billing name, email and phone entered at checkout together with a snapshot of the cart, so it can send a reminder with a link that restores the cart. Recovery records are deleted after the retention period configured under Checkflow → Settings, and personal data can be exported or erased from Tools → Export Personal Data / Erase Personal Data.', 'checkflow' ) . '</p>';
-		wp_add_privacy_policy_content( 'Checkflow', $content );
+		$content .= '<p>' . esc_html__( 'When a branch is set to email a lead and the site’s mailer rejects it, that failed lead email is kept under Checkflow → Health so the lead is not lost. The submitted values are included in the personal data export for the visitor’s address and are deleted when the visitor’s data is erased.', 'checkflow' ) . '</p>';
+
+		return $content;
 	}
 
 	/**
@@ -112,6 +123,30 @@ class Checkflow_Privacy {
 			}
 		}
 
+		foreach ( self::failed_lead_rows( $email ) as $index => $row ) {
+			$fields = array(
+				array(
+					'name'  => __( 'Failed lead email kept since', 'checkflow' ),
+					'value' => date_i18n( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) ( isset( $row['time'] ) ? $row['time'] : 0 ) ),
+				),
+			);
+			if ( ! empty( $row['funnel'] ) ) {
+				$fields[] = array( 'name' => __( 'Funnel', 'checkflow' ), 'value' => (string) $row['funnel'] );
+			}
+			if ( ! empty( $row['step'] ) ) {
+				$fields[] = array( 'name' => __( 'Step', 'checkflow' ), 'value' => (string) $row['step'] );
+			}
+			foreach ( self::submitted_values( isset( $row['data'] ) ? $row['data'] : array() ) as $name => $value ) {
+				$fields[] = array( 'name' => (string) $name, 'value' => $value );
+			}
+			$data[] = array(
+				'group_id'    => 'checkflow',
+				'group_label' => __( 'Checkflow', 'checkflow' ),
+				'item_id'     => 'checkflow-lead-email-' . (int) ( isset( $row['time'] ) ? $row['time'] : 0 ) . '-' . (int) $index,
+				'data'        => $fields,
+			);
+		}
+
 		return array(
 			'data' => $data,
 			'done' => true,
@@ -161,11 +196,95 @@ class Checkflow_Privacy {
 			}
 		}
 
+		$stored = get_option( Checkflow_Branches::FAILED_EMAILS_OPTION, array() );
+		if ( is_array( $stored ) && $stored ) {
+			$kept  = array();
+			$hits  = 0;
+			foreach ( $stored as $row ) {
+				if ( self::row_has_email( $row, strtolower( $email ) ) ) {
+					$hits++;
+					continue;
+				}
+				$kept[] = $row;
+			}
+			if ( $hits ) {
+				update_option( Checkflow_Branches::FAILED_EMAILS_OPTION, $kept, false );
+				$removed    = true;
+				$messages[] = sprintf(
+					/* translators: %d number of stored failed lead emails */
+					_n( 'Removed %d stored failed lead email.', 'Removed %d stored failed lead emails.', $hits, 'checkflow' ),
+					$hits
+				);
+			}
+		}
+
 		return array(
 			'items_removed'  => $removed,
 			'items_retained' => false,
 			'messages'       => $messages,
 			'done'           => true,
 		);
+	}
+
+	/**
+	 * Stored failed lead emails whose submitted values name this address.
+	 *
+	 * @param string $email Email.
+	 * @return array[]
+	 */
+	protected static function failed_lead_rows( $email ) {
+		$rows  = array();
+		$email = strtolower( (string) $email );
+		if ( '' === $email || ! class_exists( 'Checkflow_Branches' ) ) {
+			return $rows;
+		}
+		foreach ( Checkflow_Branches::failed_emails() as $index => $row ) {
+			if ( self::row_has_email( $row, $email ) ) {
+				$rows[ $index ] = $row;
+			}
+		}
+		return $rows;
+	}
+
+	/**
+	 * Whether a stored failure contains an address in its submitted values.
+	 *
+	 * @param array  $row   Stored failure.
+	 * @param string $email Lower-case email.
+	 * @return bool
+	 */
+	protected static function row_has_email( $row, $email ) {
+		if ( ! is_array( $row ) || '' === (string) $email ) {
+			return false;
+		}
+		foreach ( self::submitted_values( isset( $row['data'] ) ? $row['data'] : array() ) as $value ) {
+			if ( false !== strpos( strtolower( $value ), (string) $email ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Flatten submitted form values into name => string pairs.
+	 *
+	 * @param mixed  $data   Submitted data.
+	 * @param string $prefix Parent key for nested arrays.
+	 * @return array
+	 */
+	protected static function submitted_values( $data, $prefix = '' ) {
+		$values = array();
+		foreach ( (array) $data as $key => $value ) {
+			$name = '' === $prefix ? (string) $key : $prefix . '.' . $key;
+			if ( is_array( $value ) ) {
+				$values += self::submitted_values( $value, $name );
+				continue;
+			}
+			if ( is_bool( $value ) ) {
+				$value = $value ? '1' : '0';
+			}
+			$values[ $name ] = (string) $value;
+		}
+		return $values;
 	}
 }

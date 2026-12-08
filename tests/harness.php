@@ -951,6 +951,51 @@ cf_test_assert( 'a branch with no body summarises the submission', isset( $captu
 cf_test_eq( 'a branch with no destination does nothing', Checkflow_Branches::fire( array( 'label' => 'Empty' ), $email_step, array() ), false );
 
 // ---------------------------------------------------------------------------
+// 26f. Failed lead emails follow the visitor through export and erasure.
+// ---------------------------------------------------------------------------
+$cf_lead_email = 'lead-privacy@example.com';
+$cf_mail_fail  = function () {
+	return false;
+};
+add_filter( 'pre_wp_mail', $cf_mail_fail, 10, 2 );
+Checkflow_Branches::fire( $email_branches[0], $email_step, array( 'email' => $cf_lead_email, 'plan' => 'pro' ) );
+remove_filter( 'pre_wp_mail', $cf_mail_fail, 10 );
+cf_test_assert( 'a failed lead email is kept for inspection', false !== strpos( wp_json_encode( Checkflow_Branches::failed_emails() ), $cf_lead_email ), wp_json_encode( Checkflow_Branches::failed_emails() ) );
+
+$cf_privacy_export = Checkflow_Privacy::export( $cf_lead_email );
+$cf_lead_item      = null;
+foreach ( $cf_privacy_export['data'] as $cf_item ) {
+	if ( 0 === strpos( $cf_item['item_id'], 'checkflow-lead-email-' ) ) {
+		$cf_lead_item = $cf_item;
+	}
+}
+$cf_lead_values = array();
+if ( $cf_lead_item ) {
+	foreach ( $cf_lead_item['data'] as $cf_field ) {
+		$cf_lead_values[ $cf_field['name'] ] = $cf_field['value'];
+	}
+}
+cf_test_assert( 'the stored failed lead is exported', null !== $cf_lead_item, wp_json_encode( $cf_privacy_export['data'] ) );
+cf_test_eq( 'the export carries the submitted email', isset( $cf_lead_values['email'] ) ? $cf_lead_values['email'] : '', $cf_lead_email );
+cf_test_eq( 'the export carries the other submitted values', isset( $cf_lead_values['plan'] ) ? $cf_lead_values['plan'] : '', 'pro' );
+cf_test_eq( 'the export names the funnel', isset( $cf_lead_values['Funnel'] ) ? $cf_lead_values['Funnel'] : '', 'Email funnel' );
+cf_test_assert( 'the merchant recipient is not exported to the visitor', false === strpos( wp_json_encode( $cf_lead_item ), 'leads@example.com' ), wp_json_encode( $cf_lead_item ) );
+
+$cf_other_export = Checkflow_Privacy::export( 'someone-else@example.com' );
+$cf_other_lead   = false;
+foreach ( $cf_other_export['data'] as $cf_item ) {
+	if ( 0 === strpos( $cf_item['item_id'], 'checkflow-lead-email-' ) ) {
+		$cf_other_lead = true;
+	}
+}
+cf_test_assert( 'another address does not receive the stored lead', ! $cf_other_lead );
+
+$cf_privacy_erase = Checkflow_Privacy::erase( $cf_lead_email );
+cf_test_assert( 'erasing removes the stored failed lead', false === strpos( wp_json_encode( Checkflow_Branches::failed_emails() ), $cf_lead_email ), wp_json_encode( Checkflow_Branches::failed_emails() ) );
+cf_test_assert( 'the erasure reports the stored lead', false !== strpos( implode( ' ', $cf_privacy_erase['messages'] ), 'failed lead' ), implode( ' | ', $cf_privacy_erase['messages'] ) );
+cf_test_assert( 'the policy names the stored failed leads', false !== stripos( Checkflow_Privacy::policy_content(), 'failed lead' ), Checkflow_Privacy::policy_content() );
+
+// ---------------------------------------------------------------------------
 // 10. Add-on step types and self-stopping experiments (phase 3 API).
 // ---------------------------------------------------------------------------
 cf_test_assert( 'the built-in step types are registered', Checkflow_Step_Types::exists( 'checkout' ) && ! Checkflow_Step_Types::uses_commerce( 'landing' ) );
