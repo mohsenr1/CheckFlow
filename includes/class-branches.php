@@ -17,8 +17,11 @@ class Checkflow_Branches {
 	/** Option holding recent lead-email failures, newest first. */
 	const FAILED_EMAILS_OPTION = 'checkflow_failed_branch_emails';
 
-	/** How many failures to keep for inspection. */
-	const FAILED_EMAILS_LIMIT = 20;
+	/** Default number of failures to keep for inspection. */
+	const FAILED_EMAILS_LIMIT = 200;
+
+	/** Option counting failures dropped once the stored list was full. */
+	const FAILED_EMAILS_DROPS_OPTION = 'checkflow_failed_branch_email_drops';
 
 	/**
 	 * Register hooks.
@@ -407,10 +410,27 @@ class Checkflow_Branches {
 			'data'      => is_array( $data ) ? $data : array(),
 		);
 
-		$rows = get_option( self::FAILED_EMAILS_OPTION, array() );
-		$rows = is_array( $rows ) ? $rows : array();
+		$limit = self::failed_email_limit();
+		$rows  = get_option( self::FAILED_EMAILS_OPTION, array() );
+		$rows  = is_array( $rows ) ? $rows : array();
 		array_unshift( $rows, $row );
-		update_option( self::FAILED_EMAILS_OPTION, array_slice( $rows, 0, self::FAILED_EMAILS_LIMIT ), false );
+		$dropped = max( 0, count( $rows ) - $limit );
+		if ( $dropped ) {
+			$drops          = self::failed_email_drops();
+			$drops['count'] = $drops['count'] + $dropped;
+			$drops['time']  = time();
+			update_option( self::FAILED_EMAILS_DROPS_OPTION, $drops, false );
+			checkflow_log(
+				sprintf(
+					/* translators: 1: number dropped, 2: limit */
+					__( '%1$d older failed lead email(s) were dropped because the stored list reached its limit of %2$d. Raise “Failed lead emails to keep” in Checkflow → Settings.', 'checkflow' ),
+					$dropped,
+					$limit
+				),
+				'error'
+			);
+		}
+		update_option( self::FAILED_EMAILS_OPTION, array_slice( $rows, 0, $limit ), false );
 
 		checkflow_log(
 			sprintf(
@@ -436,12 +456,41 @@ class Checkflow_Branches {
 	}
 
 	/**
-	 * Forget the stored lead-email failures.
+	 * How many failed lead emails are kept before the oldest is dropped.
+	 *
+	 * The default covers a long mail outage; the setting and the
+	 * `checkflow_failed_email_limit` filter can raise or lower it.
+	 *
+	 * @return int
+	 */
+	public static function failed_email_limit() {
+		$limit = (int) checkflow_setting( 'failed_email_limit', self::FAILED_EMAILS_LIMIT );
+		$limit = (int) apply_filters( 'checkflow_failed_email_limit', $limit );
+		return max( 1, min( 5000, $limit ) );
+	}
+
+	/**
+	 * Failures dropped because the stored list was full.
+	 *
+	 * @return array{count:int,time:int}
+	 */
+	public static function failed_email_drops() {
+		$drops = get_option( self::FAILED_EMAILS_DROPS_OPTION, array() );
+		$drops = is_array( $drops ) ? $drops : array();
+		return array(
+			'count' => isset( $drops['count'] ) ? (int) $drops['count'] : 0,
+			'time'  => isset( $drops['time'] ) ? (int) $drops['time'] : 0,
+		);
+	}
+
+	/**
+	 * Forget the stored lead-email failures and the drop count.
 	 *
 	 * @return void
 	 */
 	public static function clear_failed_emails() {
 		delete_option( self::FAILED_EMAILS_OPTION );
+		delete_option( self::FAILED_EMAILS_DROPS_OPTION );
 	}
 
 	/**

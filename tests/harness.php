@@ -2233,6 +2233,37 @@ Checkflow_Repository::delete( $cf_cart_funnel_id );
 Checkflow_Repository::delete( $cf_checkout_funnel_id );
 
 // ---------------------------------------------------------------------------
+// 29. Failed lead emails survive a long outage and never drop silently.
+// ---------------------------------------------------------------------------
+$cf_limit_previous = (int) checkflow_setting( 'failed_email_limit', 200 );
+cf_test_eq( 'the default failure limit covers a long outage', Checkflow_Branches::failed_email_limit(), 200 );
+
+$cf_limit_filter = function () {
+	return 3;
+};
+add_filter( 'checkflow_failed_email_limit', $cf_limit_filter );
+Checkflow_Branches::clear_failed_emails();
+add_filter( 'pre_wp_mail', $cf_mail_fail, 10, 2 );
+for ( $cf_i = 1; $cf_i <= 5; $cf_i++ ) {
+	Checkflow_Branches::fire( $email_branches[0], $email_step, array( 'email' => 'limit' . $cf_i . '@example.com' ) );
+}
+remove_filter( 'pre_wp_mail', $cf_mail_fail, 10 );
+remove_filter( 'checkflow_failed_email_limit', $cf_limit_filter );
+$cf_limited_rows = Checkflow_Branches::failed_emails();
+cf_test_eq( 'a lowered limit keeps only the newest failures', count( $cf_limited_rows ), 3 );
+cf_test_assert( 'the newest failure survives the cap', isset( $cf_limited_rows[0]['data']['email'] ) && 'limit5@example.com' === $cf_limited_rows[0]['data']['email'], wp_json_encode( $cf_limited_rows ) );
+cf_test_assert( 'the oldest failure is the one dropped', false === strpos( wp_json_encode( $cf_limited_rows ), 'limit1@example.com' ) );
+$cf_limit_drops = Checkflow_Branches::failed_email_drops();
+cf_test_eq( 'dropped failures are counted', $cf_limit_drops['count'], 2 );
+Checkflow_Branches::clear_failed_emails();
+cf_test_eq( 'clearing failures resets the drop count', Checkflow_Branches::failed_email_drops()['count'], 0 );
+
+Checkflow_Settings::update( array( 'failed_email_limit' => 50 ) );
+cf_test_eq( 'the settings limit is used', Checkflow_Branches::failed_email_limit(), 50 );
+Checkflow_Settings::update( array( 'failed_email_limit' => $cf_limit_previous ) );
+cf_test_eq( 'the stored limit is restored', Checkflow_Branches::failed_email_limit(), $cf_limit_previous );
+
+// ---------------------------------------------------------------------------
 // Output.
 // ---------------------------------------------------------------------------
 $results = $GLOBALS['cf_test_results'];

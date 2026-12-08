@@ -47,16 +47,26 @@ class Checkflow_Health {
 		if ( ! $failures ) {
 			return null;
 		}
-		$count = count( $failures );
+		$count  = count( $failures );
+		$drops  = Checkflow_Branches::failed_email_drops();
+		$detail = sprintf(
+			/* translators: %d number of failed lead emails */
+			_n( '%d lead email failed. The submission details are kept below so the lead is not lost.', '%d lead emails failed. The submission details are kept below so the leads are not lost.', $count, 'checkflow' ),
+			$count
+		);
+		if ( $drops['count'] ) {
+			$detail .= ' ' . sprintf(
+				/* translators: 1: number dropped, 2: limit */
+				__( '%1$d older failure(s) were dropped when the stored list reached its limit of %2$d; raise “Failed lead emails to keep” in Settings.', 'checkflow' ),
+				$drops['count'],
+				Checkflow_Branches::failed_email_limit()
+			);
+		}
 		return self::check(
 			'lead-email',
 			__( 'Lead email delivery', 'checkflow' ),
 			'warn',
-			sprintf(
-				/* translators: %d number of failed lead emails */
-				_n( '%d lead email failed. The submission details are kept below so the lead is not lost.', '%d lead emails failed. The submission details are kept below so the leads are not lost.', $count, 'checkflow' ),
-				$count
-			),
+			$detail,
 			__( 'Check the store’s mail transport (SMTP) and the recipient address, then resend or follow up using the stored lead data.', 'checkflow' )
 		);
 	}

@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.10.20
+Stable tag: 0.10.21
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -70,6 +70,9 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.21 =
+* Change: failed lead emails are no longer capped at the newest 20. The default is 200 and can be changed under Settings → Data (“Failed lead emails to keep”, 20–2000) or with the `checkflow_failed_email_limit` filter, so a long mail outage keeps the leads it held. When the list is full the oldest failure is still dropped, but the drop is now counted, logged and shown in Health instead of disappearing silently.
 
 = 0.10.20 =
 * Fix: saving a funnel without a Checkout step no longer resets its stored checkout email policy to the default now that the control is hidden; the saved policy is kept.

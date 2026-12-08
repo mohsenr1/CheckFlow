@@ -3134,7 +3134,11 @@ class Checkflow_Admin {
 						<label><?php esc_html_e( 'Keep analytics for (days)', 'checkflow' ); ?>
 							<input type="number" min="7" name="settings[event_retention_days]" value="<?php echo esc_attr( (string) $settings['event_retention_days'] ); ?>">
 						</label>
+						<label><?php esc_html_e( 'Failed lead emails to keep', 'checkflow' ); ?>
+							<input type="number" min="20" max="2000" name="settings[failed_email_limit]" value="<?php echo esc_attr( (string) ( isset( $settings['failed_email_limit'] ) ? $settings['failed_email_limit'] : 200 ) ); ?>">
+						</label>
 					</div>
+					<p class="description"><?php esc_html_e( 'A branch email that could not be sent is kept with its lead data until you resend or remove it. When the list is full the oldest failure is dropped and the drop count is shown in Health; raise this before a long mail outage.', 'checkflow' ); ?></p>
 					<label class="checkflow-switch"><input type="checkbox" name="settings[delete_data]" value="1" <?php checked( ! empty( $settings['delete_data'] ) ); ?>><span></span><?php esc_html_e( 'Delete all Checkflow data when the plugin is uninstalled', 'checkflow' ); ?></label>
 				</div>
 
@@ -3515,6 +3519,7 @@ class Checkflow_Admin {
 			'recovery_sms'         => isset( $input['recovery_sms'] ) ? sanitize_textarea_field( $input['recovery_sms'] ) : '',
 			'recovery_retention_days' => isset( $input['recovery_retention_days'] ) ? max( 1, (int) $input['recovery_retention_days'] ) : 30,
 			'event_retention_days' => isset( $input['event_retention_days'] ) ? max( 7, (int) $input['event_retention_days'] ) : 180,
+			'failed_email_limit'   => isset( $input['failed_email_limit'] ) ? max( 20, min( 2000, (int) $input['failed_email_limit'] ) ) : 200,
 			'invoice_heading'      => isset( $input['invoice_heading'] ) ? sanitize_text_field( $input['invoice_heading'] ) : __( 'Invoice', 'checkflow' ),
 			'invoice_note'         => isset( $input['invoice_note'] ) ? sanitize_textarea_field( $input['invoice_note'] ) : '',
 			'invoice_footer'       => isset( $input['invoice_footer'] ) ? sanitize_text_field( $input['invoice_footer'] ) : '',
@@ -4261,6 +4266,7 @@ class Checkflow_Admin {
 		$checks = Checkflow_Health::checks();
 		$maps   = Checkflow_Health::field_maps();
 		$failed_lead_emails = Checkflow_Branches::failed_emails();
+		$failed_lead_drops  = Checkflow_Branches::failed_email_drops();
 		$labels = array(
 			'pass' => __( 'OK', 'checkflow' ),
 			'warn' => __( 'Check', 'checkflow' ),
@@ -4284,10 +4290,17 @@ class Checkflow_Admin {
 				</tbody>
 			</table>
 
-			<?php if ( $failed_lead_emails ) : ?>
+			<?php if ( $failed_lead_emails || $failed_lead_drops['count'] ) : ?>
 				<div class="checkflow-card">
 					<h2><span class="dashicons dashicons-email-alt" aria-hidden="true"></span> <?php esc_html_e( 'Failed lead emails', 'checkflow' ); ?></h2>
-					<p class="description"><?php esc_html_e( 'A branch email that could not be sent is kept here with the submitted lead data, so the lead can still be followed up. The newest 20 failures are stored.', 'checkflow' ); ?></p>
+					<p class="description"><?php printf( esc_html__( 'A branch email that could not be sent is kept here with the submitted lead data, so the lead can still be followed up. The newest %d failures are stored.', 'checkflow' ), (int) Checkflow_Branches::failed_email_limit() ); ?></p>
+					<?php if ( $failed_lead_drops['count'] ) : ?>
+						<p class="checkflow-guidance">
+							<span class="dashicons dashicons-warning" aria-hidden="true"></span>
+							<span><?php printf( esc_html( _n( '%d older failed lead email was dropped when the stored list was full. Raise “Failed lead emails to keep” in Settings to keep more during an outage.', '%d older failed lead emails were dropped when the stored list was full. Raise “Failed lead emails to keep” in Settings to keep more during an outage.', $failed_lead_drops['count'], 'checkflow' ) ), (int) $failed_lead_drops['count'] ); ?></span>
+						</p>
+					<?php endif; ?>
+					<?php if ( $failed_lead_emails ) : ?>
 					<table class="widefat striped checkflow-table">
 						<thead><tr><th><?php esc_html_e( 'When', 'checkflow' ); ?></th><th><?php esc_html_e( 'Funnel / step', 'checkflow' ); ?></th><th><?php esc_html_e( 'To', 'checkflow' ); ?></th><th><?php esc_html_e( 'Error', 'checkflow' ); ?></th><th><?php esc_html_e( 'Lead data', 'checkflow' ); ?></th><th><span class="screen-reader-text"><?php esc_html_e( 'Actions', 'checkflow' ); ?></span></th></tr></thead>
 						<tbody>
@@ -4318,6 +4331,7 @@ class Checkflow_Admin {
 							<?php endforeach; ?>
 						</tbody>
 					</table>
+					<?php endif; ?>
 				</div>
 			<?php endif; ?>
 

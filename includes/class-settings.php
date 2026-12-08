@@ -58,6 +58,7 @@ class Checkflow_Settings {
 			'invoice_show_sku'     => 1,
 			'delete_data'          => 0,
 			'event_retention_days' => 180,
+			'failed_email_limit'   => 200,
 			'template_catalogue_url' => '',
 		);
 	}

@@ -27,6 +27,7 @@ delete_option( 'checkflow_stats_epoch' );
 delete_option( 'checkflow_rewrites_version' );
 delete_option( 'checkflow_segments_migrated' );
 delete_option( 'checkflow_failed_branch_emails' );
+delete_option( 'checkflow_failed_branch_email_drops' );
 wp_clear_scheduled_hook( 'checkflow_daily_maintenance' );
 wp_clear_scheduled_hook( 'checkflow_recovery_scan' );
 wp_clear_scheduled_hook( 'checkflow_reconcile_offer_charges' );
