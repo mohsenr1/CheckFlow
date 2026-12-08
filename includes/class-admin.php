@@ -4233,7 +4233,7 @@ class Checkflow_Admin {
 			<?php if ( $failed_lead_emails ) : ?>
 				<div class="checkflow-card">
 					<h2><span class="dashicons dashicons-email-alt" aria-hidden="true"></span> <?php esc_html_e( 'Failed lead emails', 'checkflow' ); ?></h2>
-					<p class="description"><?php esc_html_e( 'A branch email that wp_mail() rejected is kept here with the submitted lead data, so the lead can still be followed up. The newest 20 failures are stored.', 'checkflow' ); ?></p>
+					<p class="description"><?php esc_html_e( 'A branch email that could not be sent is kept here with the submitted lead data, so the lead can still be followed up. The newest 20 failures are stored.', 'checkflow' ); ?></p>
 					<table class="widefat striped checkflow-table">
 						<thead><tr><th><?php esc_html_e( 'When', 'checkflow' ); ?></th><th><?php esc_html_e( 'Funnel / step', 'checkflow' ); ?></th><th><?php esc_html_e( 'To', 'checkflow' ); ?></th><th><?php esc_html_e( 'Error', 'checkflow' ); ?></th><th><?php esc_html_e( 'Lead data', 'checkflow' ); ?></th><th><span class="screen-reader-text"><?php esc_html_e( 'Actions', 'checkflow' ); ?></span></th></tr></thead>
 						<tbody>

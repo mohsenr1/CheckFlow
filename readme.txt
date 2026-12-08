@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.10.14
+Stable tag: 0.10.15
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -70,6 +70,9 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.15 =
+* Fix: a branch email that never reaches wp_mail() because its recipient is missing or removed by the `checkflow_branch_email` filter is now kept under Checkflow → Health with the submitted lead data, like a delivery failure, instead of dropping the lead silently.
 
 = 0.10.14 =
 * Fix: refreshing the template catalogue no longer shows a green “Catalogue refresh finished.” notice that contradicted a failed load. The status line next to the Refresh button already reports whether the catalogue loaded or failed.

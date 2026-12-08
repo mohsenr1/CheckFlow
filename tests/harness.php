@@ -1071,6 +1071,40 @@ if ( is_int( $cf_saved_funnel_id ) ) {
 	Checkflow_Repository::delete( $cf_saved_funnel_id );
 }
 
+$cf_throw_mail = function () {
+	throw new RuntimeException( 'Transport exploded.' );
+};
+add_filter( 'pre_wp_mail', $cf_throw_mail, 10, 2 );
+$cf_thrown = Checkflow_Branches::fire( array( 'notify_email' => 'leads@example.com' ), $email_step, array( 'email' => 'throw@example.com' ) );
+remove_filter( 'pre_wp_mail', $cf_throw_mail, 10 );
+$cf_thrown_rows = Checkflow_Branches::failed_emails();
+cf_test_assert( 'a wp_mail exception keeps the lead for inspection', false === $cf_thrown && 1 === count( $cf_thrown_rows ) && false !== strpos( $cf_thrown_rows[0]['error'], 'Transport exploded' ), wp_json_encode( $cf_thrown_rows ) );
+Checkflow_Branches::clear_failed_emails();
+
+$cf_invalid = Checkflow_Branches::fire( array( 'notify_email' => 'not-an-address' ), $email_step, array( 'email' => 'invalid@example.com' ) );
+$cf_invalid_rows = Checkflow_Branches::failed_emails();
+cf_test_assert(
+	'a branch with an invalid recipient keeps the lead',
+	false === $cf_invalid && 1 === count( $cf_invalid_rows ) && 'invalid@example.com' === $cf_invalid_rows[0]['data']['email'] && false !== strpos( $cf_invalid_rows[0]['error'], 'recipient' ),
+	wp_json_encode( $cf_invalid_rows )
+);
+Checkflow_Branches::clear_failed_emails();
+
+$cf_strip_to = function ( $email ) {
+	unset( $email['to'] );
+	return $email;
+};
+add_filter( 'checkflow_branch_email', $cf_strip_to );
+$cf_stripped = Checkflow_Branches::fire( array( 'notify_email' => 'leads@example.com' ), $email_step, array( 'email' => 'stripped@example.com' ) );
+remove_filter( 'checkflow_branch_email', $cf_strip_to );
+$cf_stripped_rows = Checkflow_Branches::failed_emails();
+cf_test_assert(
+	'a filter that removes the recipient keeps the lead',
+	false === $cf_stripped && 1 === count( $cf_stripped_rows ) && 'stripped@example.com' === $cf_stripped_rows[0]['data']['email'],
+	wp_json_encode( $cf_stripped_rows )
+);
+Checkflow_Branches::clear_failed_emails();
+
 // ---------------------------------------------------------------------------
 // 10. Add-on step types and self-stopping experiments (phase 3 API).
 // ---------------------------------------------------------------------------

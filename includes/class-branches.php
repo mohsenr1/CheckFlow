@@ -282,9 +282,6 @@ class Checkflow_Branches {
 	 */
 	protected static function notify( $branch, $step, $data ) {
 		$to = isset( $branch['notify_email'] ) ? sanitize_email( (string) $branch['notify_email'] ) : '';
-		if ( '' === $to ) {
-			return false;
-		}
 
 		$funnel  = $step->funnel ? $step->funnel : null;
 		$subject = isset( $branch['notify_subject'] ) ? trim( self::replace_tokens( (string) $branch['notify_subject'], $step, $data ) ) : '';
@@ -299,6 +296,20 @@ class Checkflow_Branches {
 
 		$message = isset( $branch['notify_body'] ) ? trim( (string) $branch['notify_body'] ) : '';
 		$message = '' !== $message ? self::replace_tokens( $message, $step, $data ) : self::summary( $step, $data );
+
+		if ( '' === $to ) {
+			self::record_failure(
+				array(
+					'to'      => '',
+					'subject' => $subject,
+					'message' => $message,
+				),
+				$step,
+				$data,
+				__( 'The branch has no valid recipient address, so the lead email was not sent.', 'checkflow' )
+			);
+			return false;
+		}
 
 		/**
 		 * Filter the branch email before it is sent.
@@ -320,6 +331,16 @@ class Checkflow_Branches {
 			$data
 		);
 		if ( ! is_array( $email ) || empty( $email['to'] ) ) {
+			self::record_failure(
+				array(
+					'to'      => $to,
+					'subject' => $subject,
+					'message' => $message,
+				),
+				$step,
+				$data,
+				__( 'The branch email filter removed the recipient address, so the lead email was not sent.', 'checkflow' )
+			);
 			return false;
 		}
 
