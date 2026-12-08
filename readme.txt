@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.10.17
+Stable tag: 0.10.18
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -70,6 +70,9 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.18 =
+* Fix: Tools → Export Personal Data and Erase Personal Data matched a stored failed lead email anywhere inside a submitted value, so erasing `lead@example.com` also removed `notlead@example.com`'s lead. The address is now compared as a whole sanitized value.
 
 = 0.10.17 =
 * Fix: an offer charge Stripe left in the `processing` state is checked again every 15 minutes. A PaymentIntent that later succeeded marks the order charged and keeps the item; one that can no longer complete removes the offer from the order, restores the total and records the failure with the Stripe reason, so an order never stays pending forever.

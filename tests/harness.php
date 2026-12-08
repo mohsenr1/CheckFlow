@@ -995,6 +995,33 @@ cf_test_assert( 'erasing removes the stored failed lead', false === strpos( wp_j
 cf_test_assert( 'the erasure reports the stored lead', false !== strpos( implode( ' ', $cf_privacy_erase['messages'] ), 'failed lead' ), implode( ' | ', $cf_privacy_erase['messages'] ) );
 cf_test_assert( 'the policy names the stored failed leads', false !== stripos( Checkflow_Privacy::policy_content(), 'failed lead' ), Checkflow_Privacy::policy_content() );
 
+$cf_near_lead = 'lead@example.com';
+$cf_near_miss = 'notlead@example.com';
+Checkflow_Branches::clear_failed_emails();
+add_filter( 'pre_wp_mail', $cf_mail_fail, 10, 2 );
+Checkflow_Branches::fire( $email_branches[0], $email_step, array( 'email' => $cf_near_miss, 'plan' => 'pro' ) );
+Checkflow_Branches::fire( $email_branches[0], $email_step, array( 'email' => $cf_near_lead, 'plan' => 'pro' ) );
+remove_filter( 'pre_wp_mail', $cf_mail_fail, 10 );
+
+$cf_near_export = Checkflow_Privacy::export( $cf_near_lead );
+$cf_near_items  = array();
+foreach ( $cf_near_export['data'] as $cf_item ) {
+	if ( 0 === strpos( $cf_item['item_id'], 'checkflow-lead-email-' ) ) {
+		$cf_near_items[] = wp_json_encode( $cf_item );
+	}
+}
+cf_test_assert(
+	'a near-miss address is not exported',
+	1 === count( $cf_near_items ) && false !== strpos( $cf_near_items[0], $cf_near_lead ) && false === strpos( $cf_near_items[0], $cf_near_miss ),
+	wp_json_encode( $cf_near_items )
+);
+
+$cf_near_erase = Checkflow_Privacy::erase( $cf_near_lead );
+$cf_near_rows  = wp_json_encode( Checkflow_Branches::failed_emails() );
+cf_test_assert( 'erasing an address keeps the near-miss lead', false === strpos( $cf_near_rows, '"' . $cf_near_lead . '"' ) && false !== strpos( $cf_near_rows, $cf_near_miss ), $cf_near_rows );
+cf_test_assert( 'the erasure reports only the exact lead', $cf_near_erase['items_removed'] && false !== strpos( implode( ' ', $cf_near_erase['messages'] ), '1 stored failed lead' ), implode( ' | ', $cf_near_erase['messages'] ) );
+Checkflow_Branches::clear_failed_emails();
+
 $cf_forget_one = 'forget-one@example.com';
 $cf_forget_two = 'forget-two@example.com';
 add_filter( 'pre_wp_mail', $cf_mail_fail, 10, 2 );

@@ -247,18 +247,23 @@ class Checkflow_Privacy {
 	}
 
 	/**
-	 * Whether a stored failure contains an address in its submitted values.
+	 * Whether a stored failure submitted exactly this address.
+	 *
+	 * Values are compared as whole sanitized addresses, not as substrings:
+	 * notlead@example.com must not match lead@example.com.
 	 *
 	 * @param array  $row   Stored failure.
-	 * @param string $email Lower-case email.
+	 * @param string $email Email.
 	 * @return bool
 	 */
 	protected static function row_has_email( $row, $email ) {
-		if ( ! is_array( $row ) || '' === (string) $email ) {
+		$email = strtolower( trim( (string) $email ) );
+		if ( ! is_array( $row ) || '' === $email ) {
 			return false;
 		}
 		foreach ( self::submitted_values( isset( $row['data'] ) ? $row['data'] : array() ) as $value ) {
-			if ( false !== strpos( strtolower( $value ), (string) $email ) ) {
+			$candidate = strtolower( sanitize_email( trim( $value ) ) );
+			if ( '' !== $candidate && $candidate === $email ) {
 				return true;
 			}
 		}
