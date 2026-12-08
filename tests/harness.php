@@ -1316,6 +1316,20 @@ if ( $cf_pdf_order && ! is_wp_error( $cf_pdf_order ) && $product ) {
 	cf_test_assert( 'the invoice PDF has content', is_string( $cf_pdf ) && strlen( $cf_pdf ) > 1000, 'bytes=' . ( is_string( $cf_pdf ) ? strlen( $cf_pdf ) : 0 ) );
 	$cf_pdf_url = Checkflow_Invoice::pdf_url( $cf_pdf_order );
 	cf_test_assert( 'the PDF link carries the order and its key', false !== strpos( $cf_pdf_url, 'checkflow_invoice_pdf' ) && false !== strpos( $cf_pdf_url, $cf_pdf_order->get_order_key() ) );
+	$cf_pdf_order->set_address(
+		array(
+			'first_name' => 'محسن',
+			'last_name'  => 'احمدی',
+			'address_1'  => 'خیابان ولیعصر، پلاک ۱۲',
+			'city'       => 'تهران',
+			'country'    => 'IR',
+			'phone'      => '۰۹۱۲۳۴۵۶۷۸۹',
+		),
+		'billing'
+	);
+	$cf_pdf_order->save();
+	$cf_pdf_fa = Checkflow_Invoice::pdf( $cf_pdf_order );
+	cf_test_assert( 'the invoice PDF renders a Persian address', is_string( $cf_pdf_fa ) && 0 === strpos( $cf_pdf_fa, '%PDF' ), is_wp_error( $cf_pdf_fa ) ? $cf_pdf_fa->get_error_message() : 'not a PDF' );
 	$cf_pdf_order->delete( true );
 } else {
 	cf_test_assert( 'the invoice PDF test order is creatable', false );
@@ -1344,10 +1358,285 @@ if ( $cf_charge_order && ! is_wp_error( $cf_charge_order ) && $product ) {
 	remove_action( 'checkflow_charge_upsell', $cf_charge_capture, 10 );
 	cf_test_assert( 'an offer with charging enabled is added to the order', true === $cf_applied, is_wp_error( $cf_applied ) ? $cf_applied->get_error_message() : '' );
 	cf_test_assert( 'the gateway action receives the charge request', array( true, 'cftest-charge' ) === $cf_charge_args, wp_json_encode( $cf_charge_args ) );
-	cf_test_eq( 'the order records the pending charge', $cf_charge_order->get_meta( '_checkflow_offer_charge' ), 'requested' );
+	cf_test_eq( 'an order Checkflow cannot charge is marked unavailable', $cf_charge_order->get_meta( '_checkflow_offer_charge' ), 'unavailable' );
+	cf_test_eq( 'the offer stays on an order Checkflow cannot charge', count( $cf_charge_order->get_items() ), 2 );
 	$cf_charge_order->delete( true );
 } else {
 	cf_test_assert( 'the offer charge test order is creatable', false );
+}
+
+// ---------------------------------------------------------------------------
+// Persian and Arabic PDF text.
+// ---------------------------------------------------------------------------
+cf_test_eq( 'Arabic text is right-to-left', Checkflow_PDF_Text::direction( 'سلام' ), 'rtl' );
+cf_test_eq( 'Latin text is left-to-right', Checkflow_PDF_Text::direction( 'Hello' ), 'ltr' );
+cf_test_eq( 'a leading number does not set the direction', Checkflow_PDF_Text::direction( '123 سلام' ), 'rtl' );
+cf_test_eq( 'two joined behs take the initial then final form', Checkflow_PDF_Text::shape( 'بب' ), "\u{FE91}\u{FE90}" );
+cf_test_eq( 'a right-joining alef breaks the join', Checkflow_PDF_Text::shape( 'ابا' ), "\u{FE8D}\u{FE91}\u{FE8E}" );
+cf_test_eq( 'lam and alef become one ligature', Checkflow_PDF_Text::shape( 'لا' ), "\u{FEFB}" );
+cf_test_eq( 'a lam-alef after a joining letter takes the final ligature', Checkflow_PDF_Text::shape( 'بلا' ), "\u{FE91}\u{FEFC}" );
+cf_test_eq( 'a zero-width non-joiner stops the join', Checkflow_PDF_Text::shape( "ب\u{200C}ب" ), "\u{FE8F}\u{200C}\u{FE8F}" );
+cf_test_eq( 'visual order reverses shaped Arabic', Checkflow_PDF_Text::display( 'ابا' ), "\u{FE8E}\u{FE91}\u{FE8D}" );
+cf_test_eq( 'brackets mirror in right-to-left text', Checkflow_PDF_Text::visual( '(ب', 'rtl' ), 'ب)' );
+cf_test_assert( 'numbers keep their order inside Persian text', 0 === strpos( Checkflow_PDF_Text::display( 'سلام 123' ), '123' ), Checkflow_PDF_Text::display( 'سلام 123' ) );
+cf_test_eq( 'Persian digits keep their order', Checkflow_PDF_Text::display( '۰۹۱۲۳۴۵۶۷۸۹' ), '۰۹۱۲۳۴۵۶۷۸۹' );
+cf_test_assert( 'a phone number inside Persian text keeps its order', 0 === strpos( Checkflow_PDF_Text::display( 'تماس ۰۹۱۲۳۴۵۶۷۸۹' ), '۰۹۱۲۳۴۵۶۷۸۹' ), Checkflow_PDF_Text::display( 'تماس ۰۹۱۲۳۴۵۶۷۸۹' ) );
+$cf_invoice_text = new ReflectionMethod( 'Checkflow_Invoice', 'pdf_text' );
+$cf_invoice_text->setAccessible( true );
+cf_test_eq( 'an address keeps its line breaks', $cf_invoice_text->invoke( null, 'a<br/>b' ), "a\nb" );
+cf_test_eq( 'long text wraps at the measured width', Checkflow_PDF_Text::wrap( 'aa bb cc', 'strlen', 5 ), array( 'aa bb', 'cc' ) );
+
+// ---------------------------------------------------------------------------
+// Stripe off-session charging.
+// ---------------------------------------------------------------------------
+$cf_stripe_settings_before = get_option( 'woocommerce_stripe_settings', null );
+update_option(
+	'woocommerce_stripe_settings',
+	array(
+		'enabled'         => 'yes',
+		'testmode'        => 'yes',
+		'test_secret_key' => 'sk_test_harness',
+		'secret_key'      => 'sk_live_harness',
+	)
+);
+
+$cf_http_calls    = array();
+$cf_http_response = null;
+$cf_http_stub     = function ( $pre, $args, $url ) use ( &$cf_http_calls, &$cf_http_response ) {
+	$cf_http_calls[] = array( 'url' => $url, 'args' => $args );
+	if ( null === $cf_http_response ) {
+		return new WP_Error( 'cf_http_offline', 'The harness has no response queued.' );
+	}
+	return $cf_http_response;
+};
+add_filter( 'pre_http_request', $cf_http_stub, 10, 3 );
+
+$cf_apply_offer = new ReflectionMethod( 'Checkflow_Offers', 'apply_to_order' );
+$cf_apply_offer->setAccessible( true );
+
+$cf_make_stripe_order = function ( $product, $method = 'stripe', $source = 'pm_test_card', $paid = true ) {
+	$order = wc_create_order();
+	if ( ! $order || is_wp_error( $order ) ) {
+		return null;
+	}
+	$order->add_product( $product, 1 );
+	$order->set_payment_method( $method );
+	$order->set_currency( 'USD' );
+	$order->update_meta_data( '_stripe_customer_id', 'cus_test' );
+	if ( $source ) {
+		$order->update_meta_data( '_stripe_source_id', $source );
+	}
+	$order->calculate_totals();
+	if ( $paid ) {
+		$order->set_status( 'processing' );
+	}
+	$order->save();
+	return $order;
+};
+
+$cf_http_response = array(
+	'headers'  => array(),
+	'body'     => wp_json_encode(
+		array(
+			'id'            => 'pi_test_123',
+			'status'        => 'succeeded',
+			'amount'        => 500,
+			'currency'      => 'usd',
+			'latest_charge' => 'ch_test_123',
+		)
+	),
+	'response' => array(
+		'code'    => 200,
+		'message' => 'OK',
+	),
+	'cookies'  => array(),
+);
+$cf_stripe_order = $product ? $cf_make_stripe_order( $product ) : null;
+if ( $cf_stripe_order ) {
+	$cf_stripe_offer = array(
+		'id'         => 'cfstripe-ok',
+		'product_id' => $product->get_id(),
+		'price'      => 5,
+		'quantity'   => 1,
+		'title'      => 'Stripe upsell',
+		'charge'     => '1',
+	);
+	$cf_stripe_result = $cf_apply_offer->invoke( null, $cf_stripe_order, $cf_stripe_offer );
+	cf_test_assert( 'a charged Stripe offer stays on the order', true === $cf_stripe_result, is_wp_error( $cf_stripe_result ) ? $cf_stripe_result->get_error_message() : '' );
+	cf_test_eq( 'the Stripe charge is recorded on the order', $cf_stripe_order->get_meta( '_checkflow_offer_charge' ), 'charged' );
+	$cf_stripe_records = $cf_stripe_order->get_meta( '_checkflow_offer_charges' );
+	cf_test_eq( 'the PaymentIntent is stored with the offer', isset( $cf_stripe_records['cfstripe-ok']['intent'] ) ? $cf_stripe_records['cfstripe-ok']['intent'] : '', 'pi_test_123' );
+	cf_test_eq( 'the charged offer keeps its line item', count( $cf_stripe_order->get_items() ), 2 );
+	cf_test_eq( 'one Stripe request is made', count( $cf_http_calls ), 1 );
+
+	$cf_stripe_args = $cf_http_calls ? $cf_http_calls[0]['args'] : array();
+	$cf_stripe_body = array();
+	if ( isset( $cf_stripe_args['body'] ) ) {
+		parse_str( $cf_stripe_args['body'], $cf_stripe_body );
+	}
+	cf_test_eq( 'the offer amount is sent in cents', isset( $cf_stripe_body['amount'] ) ? $cf_stripe_body['amount'] : '', '500' );
+	cf_test_eq( 'the charge is off-session', isset( $cf_stripe_body['off_session'] ) ? $cf_stripe_body['off_session'] : '', 'true' );
+	cf_test_eq( 'the charge uses the saved payment method', isset( $cf_stripe_body['payment_method'] ) ? $cf_stripe_body['payment_method'] : '', 'pm_test_card' );
+	cf_test_eq( 'the charge carries the Stripe customer', isset( $cf_stripe_body['customer'] ) ? $cf_stripe_body['customer'] : '', 'cus_test' );
+	cf_test_eq( 'the charge names the Checkflow offer', isset( $cf_stripe_body['metadata']['checkflow_offer'] ) ? $cf_stripe_body['metadata']['checkflow_offer'] : '', 'cfstripe-ok' );
+	cf_test_assert( 'the request is idempotent per order and offer', isset( $cf_stripe_args['headers']['Idempotency-Key'] ) && false !== strpos( $cf_stripe_args['headers']['Idempotency-Key'], 'cfstripe-ok' ), wp_json_encode( isset( $cf_stripe_args['headers'] ) ? $cf_stripe_args['headers'] : array() ) );
+	cf_test_eq( 'the test key is used, never the live key', isset( $cf_stripe_args['headers']['Authorization'] ) ? $cf_stripe_args['headers']['Authorization'] : '', 'Bearer sk_test_harness' );
+
+	$cf_stripe_notes = '';
+	foreach ( wc_get_order_notes( array( 'order_id' => $cf_stripe_order->get_id() ) ) as $cf_note ) {
+		$cf_stripe_notes .= ' ' . $cf_note->content;
+	}
+	cf_test_assert( 'the order note records the Stripe charge', false !== strpos( $cf_stripe_notes, 'Stripe charged' ) && false !== strpos( $cf_stripe_notes, 'ch_test_123' ), $cf_stripe_notes );
+
+	Checkflow_Stripe_Charging::charge( true, $cf_stripe_order, $cf_stripe_offer );
+	cf_test_eq( 'a second charge request for the same offer is ignored', count( $cf_http_calls ), 1 );
+	$cf_stripe_order->delete( true );
+} else {
+	cf_test_assert( 'the Stripe test order is creatable', false );
+}
+
+$cf_http_calls    = array();
+$cf_http_response = array(
+	'headers'  => array(),
+	'body'     => wp_json_encode(
+		array(
+			'error' => array(
+				'message'     => 'Your card was declined.',
+				'code'        => 'card_declined',
+				'decline_code' => 'insufficient_funds',
+			),
+		)
+	),
+	'response' => array(
+		'code'    => 402,
+		'message' => 'Payment Required',
+	),
+	'cookies'  => array(),
+);
+$cf_decline_order = $product ? $cf_make_stripe_order( $product ) : null;
+if ( $cf_decline_order ) {
+	$cf_decline_total  = $cf_decline_order->get_total();
+	$cf_decline_offer  = array(
+		'id'         => 'cfstripe-decline',
+		'product_id' => $product->get_id(),
+		'price'      => 5,
+		'quantity'   => 1,
+		'title'      => 'Declined upsell',
+		'charge'     => '1',
+	);
+	$cf_decline_result = $cf_apply_offer->invoke( null, $cf_decline_order, $cf_decline_offer );
+	cf_test_assert( 'a declined charge returns an error', is_wp_error( $cf_decline_result ) && 'checkflow_offer_charge_failed' === $cf_decline_result->get_error_code(), is_wp_error( $cf_decline_result ) ? $cf_decline_result->get_error_code() : 'no error' );
+	cf_test_eq( 'the declined charge is recorded as failed', $cf_decline_order->get_meta( '_checkflow_offer_charge' ), 'failed' );
+	cf_test_eq( 'the declined offer is removed from the order', count( $cf_decline_order->get_items() ), 1 );
+	cf_test_eq( 'the total goes back to what the shopper paid', $cf_decline_order->get_total(), $cf_decline_total );
+	cf_test_eq( 'the declined offer can be shown again', array(), array_values( array_filter( (array) $cf_decline_order->get_meta( '_checkflow_offers_taken' ) ) ) );
+	$cf_decline_notes = '';
+	foreach ( wc_get_order_notes( array( 'order_id' => $cf_decline_order->get_id() ) ) as $cf_note ) {
+		$cf_decline_notes .= ' ' . $cf_note->content;
+	}
+	cf_test_assert( 'the order note explains the decline', false !== strpos( $cf_decline_notes, 'Your card was declined.' ), $cf_decline_notes );
+
+	$cf_http_calls    = array();
+	$cf_http_response = array(
+		'headers'  => array(),
+		'body'     => wp_json_encode( array( 'id' => 'pi_test_retry', 'status' => 'succeeded', 'amount' => 500, 'currency' => 'usd' ) ),
+		'response' => array(
+			'code'    => 200,
+			'message' => 'OK',
+		),
+		'cookies'  => array(),
+	);
+	$cf_retry_result = $cf_apply_offer->invoke( null, $cf_decline_order, $cf_decline_offer );
+	cf_test_assert( 'the shopper can accept the same offer again', true === $cf_retry_result, is_wp_error( $cf_retry_result ) ? $cf_retry_result->get_error_message() : '' );
+	cf_test_eq( 'the retry is charged', $cf_decline_order->get_meta( '_checkflow_offer_charge' ), 'charged' );
+	$cf_retry_key = $cf_http_calls ? $cf_http_calls[0]['args']['headers']['Idempotency-Key'] : '';
+	cf_test_assert( 'a retry uses a fresh idempotency key', '-2' === substr( $cf_retry_key, -2 ), $cf_retry_key );
+	$cf_decline_order->delete( true );
+} else {
+	cf_test_assert( 'the declined charge test order is creatable', false );
+}
+
+$cf_http_calls  = array();
+$cf_cod_order   = $product ? $cf_make_stripe_order( $product, 'cod', '' ) : null;
+if ( $cf_cod_order ) {
+	$cf_cod_result = $cf_apply_offer->invoke(
+		null,
+		$cf_cod_order,
+		array(
+			'id'         => 'cfstripe-cod',
+			'product_id' => $product->get_id(),
+			'price'      => 5,
+			'quantity'   => 1,
+			'title'      => 'Cash on delivery upsell',
+			'charge'     => '1',
+		)
+	);
+	cf_test_assert( 'an order paid with another gateway is not charged', true === $cf_cod_result, is_wp_error( $cf_cod_result ) ? $cf_cod_result->get_error_message() : '' );
+	cf_test_eq( 'the unsupported gateway is recorded', $cf_cod_order->get_meta( '_checkflow_offer_charge' ), 'unavailable' );
+	cf_test_eq( 'no Stripe request is sent for another gateway', count( $cf_http_calls ), 0 );
+	cf_test_eq( 'the offer stays on the other gateway order', count( $cf_cod_order->get_items() ), 2 );
+	$cf_cod_order->delete( true );
+} else {
+	cf_test_assert( 'the other gateway test order is creatable', false );
+}
+
+$cf_http_calls   = array();
+$cf_nocard_order = $product ? $cf_make_stripe_order( $product, 'stripe', '' ) : null;
+if ( $cf_nocard_order ) {
+	$cf_nocard_result = $cf_apply_offer->invoke(
+		null,
+		$cf_nocard_order,
+		array(
+			'id'         => 'cfstripe-nocard',
+			'product_id' => $product->get_id(),
+			'price'      => 5,
+			'quantity'   => 1,
+			'title'      => 'No card upsell',
+			'charge'     => '1',
+		)
+	);
+	cf_test_assert( 'a Stripe order without a saved card fails', is_wp_error( $cf_nocard_result ) && 'checkflow_offer_charge_failed' === $cf_nocard_result->get_error_code(), is_wp_error( $cf_nocard_result ) ? $cf_nocard_result->get_error_code() : 'no error' );
+	cf_test_eq( 'the missing card is recorded', $cf_nocard_order->get_meta( '_checkflow_offer_charge' ), 'failed' );
+	cf_test_eq( 'nothing is sent without a card', count( $cf_http_calls ), 0 );
+	cf_test_eq( 'the offer is removed when nothing could be charged', count( $cf_nocard_order->get_items() ), 1 );
+	$cf_nocard_order->delete( true );
+} else {
+	cf_test_assert( 'the missing card test order is creatable', false );
+}
+
+$cf_http_calls   = array();
+$cf_unpaid_order = $product ? $cf_make_stripe_order( $product, 'stripe', 'pm_test_card', false ) : null;
+if ( $cf_unpaid_order ) {
+	$cf_unpaid_result = $cf_apply_offer->invoke(
+		null,
+		$cf_unpaid_order,
+		array(
+			'id'         => 'cfstripe-unpaid',
+			'product_id' => $product->get_id(),
+			'price'      => 5,
+			'quantity'   => 1,
+			'title'      => 'Unpaid upsell',
+			'charge'     => '1',
+		)
+	);
+	cf_test_assert( 'an unpaid order does not fail the offer', true === $cf_unpaid_result, is_wp_error( $cf_unpaid_result ) ? $cf_unpaid_result->get_error_message() : '' );
+	cf_test_eq( 'an unpaid order is left uncharged', $cf_unpaid_order->get_meta( '_checkflow_offer_charge' ), 'unavailable' );
+	cf_test_eq( 'no card is charged before the order is paid', count( $cf_http_calls ), 0 );
+	cf_test_eq( 'the offer stays on the unpaid order', count( $cf_unpaid_order->get_items() ), 2 );
+	$cf_unpaid_order->delete( true );
+} else {
+	cf_test_assert( 'the unpaid test order is creatable', false );
+}
+
+cf_test_eq( 'yen has no minor unit', Checkflow_Stripe_Charging::minor_units( 1500, 'JPY' ), 1500 );
+cf_test_eq( 'dinar is charged in thousandths', Checkflow_Stripe_Charging::minor_units( 1.5, 'KWD' ), 1500 );
+cf_test_eq( 'dollars are charged in cents', Checkflow_Stripe_Charging::minor_units( 12.34, 'USD' ), 1234 );
+
+remove_filter( 'pre_http_request', $cf_http_stub, 10 );
+if ( null === $cf_stripe_settings_before ) {
+	delete_option( 'woocommerce_stripe_settings' );
+} else {
+	update_option( 'woocommerce_stripe_settings', $cf_stripe_settings_before );
 }
 
 // ---------------------------------------------------------------------------

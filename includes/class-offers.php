@@ -136,6 +136,12 @@ class Checkflow_Offers {
 					delete_option( $lock );
 				}
 				if ( is_wp_error( $applied ) ) {
+					if ( 'checkflow_offer_charge_failed' === $applied->get_error_code() ) {
+						// The offer was rolled back, so the shopper can pick another
+						// one; explain it on the step instead of a dead end.
+						wp_safe_redirect( self::step_url( $step, $order, 'charge_failed' ) );
+						exit;
+					}
 					wp_die(
 						esc_html( $applied->get_error_message() ),
 						'',
@@ -182,6 +188,28 @@ class Checkflow_Offers {
 
 		wp_safe_redirect( $redirect );
 		exit;
+	}
+
+	/**
+	 * URL of a step, carrying the order and an optional notice.
+	 *
+	 * @param Checkflow_Step $step   Step.
+	 * @param WC_Order|null  $order  Order.
+	 * @param string         $notice Notice key.
+	 * @return string
+	 */
+	protected static function step_url( $step, $order, $notice = '' ) {
+		$url = $notice ? add_query_arg( 'cf_notice', $notice, $step->url() ) : $step->url();
+		if ( $order ) {
+			$url = add_query_arg(
+				array(
+					'cf_order' => $order->get_id(),
+					'key'      => $order->get_order_key(),
+				),
+				$url
+			);
+		}
+		return $url;
 	}
 
 	/**
@@ -275,8 +303,10 @@ class Checkflow_Offers {
 		/**
 		 * Charge the additional amount (gateway dependent).
 		 *
-		 * A gateway integration should charge the order for the offer and set
-		 * the _checkflow_offer_charge order meta to "charged" (or "failed").
+		 * The bundled Checkflow_Stripe_Charging listener charges a Stripe order
+		 * off-session and sets _checkflow_offer_charge to charged, processing,
+		 * failed or unavailable. A store with its own gateway integration can
+		 * replace it.
 		 *
 		 * @param bool     $charge Whether to charge the customer again.
 		 * @param WC_Order $order  Order.
@@ -284,7 +314,44 @@ class Checkflow_Offers {
 		 */
 		do_action( 'checkflow_charge_upsell', $charge, $order, $offer );
 
+		if ( $charge && 'failed' === $order->get_meta( '_checkflow_offer_charge' ) ) {
+			return self::revert_failed_charge( $order, $offer, $item_id, $taken );
+		}
+
 		return true;
+	}
+
+	/**
+	 * Undo an offer whose charge was declined.
+	 *
+	 * A shopper who never paid for the extra item must not keep it, so the line
+	 * item and the taken marker go back to how the order was before the click,
+	 * and the caller turns the error into a notice on the step.
+	 *
+	 * @param WC_Order $order   Order.
+	 * @param array    $offer   Offer.
+	 * @param int      $item_id Added order item id.
+	 * @param string[] $taken   Offer ids taken so far.
+	 * @return WP_Error
+	 */
+	protected static function revert_failed_charge( $order, $offer, $item_id, $taken ) {
+		if ( $item_id ) {
+			$order->remove_item( $item_id );
+		}
+		$taken = array_values( array_diff( array_map( 'strval', (array) $taken ), array( (string) $offer['id'] ) ) );
+		$order->update_meta_data( '_checkflow_offers_taken', $taken );
+		$order->calculate_totals( false );
+		$order->save();
+
+		Checkflow_Events::update_order_revenue( $order->get_id(), $order->get_total() );
+
+		$records = $order->get_meta( '_checkflow_offer_charges' );
+		$message = is_array( $records ) && isset( $records[ $offer['id'] ]['message'] ) ? (string) $records[ $offer['id'] ]['message'] : '';
+		if ( '' === $message ) {
+			$message = __( 'The payment for this offer could not be completed.', 'checkflow' );
+		}
+
+		return new WP_Error( 'checkflow_offer_charge_failed', $message );
 	}
 
 	/**
@@ -361,6 +428,9 @@ class Checkflow_Offers {
 		}
 
 		$html = '<div class="checkflow-offers">';
+		if ( isset( $_GET['cf_notice'] ) && 'charge_failed' === sanitize_key( wp_unslash( $_GET['cf_notice'] ) ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			$html .= '<p class="checkflow-offers__notice" role="alert">' . esc_html__( 'Your saved card could not be charged, so that offer was not added to the order. Nothing extra was charged.', 'checkflow' ) . '</p>';
+		}
 		foreach ( $offers as $offer ) {
 			$product = $offer['product'];
 			$args    = array(

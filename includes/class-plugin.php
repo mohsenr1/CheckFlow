@@ -70,6 +70,7 @@ class Checkflow_Plugin {
 		Checkflow_Rules::boot();
 		Checkflow_Coupons::boot();
 		Checkflow_Offers::boot();
+		Checkflow_Stripe_Charging::boot();
 		Checkflow_Events::boot();
 		Checkflow_Recovery::boot();
 		Checkflow_Blocks::boot();

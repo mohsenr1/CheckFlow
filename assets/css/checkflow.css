@@ -470,6 +470,17 @@
 	margin-top: 24px;
 }
 
+.checkflow-offers__notice {
+	grid-column: 1 / -1;
+	margin: 0;
+	padding: 12px 16px;
+	border: 1px solid #f0c2c2;
+	border-radius: 12px;
+	background: #fdf2f2;
+	color: #8a1f1f;
+	font-size: 14px;
+}
+
 .checkflow-offer {
 	display: flex;
 	flex-direction: column;

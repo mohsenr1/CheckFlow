@@ -171,9 +171,11 @@ returned in the API response to make development testable.
   `template_redirect`, recorded as analytics events, then redirect to
   `accept_step` / `decline_step`.
 * `do_action('checkflow_charge_upsell', $charge, $order, $offer)` — the offer’s
-  “Charge the saved payment method after purchase” switch passes `true` and a
-  gateway integration can charge the extra amount; the default is "add to
-  order, charge separately/in person".
+  “Charge the saved payment method after purchase” switch passes `true`. The
+  bundled `Checkflow_Stripe_Charging` listener then charges a Stripe order
+  off-session for the offer amount and records the result; any other gateway
+  keeps the item on the order to be charged by the store, and can replace the
+  listener with its own. A declined charge rolls the item back.
 
 ## 9. Step data, forms, buttons and branches
 
@@ -736,15 +738,16 @@ classic checkout, because that API only adds fields (§26).
   configurable pack URL is fetched, validated and cached and its templates
   join the gallery. A hosted, browsable marketplace front end is still to come.
 * AI copy variants (needs an external model; step copy is written by hand).
-* One-click post-purchase charging per gateway. 0.10.8 adds the per-offer
-  “Charge the saved payment method after purchase” switch, passes `true` to
-  `checkflow_charge_upsell` and records the request in the order; each gateway
-  still has to implement the charge itself.
+* One-click post-purchase charging for gateways other than Stripe. 0.10.9
+  charges a Stripe order off-session against the card it was paid with, rolls a
+  declined offer back off the order and shows the shopper a notice; PayPal,
+  WooPayments and the other gateways still need their own
+  `checkflow_charge_upsell` listener.
 * Apple/Google Pay optimised layouts.
 * Drag-to-connect on the diagram writing `skip_conditions` directly.
-* ~~Server-side PDF generation~~ — shipped in 0.10.8.
+* ~~Server-side PDF generation~~ — shipped in 0.10.8; Persian and Arabic addresses print shaped and right-to-left since 0.10.9.
 
-Shipped from this list: server-side invoice PDFs in 0.10.8, add-on step types and self-stopping experiments
+Shipped from this list: one-click Stripe charging and Persian/Arabic invoice PDFs in 0.10.9, server-side invoice PDFs in 0.10.8, add-on step types and self-stopping experiments
 in 0.9.0, audience segments in 0.9.4, branch email destinations and the
 editor rule tester in 0.9.5, store-wide audience segments in 0.9.6, the segment blast radius in 0.9.7, the segment review in 0.9.8, the custom
 and conditional checkout fields in the Checkout block in 0.9.9, the template

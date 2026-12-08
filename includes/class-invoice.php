@@ -17,6 +17,14 @@ defined( 'ABSPATH' ) || exit;
 class Checkflow_Invoice {
 
 	/**
+	 * Family used for right-to-left text; DejaVu when the Arabic font is
+	 * missing from the bundled library.
+	 *
+	 * @var string
+	 */
+	protected static $pdf_rtl_family = 'DejaVu';
+
+	/**
 	 * Register shortcodes.
 	 *
 	 * @return void
@@ -388,7 +396,10 @@ class Checkflow_Invoice {
 	 *
 	 * tFPDF is bundled because it renders without GD or an HTML-to-PDF
 	 * service; it only needs mbstring. The layout mirrors the shortcode
-	 * invoice without depending on the active theme.
+	 * invoice without depending on the active theme. Arabic and Persian text
+	 * is shaped and reordered by Checkflow_PDF_Text and set in the bundled
+	 * Vazirmatn font, because a left-to-right cell renderer cannot join or
+	 * reverse those scripts on its own.
 	 *
 	 * @param WC_Order $order Order.
 	 * @return string|WP_Error
@@ -423,18 +434,25 @@ class Checkflow_Invoice {
 			$pdf = new \tFPDF( 'P', 'mm', 'A4' );
 			$pdf->AddFont( 'DejaVu', '', 'DejaVuSans.ttf', true );
 			$pdf->AddFont( 'DejaVu', 'B', 'DejaVuSans-Bold.ttf', true );
+			self::$pdf_rtl_family = 'DejaVu';
+			if ( file_exists( $library . 'font/unifont/Vazirmatn-Regular.ttf' ) && file_exists( $library . 'font/unifont/Vazirmatn-Bold.ttf' ) ) {
+				$pdf->AddFont( 'Vazir', '', 'Vazirmatn-Regular.ttf', true );
+				$pdf->AddFont( 'Vazir', 'B', 'Vazirmatn-Bold.ttf', true );
+				self::$pdf_rtl_family = 'Vazir';
+			}
 			$pdf->SetMargins( 15, 15, 15 );
 			$pdf->SetAutoPageBreak( true, 18 );
 			$pdf->AddPage();
 
-			$pdf->SetFont( 'DejaVu', 'B', 16 );
+			$store = self::pdf_text( get_bloginfo( 'name' ) );
 			$pdf->SetTextColor( 20, 24, 35 );
-			$pdf->Cell( 125, 9, self::pdf_text( get_bloginfo( 'name' ) ), 0, 0, 'L' );
+			self::pdf_font( $pdf, $store, 16, 'B' );
+			$pdf->Cell( 125, 9, self::pdf_display( $store ), 0, 0, 'L' );
 			$pdf->SetFont( 'DejaVu', '', 9 );
 			$pdf->Cell( 55, 9, '#' . self::pdf_text( $order->get_order_number() ), 0, 1, 'R' );
 
-			$pdf->SetFont( 'DejaVu', 'B', 22 );
-			$pdf->Cell( 0, 12, self::pdf_text( $heading ), 0, 1, 'L' );
+			self::pdf_font( $pdf, $heading, 22, 'B' );
+			$pdf->Cell( 0, 12, self::pdf_display( $heading ), 0, 1, 'L' );
 			$pdf->SetDrawColor( $rgb[0], $rgb[1], $rgb[2] );
 			$pdf->SetLineWidth( 0.8 );
 			$pdf->Line( 15, $pdf->GetY(), 195, $pdf->GetY() );
@@ -447,16 +465,18 @@ class Checkflow_Invoice {
 			if ( $order->get_payment_method_title() ) {
 				$meta[] = array( __( 'Payment', 'checkflow' ), $order->get_payment_method_title() );
 			}
-			$pdf->SetFont( 'DejaVu', 'B', 7.5 );
 			$pdf->SetTextColor( 110, 118, 132 );
 			foreach ( $meta as $column ) {
-				$pdf->Cell( 60, 4, strtoupper( self::pdf_text( $column[0] ) ), 0, 0, 'L' );
+				$label = strtoupper( self::pdf_text( $column[0] ) );
+				self::pdf_font( $pdf, $label, 7.5, 'B' );
+				$pdf->Cell( 60, 4, self::pdf_display( $label ), 0, 0, 'L' );
 			}
 			$pdf->Ln( 4 );
-			$pdf->SetFont( 'DejaVu', '', 9 );
 			$pdf->SetTextColor( 20, 24, 35 );
 			foreach ( $meta as $column ) {
-				$pdf->Cell( 60, 5, self::pdf_cut( self::pdf_text( $column[1] ), 34 ), 0, 0, 'L' );
+				$value = self::pdf_cut( self::pdf_text( $column[1] ), 34 );
+				self::pdf_font( $pdf, $value, 9 );
+				$pdf->Cell( 60, 5, self::pdf_display( $value ), 0, 0, 'L' );
 			}
 			$pdf->Ln( 11 );
 
@@ -466,27 +486,28 @@ class Checkflow_Invoice {
 			$billing .= $order->get_billing_phone() ? "\n" . self::pdf_text( $order->get_billing_phone() ) : '';
 			$shipping = self::pdf_text( $order->get_formatted_shipping_address() );
 
-			$pdf->SetFont( 'DejaVu', 'B', 7.5 );
+			$billed_label = strtoupper( __( 'Billed to', 'checkflow' ) );
 			$pdf->SetTextColor( 110, 118, 132 );
-			$pdf->Cell( 85, 5, strtoupper( __( 'Billed to', 'checkflow' ) ), 0, 0, 'L' );
+			self::pdf_font( $pdf, $billed_label, 7.5, 'B' );
+			$pdf->Cell( 85, 5, self::pdf_display( $billed_label ), 0, 0, 'L' );
 			if ( $shipping ) {
+				$ship_label = strtoupper( __( 'Ship to', 'checkflow' ) );
+				self::pdf_font( $pdf, $ship_label, 7.5, 'B' );
 				$pdf->SetX( 110 );
-				$pdf->Cell( 85, 5, strtoupper( __( 'Ship to', 'checkflow' ) ), 0, 0, 'L' );
+				$pdf->Cell( 85, 5, self::pdf_display( $ship_label ), 0, 0, 'L' );
 			}
 			$pdf->Ln( 5 );
-			$pdf->SetFont( 'DejaVu', '', 9 );
 			$pdf->SetTextColor( 20, 24, 35 );
 			$parties_y = $pdf->GetY();
-			$pdf->MultiCell( 85, 5, $billing, 0, 'L' );
+			self::pdf_block( $pdf, $billing, 85, 9, '', 5 );
 			$billing_bottom = $pdf->GetY();
 			if ( $shipping ) {
 				$pdf->SetXY( 110, $parties_y );
-				$pdf->MultiCell( 85, 5, $shipping, 0, 'L' );
+				self::pdf_block( $pdf, $shipping, 85, 9, '', 5 );
 				$billing_bottom = max( $billing_bottom, $pdf->GetY() );
 			}
 			$pdf->SetY( $billing_bottom + 8 );
 
-			$pdf->SetFont( 'DejaVu', 'B', 8 );
 			$pdf->SetFillColor( $rgb[0], $rgb[1], $rgb[2] );
 			$pdf->SetTextColor( 255, 255, 255 );
 			$widths = $show_sku ? array( 82, 25, 14, 29, 30 ) : array( 107, 14, 29, 30 );
@@ -494,7 +515,8 @@ class Checkflow_Invoice {
 				? array( __( 'Item', 'checkflow' ), __( 'SKU', 'checkflow' ), __( 'Qty', 'checkflow' ), __( 'Price', 'checkflow' ), __( 'Total', 'checkflow' ) )
 				: array( __( 'Item', 'checkflow' ), __( 'Qty', 'checkflow' ), __( 'Price', 'checkflow' ), __( 'Total', 'checkflow' ) );
 			foreach ( $labels as $index => $label ) {
-				$pdf->Cell( $widths[ $index ], 8, self::pdf_text( $label ), 0, 0, $index < ( $show_sku ? 2 : 1 ) ? 'L' : 'R', true );
+				self::pdf_font( $pdf, $label, 8, 'B' );
+				$pdf->Cell( $widths[ $index ], 8, self::pdf_display( $label ), 0, 0, $index < ( $show_sku ? 2 : 1 ) ? 'L' : 'R', true );
 			}
 			$pdf->Ln( 8 );
 
@@ -505,9 +527,9 @@ class Checkflow_Invoice {
 					$pdf->AddPage();
 					$pdf->SetFillColor( $rgb[0], $rgb[1], $rgb[2] );
 					$pdf->SetTextColor( 255, 255, 255 );
-					$pdf->SetFont( 'DejaVu', 'B', 8 );
 					foreach ( $labels as $index => $label ) {
-						$pdf->Cell( $widths[ $index ], 8, self::pdf_text( $label ), 0, 0, $index < ( $show_sku ? 2 : 1 ) ? 'L' : 'R', true );
+						self::pdf_font( $pdf, $label, 8, 'B' );
+						$pdf->Cell( $widths[ $index ], 8, self::pdf_display( $label ), 0, 0, $index < ( $show_sku ? 2 : 1 ) ? 'L' : 'R', true );
 					}
 					$pdf->Ln( 8 );
 					$pdf->SetDrawColor( 228, 231, 237 );
@@ -520,28 +542,35 @@ class Checkflow_Invoice {
 				$price   = (float) $item->get_subtotal() / $qty;
 				$total   = (float) $item->get_total();
 
-				$pdf->SetFont( 'DejaVu', '', 9 );
+				$price_text = self::pdf_money( $price, $order );
+				$total_text = self::pdf_money( $total, $order );
+				self::pdf_font( $pdf, $name, 9 );
 				$pdf->SetTextColor( 20, 24, 35 );
-				$pdf->Cell( $widths[0], 7, $name, 'B', 0, 'L' );
+				$pdf->Cell( $widths[0], 7, self::pdf_display( $name ), 'B', 0, 'L' );
 				$column = 1;
 				if ( $show_sku ) {
-					$pdf->Cell( $widths[1], 7, self::pdf_cut( self::pdf_text( $sku ), 12 ), 'B', 0, 'L' );
+					$sku = self::pdf_cut( self::pdf_text( $sku ), 12 );
+					self::pdf_font( $pdf, $sku, 9 );
+					$pdf->Cell( $widths[1], 7, self::pdf_display( $sku ), 'B', 0, 'L' );
 					$column = 2;
 				}
+				$pdf->SetFont( 'DejaVu', '', 9 );
 				$pdf->Cell( $widths[ $column ], 7, (string) $qty, 'B', 0, 'R' );
-				$pdf->Cell( $widths[ $column + 1 ], 7, self::pdf_money( $price, $order ), 'B', 0, 'R' );
-				$pdf->Cell( $widths[ $column + 2 ], 7, self::pdf_money( $total, $order ), 'B', 1, 'R' );
+				self::pdf_font( $pdf, $price_text, 9 );
+				$pdf->Cell( $widths[ $column + 1 ], 7, $price_text, 'B', 0, 'R' );
+				self::pdf_font( $pdf, $total_text, 9 );
+				$pdf->Cell( $widths[ $column + 2 ], 7, $total_text, 'B', 1, 'R' );
 
 				$item_meta = str_replace( array( "\r", "\n" ), ' · ', self::pdf_text( wc_display_item_meta( $item, array( 'echo' => false ) ) ) );
 				if ( $item_meta ) {
-					$pdf->SetFont( 'DejaVu', '', 7 );
+					$item_meta = self::pdf_cut( $item_meta, $show_sku ? 52 : 76 );
+					self::pdf_font( $pdf, $item_meta, 7 );
 					$pdf->SetTextColor( 110, 118, 132 );
-					$pdf->Cell( $widths[0], 4, self::pdf_cut( $item_meta, $show_sku ? 52 : 76 ), 0, 1, 'L' );
+					$pdf->Cell( $widths[0], 4, self::pdf_display( $item_meta ), 0, 1, 'L' );
 				}
 			}
 
 			$pdf->Ln( 5 );
-			$pdf->SetFont( 'DejaVu', '', 9 );
 			$pdf->SetTextColor( 20, 24, 35 );
 			$totals = array( array( __( 'Subtotal', 'checkflow' ), (float) $order->get_subtotal() ) );
 			if ( (float) $order->get_discount_total() > 0 ) {
@@ -554,27 +583,32 @@ class Checkflow_Invoice {
 				$totals[] = array( $tax->label, (float) $tax->amount );
 			}
 			foreach ( $totals as $row ) {
+				$label = self::pdf_cut( self::pdf_text( $row[0] ), 26 );
+				$money = self::pdf_money( $row[1], $order );
 				$pdf->SetX( 115 );
-				$pdf->Cell( 45, 6, self::pdf_cut( self::pdf_text( $row[0] ), 26 ), 0, 0, 'L' );
-				$pdf->Cell( 35, 6, self::pdf_money( $row[1], $order ), 0, 1, 'R' );
+				self::pdf_font( $pdf, $label, 9 );
+				$pdf->Cell( 45, 6, self::pdf_display( $label ), 0, 0, 'L' );
+				self::pdf_font( $pdf, $money, 9 );
+				$pdf->Cell( 35, 6, $money, 0, 1, 'R' );
 			}
+			$total_label = self::pdf_text( __( 'Total', 'checkflow' ) );
+			$total_money = self::pdf_money( (float) $order->get_total(), $order );
 			$pdf->SetX( 115 );
-			$pdf->SetFont( 'DejaVu', 'B', 11 );
 			$pdf->SetTextColor( $rgb[0], $rgb[1], $rgb[2] );
-			$pdf->Cell( 45, 8, self::pdf_text( __( 'Total', 'checkflow' ) ), 0, 0, 'L' );
-			$pdf->Cell( 35, 8, self::pdf_money( (float) $order->get_total(), $order ), 0, 1, 'R' );
+			self::pdf_font( $pdf, $total_label, 11, 'B' );
+			$pdf->Cell( 45, 8, self::pdf_display( $total_label ), 0, 0, 'L' );
+			self::pdf_font( $pdf, $total_money, 11, 'B' );
+			$pdf->Cell( 35, 8, $total_money, 0, 1, 'R' );
 
 			if ( $note ) {
 				$pdf->Ln( 7 );
-				$pdf->SetFont( 'DejaVu', '', 9 );
 				$pdf->SetTextColor( 60, 66, 80 );
-				$pdf->MultiCell( 180, 5, self::pdf_text( $note ), 0, 'L' );
+				self::pdf_block( $pdf, $note, 180, 9, '', 5 );
 			}
 			if ( $footer ) {
 				$pdf->Ln( 4 );
-				$pdf->SetFont( 'DejaVu', '', 8 );
 				$pdf->SetTextColor( 110, 118, 132 );
-				$pdf->MultiCell( 180, 4.5, self::pdf_text( $footer ), 0, 'L' );
+				self::pdf_block( $pdf, $footer, 180, 8, '', 4.5 );
 			}
 
 			return $pdf->Output( 'S' );
@@ -602,6 +636,67 @@ class Checkflow_Invoice {
 	}
 
 	/**
+	 * Set the font a string needs.
+	 *
+	 * Checkflow_PDF_Text only reorders text that contains Arabic, Persian or
+	 * Hebrew, so only those strings are set in the wider bundled font.
+	 *
+	 * @param \tFPDF $pdf   PDF.
+	 * @param string $text  Text about to be drawn.
+	 * @param float  $size  Font size.
+	 * @param string $style Font style.
+	 * @return void
+	 */
+	protected static function pdf_font( $pdf, $text, $size, $style = '' ) {
+		$family = ( 'DejaVu' !== self::$pdf_rtl_family && Checkflow_PDF_Text::is_rtl( $text ) ) ? self::$pdf_rtl_family : 'DejaVu';
+		$pdf->SetFont( $family, $style, $size );
+	}
+
+	/**
+	 * Shape and reorder a string for one PDF cell.
+	 *
+	 * @param string $value Text.
+	 * @param int    $limit Character limit, 0 for none.
+	 * @return string
+	 */
+	protected static function pdf_display( $value, $limit = 0 ) {
+		$value = self::pdf_text( $value );
+		if ( $limit ) {
+			$value = self::pdf_cut( $value, $limit );
+		}
+		return Checkflow_PDF_Text::display( $value );
+	}
+
+	/**
+	 * Draw a wrapped paragraph, right-aligned when it is right-to-left.
+	 *
+	 * @param \tFPDF $pdf         PDF.
+	 * @param string $text        Text.
+	 * @param float  $width       Column width.
+	 * @param float  $size        Font size.
+	 * @param string $style       Font style.
+	 * @param float  $line_height Line height.
+	 * @param string $align       Alignment for left-to-right text.
+	 * @return void
+	 */
+	protected static function pdf_block( $pdf, $text, $width, $size, $style, $line_height, $align = 'L' ) {
+		$text = self::pdf_text( $text );
+		if ( '' === $text ) {
+			return;
+		}
+		self::pdf_font( $pdf, $text, $size, $style );
+		$rtl   = Checkflow_PDF_Text::is_rtl( $text );
+		$start = $pdf->GetX();
+		$lines = Checkflow_PDF_Text::wrap( $text, array( $pdf, 'GetStringWidth' ), $width );
+		foreach ( $lines as $line ) {
+			// Cell() returns X to the left margin after every line, which would
+			// pull a second column's second line under the first column.
+			$pdf->SetX( $start );
+			$pdf->Cell( $width, $line_height, Checkflow_PDF_Text::visual( $line, $rtl ? 'rtl' : 'ltr' ), 0, 1, $rtl ? 'R' : $align );
+		}
+	}
+
+	/**
 	 * Plain UTF-8 text for the PDF.
 	 *
 	 * @param string $value Value.
@@ -610,7 +705,9 @@ class Checkflow_Invoice {
 	protected static function pdf_text( $value ) {
 		$value = preg_replace( '/<br\s*\/?>/i', "\n", (string) $value );
 		$value = preg_replace( '/<\/(p|div|li|address|h[1-6])>/i', "\n", $value );
-		$value = wp_strip_all_tags( $value, true );
+		// Keep the line breaks: an address is read line by line, and the RTL
+		// wrapper needs them to order each line on its own.
+		$value = wp_strip_all_tags( $value, false );
 		$value = html_entity_decode( $value, ENT_QUOTES, 'UTF-8' );
 		$value = preg_replace( '/[^\S\n]+/u', ' ', $value );
 		$value = preg_replace( '/\n\s*\n+/', "\n", $value );
@@ -648,6 +745,6 @@ class Checkflow_Invoice {
 		if ( in_array( $currency, $unsupported, true ) || preg_match( '/[^\x{0000}-\x{00FF}\x{20AC}\x{00A3}\x{00A5}]/u', $formatted ) ) {
 			$formatted = number_format( (float) $amount, wc_get_price_decimals(), wc_get_price_decimal_separator(), wc_get_price_thousand_separator() ) . ' ' . $currency;
 		}
-		return $formatted;
+		return Checkflow_PDF_Text::display( $formatted );
 	}
 }
