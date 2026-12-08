@@ -137,7 +137,7 @@ class Checkflow_PDF_Text {
 	 * @return string Shaped text, still in logical order.
 	 */
 	public static function shape( $text ) {
-		$text = (string) $text;
+		$text = self::decompose( (string) $text );
 		if ( ! self::is_rtl( $text ) ) {
 			return $text;
 		}
@@ -271,8 +271,140 @@ class Checkflow_PDF_Text {
 	 * @param string $text Text.
 	 * @return string
 	 */
-	public static function display( $text ) {
-		return self::visual( self::shape( $text ) );
+	public static function display( $text, $support = null ) {
+		return self::visual( self::clean( self::shape( $text ), $support ) );
+	}
+
+	/**
+	 * Remove what a PDF cell cannot show.
+	 *
+	 * Direction marks, zero-width joiners and other format characters are not
+	 * in the fonts, and tFPDF measures an unmapped character as 65535 units
+	 * wide, which pushes a whole address off the page. They are dropped after
+	 * shaping, when the letter forms they influenced are already chosen. A
+	 * character the font genuinely lacks becomes a question mark instead of a
+	 * notdef box.
+	 *
+	 * @param string        $text    Text.
+	 * @param callable|null $support Whether the font has a glyph for a codepoint.
+	 * @return string
+	 */
+	public static function clean( $text, $support = null ) {
+		$out = '';
+		foreach ( self::chars( $text ) as $char ) {
+			$code = self::ord( $char );
+			if ( self::is_ignorable( $code ) ) {
+				continue;
+			}
+			if ( null !== $support && ! call_user_func( $support, $code ) ) {
+				if ( self::is_mark( $code ) ) {
+					// A missing diacritic only costs decoration; a question mark
+					// in the middle of a name costs the name.
+					continue;
+				}
+				$out .= '?';
+				continue;
+			}
+			$out .= $char;
+		}
+		return $out;
+	}
+
+	/**
+	 * Codepoints in a string that the font cannot draw.
+	 *
+	 * @param string        $text    Text.
+	 * @param callable|null $support Whether the font has a glyph for a codepoint.
+	 * @return string[]
+	 */
+	public static function missing( $text, $support ) {
+		$missing = array();
+		if ( null === $support ) {
+			return $missing;
+		}
+		foreach ( self::chars( $text ) as $char ) {
+			$code = self::ord( $char );
+			if ( self::is_ignorable( $code ) || self::is_mark( $code ) || call_user_func( $support, $code ) ) {
+				continue;
+			}
+			$missing[] = sprintf( 'U+%04X', $code );
+		}
+		return array_values( array_unique( $missing ) );
+	}
+
+	/**
+	 * Turn presentation forms back into base letters.
+	 *
+	 * Text copied out of another PDF or word processor can arrive already
+	 * shaped. Those characters are not in every font, so they are decomposed
+	 * and shaped again for the font the invoice actually uses.
+	 *
+	 * @param string $text Text.
+	 * @return string
+	 */
+	public static function decompose( $text ) {
+		$text = (string) $text;
+		if ( ! preg_match( '/[\x{FB50}-\x{FDFF}\x{FE70}-\x{FEFF}]/u', $text ) ) {
+			return $text;
+		}
+		$map = self::decomposed();
+		$out = '';
+		foreach ( self::chars( $text ) as $char ) {
+			$code = self::ord( $char );
+			$out .= isset( $map[ $code ] ) ? $map[ $code ] : $char;
+		}
+		return $out;
+	}
+
+	/**
+	 * Presentation form => base letters.
+	 *
+	 * @return array
+	 */
+	protected static function decomposed() {
+		static $map = null;
+		if ( null !== $map ) {
+			return $map;
+		}
+		$map = array(
+			0xFEF5 => "\u{0644}\u{0622}",
+			0xFEF6 => "\u{0644}\u{0622}",
+			0xFEF7 => "\u{0644}\u{0623}",
+			0xFEF8 => "\u{0644}\u{0623}",
+			0xFEF9 => "\u{0644}\u{0625}",
+			0xFEFA => "\u{0644}\u{0625}",
+			0xFEFB => "\u{0644}\u{0627}",
+			0xFEFC => "\u{0644}\u{0627}",
+		);
+		foreach ( self::forms() as $base => $forms ) {
+			foreach ( $forms as $form ) {
+				if ( $form && ! isset( $map[ $form ] ) ) {
+					$map[ $form ] = self::chr( $base );
+				}
+			}
+		}
+		return $map;
+	}
+
+	/**
+	 * Format characters that must never reach a PDF cell.
+	 *
+	 * @param int $code Codepoint.
+	 * @return bool
+	 */
+	protected static function is_ignorable( $code ) {
+		return 0x00AD === $code
+			|| 0x034F === $code
+			|| 0x061C === $code
+			|| ( $code >= 0x180B && $code <= 0x180E )
+			|| ( $code >= 0x200B && $code <= 0x200F )
+			|| ( $code >= 0x202A && $code <= 0x202E )
+			|| ( $code >= 0x2060 && $code <= 0x2064 )
+			|| ( $code >= 0x2066 && $code <= 0x206F )
+			|| ( $code >= 0xFE00 && $code <= 0xFE0F )
+			|| 0xFEFF === $code
+			|| ( $code >= 0x1BCA0 && $code <= 0x1BCA3 )
+			|| ( $code >= 0xE0000 && $code <= 0xE0FFF );
 	}
 
 	/**
@@ -286,7 +418,7 @@ class Checkflow_PDF_Text {
 	 * @param float    $width   Available width.
 	 * @return string[] Shaped logical lines.
 	 */
-	public static function wrap( $text, $measure, $width ) {
+	public static function wrap( $text, $measure, $width, $support = null ) {
 		$lines      = array();
 		$paragraphs = preg_split( '/\r\n|\r|\n/', (string) $text );
 
@@ -301,7 +433,7 @@ class Checkflow_PDF_Text {
 				if ( '' === $word ) {
 					continue;
 				}
-				$shaped    = self::shape( $word );
+				$shaped    = self::clean( self::shape( $word ), $support );
 				$candidate = '' === $line ? $shaped : $line . ' ' . $shaped;
 				if ( '' !== $line && $measure( $candidate ) > $width ) {
 					$lines[] = $line;

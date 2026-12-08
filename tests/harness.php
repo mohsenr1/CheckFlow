@@ -1330,6 +1330,19 @@ if ( $cf_pdf_order && ! is_wp_error( $cf_pdf_order ) && $product ) {
 	$cf_pdf_order->save();
 	$cf_pdf_fa = Checkflow_Invoice::pdf( $cf_pdf_order );
 	cf_test_assert( 'the invoice PDF renders a Persian address', is_string( $cf_pdf_fa ) && 0 === strpos( $cf_pdf_fa, '%PDF' ), is_wp_error( $cf_pdf_fa ) ? $cf_pdf_fa->get_error_message() : 'not a PDF' );
+	$cf_pdf_order->set_address(
+		array(
+			'first_name' => "می\u{200C}خواهم",
+			'last_name'  => 'آزمایش',
+			'address_1'  => "خیابان\u{200F} ولیعصر",
+			'city'       => 'تهران',
+			'country'    => 'IR',
+		),
+		'billing'
+	);
+	$cf_pdf_order->save();
+	$cf_pdf_stress = Checkflow_Invoice::pdf( $cf_pdf_order );
+	cf_test_assert( 'the invoice PDF survives direction marks and joiners', is_string( $cf_pdf_stress ) && 0 === strpos( $cf_pdf_stress, '%PDF' ), is_wp_error( $cf_pdf_stress ) ? $cf_pdf_stress->get_error_message() : 'not a PDF' );
 	$cf_pdf_order->delete( true );
 } else {
 	cf_test_assert( 'the invoice PDF test order is creatable', false );
@@ -1378,6 +1391,20 @@ cf_test_eq( 'a lam-alef after a joining letter takes the final ligature', Checkf
 cf_test_eq( 'a zero-width non-joiner stops the join', Checkflow_PDF_Text::shape( "ب\u{200C}ب" ), "\u{FE8F}\u{200C}\u{FE8F}" );
 cf_test_eq( 'visual order reverses shaped Arabic', Checkflow_PDF_Text::display( 'ابا' ), "\u{FE8E}\u{FE91}\u{FE8D}" );
 cf_test_eq( 'brackets mirror in right-to-left text', Checkflow_PDF_Text::visual( '(ب', 'rtl' ), 'ب)' );
+cf_test_eq( 'invisible direction marks are dropped', Checkflow_PDF_Text::clean( "تهران\u{200F}", null ), 'تهران' );
+cf_test_assert( 'a zero-width non-joiner never reaches the PDF', false === strpos( Checkflow_PDF_Text::display( "می\u{200C}خواهم" ), "\u{200C}" ), rawurlencode( Checkflow_PDF_Text::display( "می\u{200C}خواهم" ) ) );
+$cf_glyphs = function ( $code ) {
+	return $code < 0x1F000;
+};
+cf_test_assert( 'a glyph the font lacks becomes a question mark', false !== strpos( Checkflow_PDF_Text::display( 'احمد 😀 رضایی', $cf_glyphs ), '?' ) );
+cf_test_assert( 'the unsupported glyph is replaced, not drawn', false === strpos( Checkflow_PDF_Text::display( 'احمد 😀 رضایی', $cf_glyphs ), "\u{1F600}" ) );
+$cf_no_marks   = function ( $code ) {
+	return $code < 0x064B || $code > 0x065F;
+};
+$cf_diacritics = Checkflow_PDF_Text::display( 'مُحَمَّد', $cf_no_marks );
+cf_test_assert( 'a diacritic the font lacks is dropped, not boxed', false === strpos( $cf_diacritics, '?' ) && false === strpos( $cf_diacritics, "\u{064F}" ), rawurlencode( $cf_diacritics ) );
+cf_test_eq( 'pre-shaped letters are shaped again', Checkflow_PDF_Text::shape( "\u{FEB3}\u{FEE0}\u{FE8E}" ), Checkflow_PDF_Text::shape( 'سلا' ) );
+cf_test_assert( 'wrapping measures text without invisible marks', false === strpos( implode( ' ', Checkflow_PDF_Text::wrap( "تهران\u{200F} مرکزی", 'strlen', 100 ) ), "\u{200F}" ), rawurlencode( implode( ' ', Checkflow_PDF_Text::wrap( "تهران\u{200F} مرکزی", 'strlen', 100 ) ) ) );
 cf_test_assert( 'numbers keep their order inside Persian text', 0 === strpos( Checkflow_PDF_Text::display( 'سلام 123' ), '123' ), Checkflow_PDF_Text::display( 'سلام 123' ) );
 cf_test_eq( 'Persian digits keep their order', Checkflow_PDF_Text::display( '۰۹۱۲۳۴۵۶۷۸۹' ), '۰۹۱۲۳۴۵۶۷۸۹' );
 cf_test_assert( 'a phone number inside Persian text keeps its order', 0 === strpos( Checkflow_PDF_Text::display( 'تماس ۰۹۱۲۳۴۵۶۷۸۹' ), '۰۹۱۲۳۴۵۶۷۸۹' ), Checkflow_PDF_Text::display( 'تماس ۰۹۱۲۳۴۵۶۷۸۹' ) );

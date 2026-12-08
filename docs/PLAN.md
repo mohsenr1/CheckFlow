@@ -745,7 +745,7 @@ classic checkout, because that API only adds fields (§26).
   `checkflow_charge_upsell` listener.
 * Apple/Google Pay optimised layouts.
 * Drag-to-connect on the diagram writing `skip_conditions` directly.
-* ~~Server-side PDF generation~~ — shipped in 0.10.8; Persian and Arabic addresses print shaped and right-to-left since 0.10.9.
+* ~~Server-side PDF generation~~ — shipped in 0.10.8; Persian and Arabic addresses print shaped and right-to-left since 0.10.9, and since 0.10.10 invisible marks are dropped (tFPDF measured them 65535 units wide, which pushed a line off the page), unprintable glyphs print as `?` and are logged, and pre-shaped input is shaped again.
 
 Shipped from this list: one-click Stripe charging and Persian/Arabic invoice PDFs in 0.10.9, server-side invoice PDFs in 0.10.8, add-on step types and self-stopping experiments
 in 0.9.0, audience segments in 0.9.4, branch email destinations and the

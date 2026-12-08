@@ -25,6 +25,13 @@ class Checkflow_Invoice {
 	protected static $pdf_rtl_family = 'DejaVu';
 
 	/**
+	 * PDF being built, used to read the font's glyph coverage.
+	 *
+	 * @var \tFPDF|null
+	 */
+	protected static $pdf = null;
+
+	/**
 	 * Register shortcodes.
 	 *
 	 * @return void
@@ -432,6 +439,7 @@ class Checkflow_Invoice {
 
 		try {
 			$pdf = new \tFPDF( 'P', 'mm', 'A4' );
+			self::$pdf = $pdf;
 			$pdf->AddFont( 'DejaVu', '', 'DejaVuSans.ttf', true );
 			$pdf->AddFont( 'DejaVu', 'B', 'DejaVuSans-Bold.ttf', true );
 			self::$pdf_rtl_family = 'DejaVu';
@@ -664,7 +672,91 @@ class Checkflow_Invoice {
 		if ( $limit ) {
 			$value = self::pdf_cut( $value, $limit );
 		}
-		return Checkflow_PDF_Text::display( $value );
+		$support = self::pdf_support( self::pdf_family( $value ) );
+		self::pdf_note_missing( $value, $support );
+		return Checkflow_PDF_Text::display( $value, $support );
+	}
+
+	/**
+	 * Family a string is drawn in.
+	 *
+	 * @param string $text Text.
+	 * @return string
+	 */
+	protected static function pdf_family( $text ) {
+		return ( 'DejaVu' !== self::$pdf_rtl_family && Checkflow_PDF_Text::is_rtl( $text ) ) ? self::$pdf_rtl_family : 'DejaVu';
+	}
+
+	/**
+	 * Whether a font can draw a codepoint.
+	 *
+	 * tFPDF keeps a two-byte width per codepoint and writes 0xFFFF for a
+	 * character the font does not contain, which is also what makes an
+	 * unprintable mark blow up the line width.
+	 *
+	 * @param string $family Font family.
+	 * @return callable|null
+	 */
+	protected static function pdf_support( $family ) {
+		static $cache = array();
+		$key = strtolower( (string) $family );
+		if ( array_key_exists( $key, $cache ) ) {
+			return $cache[ $key ];
+		}
+
+		$widths = '';
+		if ( self::$pdf ) {
+			try {
+				$property = new \ReflectionProperty( get_class( self::$pdf ), 'fonts' );
+				$property->setAccessible( true );
+				$fonts = $property->getValue( self::$pdf );
+				if ( isset( $fonts[ $key ]['cw'] ) && is_string( $fonts[ $key ]['cw'] ) ) {
+					$widths = $fonts[ $key ]['cw'];
+				}
+			} catch ( \Throwable $error ) {
+				$widths = '';
+			}
+		}
+
+		if ( '' === $widths ) {
+			$cache[ $key ] = null;
+			return null;
+		}
+
+		$cache[ $key ] = function ( $code ) use ( $widths ) {
+			if ( $code > 0xFFFF ) {
+				return false;
+			}
+			$offset = 2 * $code;
+			if ( ! isset( $widths[ $offset ], $widths[ $offset + 1 ] ) ) {
+				return false;
+			}
+			return 0xFFFF !== ( ( ord( $widths[ $offset ] ) << 8 ) + ord( $widths[ $offset + 1 ] ) );
+		};
+
+		return $cache[ $key ];
+	}
+
+	/**
+	 * Note a PDF font gap once, so a store owner can see why a character
+	 * printed as a question mark.
+	 *
+	 * @param string        $text    Text.
+	 * @param callable|null $support Font coverage test.
+	 * @return void
+	 */
+	protected static function pdf_note_missing( $text, $support ) {
+		static $logged = array();
+		$missing = Checkflow_PDF_Text::missing( $text, $support );
+		if ( ! $missing ) {
+			return;
+		}
+		$key = implode( ',', $missing );
+		if ( isset( $logged[ $key ] ) ) {
+			return;
+		}
+		$logged[ $key ] = true;
+		checkflow_log( 'Invoice PDF: characters the PDF font cannot draw were printed as "?": ' . $key, 'warning' );
 	}
 
 	/**
@@ -685,9 +777,11 @@ class Checkflow_Invoice {
 			return;
 		}
 		self::pdf_font( $pdf, $text, $size, $style );
-		$rtl   = Checkflow_PDF_Text::is_rtl( $text );
+		$rtl     = Checkflow_PDF_Text::is_rtl( $text );
+		$support = self::pdf_support( self::pdf_family( $text ) );
+		self::pdf_note_missing( $text, $support );
 		$start = $pdf->GetX();
-		$lines = Checkflow_PDF_Text::wrap( $text, array( $pdf, 'GetStringWidth' ), $width );
+		$lines = Checkflow_PDF_Text::wrap( $text, array( $pdf, 'GetStringWidth' ), $width, $support );
 		foreach ( $lines as $line ) {
 			// Cell() returns X to the left margin after every line, which would
 			// pull a second column's second line under the first column.
@@ -745,6 +839,6 @@ class Checkflow_Invoice {
 		if ( in_array( $currency, $unsupported, true ) || preg_match( '/[^\x{0000}-\x{00FF}\x{20AC}\x{00A3}\x{00A5}]/u', $formatted ) ) {
 			$formatted = number_format( (float) $amount, wc_get_price_decimals(), wc_get_price_decimal_separator(), wc_get_price_thousand_separator() ) . ' ' . $currency;
 		}
-		return Checkflow_PDF_Text::display( $formatted );
+		return self::pdf_display( $formatted );
 	}
 }

@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.10.9
+Stable tag: 0.10.10
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -70,6 +70,9 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed) and captured checkout carts. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.10 =
+* Fix: invoice PDFs drop invisible right-to-left marks, zero-width joiners and other formatting characters. tFPDF measures an unmapped character as 65535 units wide, so one of them pushed a Persian address off the page, and characters a font cannot draw printed as empty boxes. A glyph the PDF font genuinely lacks now prints as `?` and is logged, addresses already stored in Arabic presentation forms are shaped again, and the bundled Vazirmatn font plus shaping remains the default for right-to-left text.
 
 = 0.10.9 =
 * Feature: the “Charge the saved payment method after purchase” offer switch now charges the card a Stripe order was paid with, off-session and as a separate PaymentIntent, with the keys from the WooCommerce Stripe Gateway (test mode follows the gateway setting). A declined or unauthenticated card removes the offer again, records the reason in the order notes and shows the shopper a notice; an order paid with another gateway keeps the item for the store to charge, as before.
