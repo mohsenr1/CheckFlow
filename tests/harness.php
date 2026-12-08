@@ -1969,6 +1969,71 @@ if ( $cf_cancel_order ) {
 	cf_test_assert( 'the canceled charge test order is creatable', false );
 }
 
+// ---------------------------------------------------------------------------
+// 27c. The offer editor's charge switch is what starts the gateway charge.
+// ---------------------------------------------------------------------------
+$cf_parse_repeater = new ReflectionMethod( 'Checkflow_Admin', 'parse_repeater' );
+$cf_parse_repeater->setAccessible( true );
+$cf_switch_rows = $cf_parse_repeater->invoke(
+	null,
+	array(
+		'offers' => array(
+			array( 'id' => 'switch-on', 'product_id' => (string) $product->get_id(), 'title' => 'Switch upsell', 'price' => '5', 'charge' => '1' ),
+			array( 'id' => 'switch-off', 'product_id' => (string) $product->get_id(), 'title' => 'No switch', 'price' => '5' ),
+		),
+	),
+	'offers',
+	array( 'product_id', 'title', 'price', 'description', 'accept_step', 'decline_step', 'rules', 'charge' )
+);
+cf_test_eq( 'the editor keeps the charge switch when saving', isset( $cf_switch_rows[0]['charge'] ) ? $cf_switch_rows[0]['charge'] : '', '1' );
+cf_test_assert( 'an offer without the switch saves no charge', ! isset( $cf_switch_rows[1]['charge'] ) );
+
+$cf_switch_step          = new Checkflow_Step();
+$cf_switch_step->key     = 'thankyou';
+$cf_switch_step->funnel  = $email_funnel;
+$cf_switch_step->settings = array( 'offers' => $cf_switch_rows );
+$cf_switch_offers        = Checkflow_Offers::for_step( $cf_switch_step );
+cf_test_assert(
+	'the saved switch reaches the offer the gateway sees',
+	! empty( $cf_switch_offers[0]['charge'] ) && empty( $cf_switch_offers[1]['charge'] ),
+	wp_json_encode( $cf_switch_offers )
+);
+
+$cf_http_calls    = array();
+$cf_http_response = array(
+	'headers'  => array(),
+	'body'     => wp_json_encode( array( 'id' => 'pi_switch_1', 'status' => 'succeeded', 'latest_charge' => 'ch_switch_1' ) ),
+	'response' => array(
+		'code'    => 200,
+		'message' => 'OK',
+	),
+	'cookies'  => array(),
+);
+$cf_switch_order = $product ? $cf_make_stripe_order( $product ) : null;
+if ( $cf_switch_order ) {
+	$cf_switch_result = $cf_apply_offer->invoke( null, $cf_switch_order, $cf_switch_offers[0] );
+	cf_test_assert( 'the saved switch charges the card', true === $cf_switch_result, is_wp_error( $cf_switch_result ) ? $cf_switch_result->get_error_message() : '' );
+	cf_test_eq( 'the switch sends one Stripe request', count( $cf_http_calls ), 1 );
+	cf_test_eq( 'the switched offer is marked charged', $cf_switch_order->get_meta( '_checkflow_offer_charge' ), 'charged' );
+	cf_test_eq( 'the charged switch offer stays on the order', count( $cf_switch_order->get_items() ), 2 );
+	$cf_switch_order->delete( true );
+} else {
+	cf_test_assert( 'the switch test order is creatable', false );
+}
+
+$cf_http_calls    = array();
+$cf_http_response = null;
+$cf_nocharge_order = $product ? $cf_make_stripe_order( $product ) : null;
+if ( $cf_nocharge_order ) {
+	$cf_nocharge_result = $cf_apply_offer->invoke( null, $cf_nocharge_order, $cf_switch_offers[1] );
+	cf_test_assert( 'an offer without the switch stays on the order', true === $cf_nocharge_result, is_wp_error( $cf_nocharge_result ) ? $cf_nocharge_result->get_error_message() : '' );
+	cf_test_eq( 'an offer without the switch sends no Stripe request', count( $cf_http_calls ), 0 );
+	cf_test_eq( 'an offer without the switch records no charge', (string) $cf_nocharge_order->get_meta( '_checkflow_offer_charge' ), '' );
+	$cf_nocharge_order->delete( true );
+} else {
+	cf_test_assert( 'the unswitched test order is creatable', false );
+}
+
 cf_test_eq( 'yen has no minor unit', Checkflow_Stripe_Charging::minor_units( 1500, 'JPY' ), 1500 );
 cf_test_eq( 'dinar is charged in thousandths', Checkflow_Stripe_Charging::minor_units( 1.5, 'KWD' ), 1500 );
 cf_test_eq( 'dollars are charged in cents', Checkflow_Stripe_Charging::minor_units( 12.34, 'USD' ), 1234 );
