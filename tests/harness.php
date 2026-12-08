@@ -2238,6 +2238,174 @@ if ( $cf_unreadable_order ) {
 }
 
 // ---------------------------------------------------------------------------
+// 27b-3. Pending charges can be settled by hand when WP-Cron never runs.
+// ---------------------------------------------------------------------------
+// The health card counts what a sweep would pick up.
+cf_test_eq( 'no offer charge is waiting on a fresh store', Checkflow_Stripe_Charging::pending_count(), 0 );
+
+wp_set_current_user( 1 );
+$cf_http_calls    = array();
+$cf_http_response = array(
+	'headers'  => array(),
+	'body'     => wp_json_encode( array( 'id' => 'pi_manual_1', 'status' => 'processing', 'amount' => 500, 'currency' => 'usd' ) ),
+	'response' => array(
+		'code'    => 200,
+		'message' => 'OK',
+	),
+	'cookies'  => array(),
+);
+$cf_manual_order = $product ? $cf_make_stripe_order( $product ) : null;
+if ( $cf_manual_order ) {
+	$cf_manual_id = $cf_manual_order->get_id();
+	$cf_apply_offer->invoke(
+		null,
+		$cf_manual_order,
+		array(
+			'id'         => 'cfstripe-manual',
+			'product_id' => $product->get_id(),
+			'price'      => 5,
+			'quantity'   => 1,
+			'title'      => 'Manual upsell',
+			'charge'     => '1',
+		)
+	);
+	cf_test_eq( 'a processing charge is counted as waiting', Checkflow_Stripe_Charging::pending_count(), 1 );
+
+	// The scheduled sweep keeps its lock, so a second run in the same window
+	// does nothing; the manual run is what a store without WP-Cron has, and it
+	// must not be swallowed by that lock.
+	set_transient( 'checkflow_offer_reconcile_lock', 1, 5 * MINUTE_IN_SECONDS );
+	$cf_http_calls    = array();
+	$cf_http_response = array(
+		'headers'  => array(),
+		'body'     => wp_json_encode( array( 'id' => 'pi_manual_1', 'status' => 'succeeded', 'latest_charge' => 'ch_manual_1' ) ),
+		'response' => array(
+			'code'    => 200,
+			'message' => 'OK',
+		),
+		'cookies'  => array(),
+	);
+	cf_test_eq( 'a locked sweep settles nothing', Checkflow_Stripe_Charging::reconcile(), 0 );
+	cf_test_eq( 'a locked sweep sends no request', count( $cf_http_calls ), 0 );
+	cf_test_eq( 'a forced run ignores the lock', Checkflow_Stripe_Charging::reconcile( true ), 1 );
+	cf_test_eq( 'the manual run settles the pending charge', wc_get_order( $cf_manual_id )->get_meta( '_checkflow_offer_charge' ), 'charged' );
+	cf_test_eq( 'the settled charge is no longer waiting', Checkflow_Stripe_Charging::pending_count(), 0 );
+	cf_test_assert( 'the forced run releases the lock', false === get_transient( 'checkflow_offer_reconcile_lock' ) );
+	delete_transient( 'checkflow_offer_reconcile_lock' );
+
+	// The Health button runs the same sweep, behind the capability and nonce.
+	cf_test_assert( 'the manual settle handler is a real action', method_exists( 'Checkflow_Admin', 'settle_charges' ) );
+
+	$cf_die_filter = function () {
+		return function ( $message ) {
+			throw new Cf_Test_Die( wp_strip_all_tags( (string) $message ) );
+		};
+	};
+	add_filter( 'wp_die_handler', $cf_die_filter );
+	add_filter( 'wp_die_ajax_handler', $cf_die_filter );
+
+	wp_set_current_user( 0 );
+	$cf_settle_cap = '';
+	try {
+		Checkflow_Admin::settle_charges();
+	} catch ( Cf_Test_Die $cf_die ) {
+		$cf_settle_cap = $cf_die->getMessage();
+	}
+	cf_test_eq( 'settling by hand refuses a user without manage_woocommerce', $cf_settle_cap, 'Not allowed.' );
+
+	wp_set_current_user( 1 );
+	$cf_http_calls        = array();
+	$_POST['_wpnonce']    = 'not-a-nonce';
+	$_REQUEST['_wpnonce'] = 'not-a-nonce';
+	$cf_settle_nonce      = '';
+	try {
+		Checkflow_Admin::settle_charges();
+	} catch ( Cf_Test_Die $cf_die ) {
+		$cf_settle_nonce = $cf_die->getMessage();
+	}
+	cf_test_assert( 'settling by hand refuses a bad nonce', '' !== $cf_settle_nonce && false !== stripos( $cf_settle_nonce, 'expired' ), $cf_settle_nonce );
+	cf_test_eq( 'a refused manual run sends no request', count( $cf_http_calls ), 0 );
+
+	// A valid click redirects back to Health with what it did. The redirect is
+	// turned into an exception so the harness can read it before exit.
+	$cf_http_calls    = array();
+	$cf_http_response = array(
+		'headers'  => array(),
+		'body'     => wp_json_encode( array( 'id' => 'pi_manual_2', 'status' => 'processing', 'amount' => 500, 'currency' => 'usd' ) ),
+		'response' => array(
+			'code'    => 200,
+			'message' => 'OK',
+		),
+		'cookies'  => array(),
+	);
+	$cf_apply_offer->invoke(
+		null,
+		wc_get_order( $cf_manual_id ),
+		array(
+			'id'         => 'cfstripe-manual-2',
+			'product_id' => $product->get_id(),
+			'price'      => 5,
+			'quantity'   => 1,
+			'title'      => 'Second manual upsell',
+			'charge'     => '1',
+		)
+	);
+	$cf_http_response = array(
+		'headers'  => array(),
+		'body'     => wp_json_encode( array( 'id' => 'pi_manual_2', 'status' => 'succeeded', 'latest_charge' => 'ch_manual_2' ) ),
+		'response' => array(
+			'code'    => 200,
+			'message' => 'OK',
+		),
+		'cookies'  => array(),
+	);
+	// Only the manual run's own requests count from here.
+	$cf_http_calls        = array();
+	$_POST['_wpnonce']    = wp_create_nonce( 'checkflow_settle_charges' );
+	$_REQUEST['_wpnonce'] = $_POST['_wpnonce'];
+	$cf_redirect_capture  = function ( $location ) {
+		throw new Cf_Test_Die( (string) $location );
+	};
+	add_filter( 'wp_redirect', $cf_redirect_capture, 10, 1 );
+	$cf_settle_redirect = '';
+	try {
+		Checkflow_Admin::settle_charges();
+	} catch ( Cf_Test_Die $cf_die ) {
+		$cf_settle_redirect = $cf_die->getMessage();
+	}
+	remove_filter( 'wp_redirect', $cf_redirect_capture, 10 );
+	$cf_settle_query = array();
+	parse_str( (string) parse_url( $cf_settle_redirect, PHP_URL_QUERY ), $cf_settle_query );
+	cf_test_eq( 'a manual run redirects back to Health', isset( $cf_settle_query['page'] ) ? $cf_settle_query['page'] : '', 'checkflow-health' );
+	cf_test_eq( 'a manual run reports that charges were checked', isset( $cf_settle_query['checkflow_msg'] ) ? $cf_settle_query['checkflow_msg'] : '', 'settled' );
+	cf_test_assert(
+		'a manual run reports how many charges it settled',
+		isset( $cf_settle_query['checkflow_detail'] ) && false !== strpos( rawurldecode( $cf_settle_query['checkflow_detail'] ), '1 offer charge was settled' ),
+		isset( $cf_settle_query['checkflow_detail'] ) ? rawurldecode( $cf_settle_query['checkflow_detail'] ) : 'missing'
+	);
+	cf_test_eq( 'the manual run needed one Stripe request', count( $cf_http_calls ), 1 );
+	cf_test_eq( 'the second charge is settled too', wc_get_order( $cf_manual_id )->get_meta( '_checkflow_offer_charge' ), 'charged' );
+
+	remove_filter( 'wp_die_handler', $cf_die_filter );
+	remove_filter( 'wp_die_ajax_handler', $cf_die_filter );
+	unset( $_POST['_wpnonce'], $_REQUEST['_wpnonce'] );
+
+	// Health renders the card and the button that posts the action.
+	$cf_health = new ReflectionMethod( 'Checkflow_Admin', 'screen_health' );
+	$cf_health->setAccessible( true );
+	ob_start();
+	$cf_health->invoke( null );
+	$cf_health_html = (string) ob_get_clean();
+	cf_test_assert( 'the health screen renders the manual settle button', false !== strpos( $cf_health_html, 'Settle pending charges now' ) && false !== strpos( $cf_health_html, 'value="checkflow_settle_charges"' ), substr( $cf_health_html, 0, 200 ) );
+	cf_test_assert( 'the health screen explains the WP-Cron case', false !== strpos( $cf_health_html, 'WP-Cron' ), substr( $cf_health_html, 0, 200 ) );
+
+	wc_get_order( $cf_manual_id )->delete( true );
+} else {
+	cf_test_assert( 'the manual settle test order is creatable', false );
+}
+wp_set_current_user( 0 );
+
+// ---------------------------------------------------------------------------
 // 27c. The offer editor's charge switch is what starts the gateway charge.
 // ---------------------------------------------------------------------------
 $cf_parse_repeater = new ReflectionMethod( 'Checkflow_Admin', 'parse_repeater' );

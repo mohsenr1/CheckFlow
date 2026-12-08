@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.10.23
+Stable tag: 0.10.24
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -70,6 +70,9 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.24 =
+* Feature: Checkflow → Health has “Settle pending charges now”, which runs the offer-charge reconciliation on demand for stores where WP-Cron is disabled or whose scheduled events were cleared. The card shows how many charges are waiting, the run bypasses the sweep's five-minute lock, and the result says how many were settled and how many are still waiting. The scheduled sweep and the button share the same order query.
 
 = 0.10.23 =
 * Fix: the cart and checkout takeover switches are hidden for a funnel without a Cart or Checkout step, and an unticked checkbox posts nothing, so saving such a funnel reset the stored flag as if the merchant had turned it off. Each switch now posts its “off” state beside the box, so a missing field means the control was not shown and the stored value is kept. The progress switch is marked the same way, and only a takeover asked for in the current save is refused when the funnel has no Checkout step, so a kept flag can no longer block saving.

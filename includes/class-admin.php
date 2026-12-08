@@ -31,6 +31,7 @@ class Checkflow_Admin {
 		add_action( 'admin_post_checkflow_refresh_catalogue', array( __CLASS__, 'refresh_catalogue' ) );
 		add_action( 'admin_post_checkflow_forget_failed_email', array( __CLASS__, 'forget_failed_email' ) );
 		add_action( 'admin_post_checkflow_resend_failed_email', array( __CLASS__, 'resend_failed_email' ) );
+		add_action( 'admin_post_checkflow_settle_charges', array( __CLASS__, 'settle_charges' ) );
 		add_action( 'admin_post_checkflow_repair_revenue', array( __CLASS__, 'repair_revenue' ) );
 		add_action( 'admin_post_checkflow_export_funnel', array( __CLASS__, 'export_funnel' ) );
 		add_action( 'admin_post_checkflow_import_funnel', array( __CLASS__, 'import_funnel' ) );
@@ -3498,6 +3499,56 @@ class Checkflow_Admin {
 	}
 
 	/**
+	 * Settle pending offer charges now.
+	 *
+	 * The sweep that settles a processing or ambiguous charge runs on WP-Cron,
+	 * so a store that disables WP-Cron (or one whose events were cleared) would
+	 * leave those charges unanswered forever. Health runs the same sweep on
+	 * demand, without waiting for the schedule.
+	 *
+	 * @return void
+	 */
+	public static function settle_charges() {
+		if ( ! current_user_can( 'manage_woocommerce' ) ) {
+			wp_die( esc_html__( 'Not allowed.', 'checkflow' ) );
+		}
+		check_admin_referer( 'checkflow_settle_charges' );
+
+		if ( '' === Checkflow_Stripe_Charging::secret_key() ) {
+			wp_safe_redirect(
+				checkflow_admin_url(
+					array(
+						'page'             => 'checkflow-health',
+						'checkflow_msg'    => 'error',
+						'checkflow_detail' => rawurlencode( __( 'The Stripe API secret key is not configured, so pending charges cannot be settled.', 'checkflow' ) ),
+					)
+				)
+			);
+			exit;
+		}
+
+		$settled   = Checkflow_Stripe_Charging::reconcile( true );
+		$remaining = Checkflow_Stripe_Charging::pending_count();
+		$detail    = $settled
+			? sprintf( _n( '%d offer charge was settled.', '%d offer charges were settled.', $settled, 'checkflow' ), (int) $settled )
+			: __( 'No offer charge needed settling.', 'checkflow' );
+		if ( $remaining ) {
+			$detail .= ' ' . sprintf( _n( '%d offer charge is still waiting; run this again in a minute.', '%d offer charges are still waiting; run this again in a minute.', $remaining, 'checkflow' ), (int) $remaining );
+		}
+
+		wp_safe_redirect(
+			checkflow_admin_url(
+				array(
+					'page'             => 'checkflow-health',
+					'checkflow_msg'    => 'settled',
+					'checkflow_detail' => rawurlencode( $detail ),
+				)
+			)
+		);
+		exit;
+	}
+
+	/**
 	 * Save global settings.
 	 *
 	 * @return void
@@ -4294,6 +4345,7 @@ class Checkflow_Admin {
 		$maps   = Checkflow_Health::field_maps();
 		$failed_lead_emails = Checkflow_Branches::failed_emails();
 		$failed_lead_drops  = Checkflow_Branches::failed_email_drops();
+		$pending_charges    = Checkflow_Stripe_Charging::pending_count();
 		$labels = array(
 			'pass' => __( 'OK', 'checkflow' ),
 			'warn' => __( 'Check', 'checkflow' ),
@@ -4361,6 +4413,25 @@ class Checkflow_Admin {
 					<?php endif; ?>
 				</div>
 			<?php endif; ?>
+
+			<div class="checkflow-card">
+				<h2><span class="dashicons dashicons-update" aria-hidden="true"></span> <?php esc_html_e( 'Offer charges waiting for Stripe', 'checkflow' ); ?></h2>
+				<p class="description"><?php esc_html_e( 'A charge Stripe left in processing, or one whose request timed out, is settled by a sweep every fifteen minutes that reads the payment back from Stripe. If WP-Cron is disabled on this store, that sweep never runs: use this button after a checkout, and again a minute later until nothing is waiting.', 'checkflow' ); ?></p>
+				<p>
+					<?php
+					if ( $pending_charges ) {
+						printf( esc_html( _n( '%d offer charge is waiting to be settled.', '%d offer charges are waiting to be settled.', $pending_charges, 'checkflow' ) ), (int) $pending_charges );
+					} else {
+						esc_html_e( 'No offer charge is waiting to be settled.', 'checkflow' );
+					}
+					?>
+				</p>
+				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+					<input type="hidden" name="action" value="checkflow_settle_charges">
+					<?php wp_nonce_field( 'checkflow_settle_charges' ); ?>
+					<button type="submit" class="button"><?php esc_html_e( 'Settle pending charges now', 'checkflow' ); ?></button>
+				</form>
+			</div>
 
 			<div class="checkflow-card">
 				<h2><span class="dashicons dashicons-editor-code" aria-hidden="true"></span> <?php esc_html_e( 'Field mappings', 'checkflow' ); ?></h2>
@@ -4432,6 +4503,7 @@ class Checkflow_Admin {
 			'imported'  => __( 'Imported. Review it, then activate when ready.', 'checkflow' ),
 			'removed'   => __( 'Stored failure removed.', 'checkflow' ),
 			'resent'    => __( 'Lead email resent.', 'checkflow' ),
+			'settled'   => __( 'Pending charges checked.', 'checkflow' ),
 		);
 		$label = isset( $text[ $msg ] ) ? $text[ $msg ] : $msg;
 		echo '<div class="notice ' . esc_attr( $class ) . ' is-dismissible"><p><strong>' . esc_html( $label ) . '</strong> ' . esc_html( $detail ) . '</p></div>';

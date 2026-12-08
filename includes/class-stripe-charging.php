@@ -497,9 +497,14 @@ class Checkflow_Stripe_Charging {
 	 * in a state that cannot complete, the offer is removed from the order and
 	 * the charge is recorded as failed, so nothing stays pending forever.
 	 *
+	 * The scheduler runs this every fifteen minutes. A store with WP-Cron
+	 * disabled has no sweep, so Checkflow → Health also has a button that runs
+	 * it on demand.
+	 *
+	 * @param bool $force Run even when a sweep holds the lock, for a manual run.
 	 * @return int Number of offers settled.
 	 */
-	public static function reconcile() {
+	public static function reconcile( $force = false ) {
 		if ( ! function_exists( 'wc_get_orders' ) ) {
 			return 0;
 		}
@@ -507,7 +512,7 @@ class Checkflow_Stripe_Charging {
 		if ( '' === $secret ) {
 			return 0;
 		}
-		if ( get_transient( 'checkflow_offer_reconcile_lock' ) ) {
+		if ( ! $force && get_transient( 'checkflow_offer_reconcile_lock' ) ) {
 			return 0;
 		}
 		set_transient( 'checkflow_offer_reconcile_lock', 1, 5 * MINUTE_IN_SECONDS );
@@ -517,23 +522,9 @@ class Checkflow_Stripe_Charging {
 			// "unknown" is an attempt whose request never got a definite answer
 			// (timeout, 5xx): Stripe may have charged the card, so the intent is
 			// looked up instead of the offer being taken away.
-			$orders = wc_get_orders(
-				array(
-					'limit'      => 25,
-					'type'       => 'shop_order',
-					'meta_query' => array(
-						array(
-							'key'     => self::META,
-							'value'   => array( 'processing', 'unknown' ),
-							'compare' => 'IN',
-						),
-					),
-					'orderby'    => 'date',
-					'order'      => 'ASC',
-				)
-			);
+			$orders = self::pending_orders();
 
-			foreach ( (array) $orders as $order ) {
+			foreach ( $orders as $order ) {
 				if ( ! is_a( $order, 'WC_Order' ) || ! in_array( (string) $order->get_meta( self::META ), array( 'processing', 'unknown' ), true ) ) {
 					continue;
 				}
@@ -595,6 +586,57 @@ class Checkflow_Stripe_Charging {
 		}
 
 		return $settled;
+	}
+
+	/**
+	 * Orders with an offer charge waiting to be settled.
+	 *
+	 * The scheduled sweep and the manual run on the Health screen read the same
+	 * set, so both settle what the order notes promise to settle.
+	 *
+	 * @return WC_Order[]
+	 */
+	public static function pending_orders() {
+		if ( ! function_exists( 'wc_get_orders' ) ) {
+			return array();
+		}
+		return (array) wc_get_orders(
+			array(
+				'limit'      => 25,
+				'type'       => 'shop_order',
+				'meta_query' => array(
+					array(
+						'key'     => self::META,
+						'value'   => array( 'processing', 'unknown' ),
+						'compare' => 'IN',
+					),
+				),
+				'orderby'    => 'date',
+				'order'      => 'ASC',
+			)
+		);
+	}
+
+	/**
+	 * How many offer charges are waiting to be settled.
+	 *
+	 * Counts attempts, not orders: one order can carry several pending offers.
+	 *
+	 * @return int
+	 */
+	public static function pending_count() {
+		$count = 0;
+		foreach ( self::pending_orders() as $order ) {
+			if ( ! is_a( $order, 'WC_Order' ) ) {
+				continue;
+			}
+			foreach ( self::records( $order ) as $record ) {
+				if ( is_array( $record ) && in_array( isset( $record['status'] ) ? (string) $record['status'] : '', array( 'processing', 'unknown' ), true ) ) {
+					$count++;
+				}
+			}
+		}
+		return $count;
 	}
 
 	/**
