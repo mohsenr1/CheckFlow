@@ -3360,7 +3360,7 @@ class Checkflow_Admin {
 		check_admin_referer( 'checkflow_refresh_catalogue' );
 		Checkflow_Portability::flush_catalogue();
 		Checkflow_Portability::catalogue_templates();
-		wp_safe_redirect( checkflow_admin_url( array( 'page' => 'checkflow-settings', 'checkflow_msg' => 'catalogue' ) ) );
+		wp_safe_redirect( checkflow_admin_url( array( 'page' => 'checkflow-settings' ) ) );
 		exit;
 	}
 
@@ -4335,7 +4335,6 @@ class Checkflow_Admin {
 			'error'     => __( 'Something needs attention.', 'checkflow' ),
 			'repaired'  => __( 'Revenue repaired.', 'checkflow' ),
 			'imported'  => __( 'Imported. Review it, then activate when ready.', 'checkflow' ),
-			'catalogue' => __( 'Catalogue refresh finished.', 'checkflow' ),
 			'removed'   => __( 'Stored failure removed.', 'checkflow' ),
 			'resent'    => __( 'Lead email resent.', 'checkflow' ),
 		);
