@@ -619,7 +619,7 @@ class Checkflow_Admin {
 							<?php else : ?>
 								<p class="description"><?php esc_html_e( 'The slug is the address of the funnel (/slug/).', 'checkflow' ); ?></p>
 							<?php endif; ?>
-							<label class="checkflow-switch"><input type="checkbox" name="settings[progress]" value="1" <?php checked( $funnel ? $funnel->setting( 'progress', 1 ) : 1 ); ?>><span></span><?php esc_html_e( 'Show the journey progress bar', 'checkflow' ); ?></label>
+							<label class="checkflow-switch"><input type="hidden" name="settings[progress]" value="0"><input type="checkbox" name="settings[progress]" value="1" <?php checked( $funnel ? $funnel->setting( 'progress', 1 ) : 1 ); ?>><span></span><?php esc_html_e( 'Show the journey progress bar', 'checkflow' ); ?></label>
 						</div>
 
 						<?php if ( $has_checkout_step || $has_cart_step ) : ?>
@@ -651,7 +651,8 @@ class Checkflow_Admin {
 									<?php endif; ?>
 								<?php endif; ?>
 							</p>
-							<label class="checkflow-switch"><input type="checkbox" name="settings[override_checkout]" value="1" <?php checked( $takeover ); ?> data-takeover><span></span><?php esc_html_e( 'Replace the WooCommerce checkout page with this funnel', 'checkflow' ); ?></label>
+							<?php // The hidden "0" makes an unticked box post a value, so a missing field means the control was not rendered at all. ?>
+							<label class="checkflow-switch"><input type="hidden" name="settings[override_checkout]" value="0"><input type="checkbox" name="settings[override_checkout]" value="1" <?php checked( $takeover ); ?> data-takeover><span></span><?php esc_html_e( 'Replace the WooCommerce checkout page with this funnel', 'checkflow' ); ?></label>
 							<p class="description"><?php esc_html_e( 'Only one funnel can replace checkout at a time. Turning this on takes the assignment away from the funnel named above; its checkout step then lives at the native /checkout/ URL instead of the funnel slug. Turning it off restores the WooCommerce checkout.', 'checkflow' ); ?></p>
 							<?php if ( $owner ) : ?>
 								<label class="checkflow-switch checkflow-switch--confirm" data-takeover-confirm hidden>
@@ -667,7 +668,7 @@ class Checkflow_Admin {
 							<?php endif; ?>
 							<?php endif; ?>
 							<?php if ( $has_cart_step ) : ?>
-							<label class="checkflow-switch"><input type="checkbox" name="settings[override_cart]" value="1" <?php checked( $cart_takeover ); ?>><span></span><?php echo $has_checkout_step ? esc_html__( 'Replace the WooCommerce cart page too', 'checkflow' ) : esc_html__( 'Replace the WooCommerce cart page with this funnel', 'checkflow' ); ?></label>
+							<label class="checkflow-switch"><input type="hidden" name="settings[override_cart]" value="0"><input type="checkbox" name="settings[override_cart]" value="1" <?php checked( $cart_takeover ); ?>><span></span><?php echo $has_checkout_step ? esc_html__( 'Replace the WooCommerce cart page too', 'checkflow' ) : esc_html__( 'Replace the WooCommerce cart page with this funnel', 'checkflow' ); ?></label>
 							<?php endif; ?>
 						</div>
 						<?php endif; ?>
@@ -3173,6 +3174,29 @@ class Checkflow_Admin {
 	}
 
 	/**
+	 * A funnel switch that is only rendered for some funnel shapes.
+	 *
+	 * The takeover switches are hidden for a funnel with no Cart or Checkout
+	 * step, and an unticked checkbox posts nothing, so the browser cannot tell
+	 * “hidden” from “off” by itself. Each switch posts a "0" beside its box for
+	 * that reason: a posted value is the merchant's choice, and no value at all
+	 * means the control was not rendered, so the stored value is kept instead
+	 * of being silently reset.
+	 *
+	 * @param int    $id  Funnel id, 0 for a new funnel.
+	 * @param string $key Setting key.
+	 * @return int
+	 */
+	protected static function parse_switch( $id, $key ) {
+		if ( isset( $_POST['settings'][ $key ] ) && ! is_array( $_POST['settings'][ $key ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- save_funnel() verifies the nonce.
+			return empty( $_POST['settings'][ $key ] ) ? 0 : 1;
+		}
+
+		$funnel = $id ? Checkflow_Repository::get( (int) $id ) : null;
+		return $funnel && $funnel->setting( $key, 0 ) ? 1 : 0;
+	}
+
+	/**
 	 * Save funnel handler.
 	 *
 	 * @return void
@@ -3186,9 +3210,9 @@ class Checkflow_Admin {
 		$id       = isset( $_POST['funnel_id'] ) ? (int) $_POST['funnel_id'] : 0;
 		$errors   = array();
 		$settings = array(
-			'override_checkout' => ! empty( $_POST['settings']['override_checkout'] ) ? 1 : 0,
-			'override_cart'     => ! empty( $_POST['settings']['override_cart'] ) ? 1 : 0,
-			'progress'          => ! empty( $_POST['settings']['progress'] ) ? 1 : 0,
+			'override_checkout' => self::parse_switch( $id, 'override_checkout' ),
+			'override_cart'     => self::parse_switch( $id, 'override_cart' ),
+			'progress'          => self::parse_switch( $id, 'progress' ),
 			'entry_step'        => isset( $_POST['entry_step'] ) ? sanitize_key( wp_unslash( $_POST['entry_step'] ) ) : '',
 			'flow_layout'       => self::parse_flow_layout( isset( $_POST['flow_layout'] ) ? wp_unslash( $_POST['flow_layout'] ) : '' ), // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 			'auth'              => array(
@@ -3340,7 +3364,10 @@ class Checkflow_Admin {
 				break;
 			}
 		}
-		if ( ! empty( $settings['override_checkout'] ) && ! $has_checkout_step ) {
+		// Only a takeover asked for in this request is refused: a value kept
+		// because its switch was not on screen is not a new assignment, and
+		// the funnel cannot turn it off without the switch being rendered.
+		if ( ! empty( $_POST['settings']['override_checkout'] ) && ! $has_checkout_step ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- save_funnel() verifies the nonce.
 			$errors[] = __( 'This funnel has no Checkout step, so it cannot replace the WooCommerce checkout. Add a Checkout step, or turn the takeover off.', 'checkflow' );
 		}
 

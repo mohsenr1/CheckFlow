@@ -2375,6 +2375,41 @@ cf_test_assert( 'a checkout step offers the takeover switch', false !== strpos( 
 cf_test_assert( 'a checkout step offers the email policy', false !== strpos( $cf_checkout_html, 'auth[email_policy]' ), substr( $cf_checkout_html, 0, 300 ) );
 cf_test_assert( 'a checkout step shows the checkout pill', false !== strpos( $cf_checkout_html, 'WooCommerce checkout unchanged' ), substr( $cf_checkout_html, 0, 300 ) );
 
+// A switch whose control is not rendered must not post "off", so the save
+// keeps the stored value instead of resetting it.
+$cf_switch = new ReflectionMethod( 'Checkflow_Admin', 'parse_switch' );
+$cf_switch->setAccessible( true );
+cf_test_assert( 'a rendered takeover switch posts a zero when unticked', false !== strpos( $cf_cart_html, 'name="settings[override_cart]" value="0"' ), 'markup' );
+cf_test_assert( 'a rendered checkout switch posts a zero when unticked', false !== strpos( $cf_checkout_html, 'name="settings[override_checkout]" value="0"' ), 'markup' );
+cf_test_assert( 'the progress switch is posted even when unticked', false !== strpos( $cf_checkout_html, 'name="settings[progress]" value="0"' ), 'markup' );
+
+$cf_plain_funnel_id = Checkflow_Repository::save(
+	array(
+		'name'     => 'No cart or checkout step',
+		'slug'     => 'plain-' . wp_rand( 1000, 9999 ),
+		'status'   => 'draft',
+		'settings' => array(
+			'auth'              => array( 'mode' => 'guest', 'providers' => array(), 'require_verified_phone' => 0, 'email_policy' => 'optional' ),
+			'override_cart'     => 1,
+			'progress'          => 1,
+		),
+	)
+);
+Checkflow_Repository::save_steps( $cf_plain_funnel_id, array( array( 'key' => 'hello', 'type' => 'custom', 'title' => 'Hello', 'settings' => array() ) ) );
+$cf_plain_html = $cf_render_editor( $cf_plain_funnel_id );
+cf_test_assert( 'a funnel with no cart or checkout step hides both takeover switches', false === strpos( $cf_plain_html, 'settings[override_cart]' ) && false === strpos( $cf_plain_html, 'settings[override_checkout]' ), substr( $cf_plain_html, 0, 300 ) );
+cf_test_assert( 'a funnel with no cart or checkout step still shows the progress switch', false !== strpos( $cf_plain_html, 'settings[progress]' ), substr( $cf_plain_html, 0, 300 ) );
+
+unset( $_POST['settings'] );
+cf_test_eq( 'a hidden takeover switch keeps its stored value', $cf_switch->invoke( null, $cf_plain_funnel_id, 'override_cart' ), 1 );
+$_POST['settings'] = array( 'override_cart' => '0', 'progress' => '0' );
+cf_test_eq( 'an unticked takeover switch is stored off', $cf_switch->invoke( null, $cf_plain_funnel_id, 'override_cart' ), 0 );
+cf_test_eq( 'an unticked progress switch is stored off', $cf_switch->invoke( null, $cf_plain_funnel_id, 'progress' ), 0 );
+$_POST['settings'] = array( 'override_cart' => '1', 'progress' => '1' );
+cf_test_eq( 'a ticked takeover switch is stored on', $cf_switch->invoke( null, $cf_plain_funnel_id, 'override_cart' ), 1 );
+unset( $_POST['settings'] );
+cf_test_eq( 'a new funnel defaults a hidden switch to off', $cf_switch->invoke( null, 0, 'override_cart' ), 0 );
+
 unset( $_POST['auth'] );
 cf_test_eq( 'a hidden email policy keeps its saved value', $cf_policy->invoke( null, $cf_cart_funnel_id ), 'discouraged' );
 $_POST['auth'] = array( 'email_policy' => 'optional' );
@@ -2386,6 +2421,7 @@ cf_test_eq( 'a new funnel defaults the email policy', $cf_policy->invoke( null, 
 
 Checkflow_Repository::delete( $cf_cart_funnel_id );
 Checkflow_Repository::delete( $cf_checkout_funnel_id );
+Checkflow_Repository::delete( $cf_plain_funnel_id );
 
 // ---------------------------------------------------------------------------
 // 29. Failed lead emails survive a long outage and never drop silently.
