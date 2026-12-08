@@ -2537,11 +2537,33 @@ cf_test_assert( 'a cart step alone hides the checkout takeover switch', false ==
 cf_test_assert( 'a cart step alone hides the checkout pill', false === strpos( $cf_cart_html, 'Controls WooCommerce checkout' ), substr( $cf_cart_html, 0, 300 ) );
 cf_test_assert( 'a cart step alone hides the checkout email policy', false === strpos( $cf_cart_html, 'auth[email_policy]' ), substr( $cf_cart_html, 0, 300 ) );
 cf_test_assert( 'a cart step alone keeps the cart takeover switch', false !== strpos( $cf_cart_html, 'settings[override_cart]' ), substr( $cf_cart_html, 0, 300 ) );
+cf_test_assert( 'a cart step alone shows the cart card, not the checkout card', false !== strpos( $cf_cart_html, '> WooCommerce cart</h2>' ) && false === strpos( $cf_cart_html, '> WooCommerce checkout</h2>' ) && false === strpos( $cf_cart_html, 'checkflow-takeoverstate' ), substr( $cf_cart_html, 0, 300 ) );
 
 $cf_checkout_html = $cf_render_editor( $cf_checkout_funnel_id );
 cf_test_assert( 'a checkout step offers the takeover switch', false !== strpos( $cf_checkout_html, 'settings[override_checkout]' ), substr( $cf_checkout_html, 0, 300 ) );
 cf_test_assert( 'a checkout step offers the email policy', false !== strpos( $cf_checkout_html, 'auth[email_policy]' ), substr( $cf_checkout_html, 0, 300 ) );
 cf_test_assert( 'a checkout step shows the checkout pill', false !== strpos( $cf_checkout_html, 'WooCommerce checkout unchanged' ), substr( $cf_checkout_html, 0, 300 ) );
+cf_test_assert( 'a checkout step alone shows the checkout card and no cart switch', false !== strpos( $cf_checkout_html, 'WooCommerce checkout' ) && false !== strpos( $cf_checkout_html, 'checkflow-takeoverstate' ) && false === strpos( $cf_checkout_html, 'settings[override_cart]' ), substr( $cf_checkout_html, 0, 300 ) );
+
+$cf_both_funnel_id = Checkflow_Repository::save(
+	array(
+		'name'     => 'Cart and checkout funnel',
+		'slug'     => 'cart-checkout-' . wp_rand( 1000, 9999 ),
+		'status'   => 'draft',
+		'settings' => array( 'auth' => array( 'mode' => 'guest', 'providers' => array(), 'require_verified_phone' => 0, 'email_policy' => 'optional' ) ),
+	)
+);
+Checkflow_Repository::save_steps(
+	$cf_both_funnel_id,
+	array(
+		array( 'key' => 'cart', 'type' => 'cart', 'title' => 'Cart', 'settings' => array() ),
+		array( 'key' => 'pay', 'type' => 'checkout', 'title' => 'Checkout', 'settings' => array() ),
+	)
+);
+$cf_both_html = $cf_render_editor( $cf_both_funnel_id );
+cf_test_assert( 'a cart and checkout funnel shows both cards', false !== strpos( $cf_both_html, '> WooCommerce checkout</h2>' ) && false !== strpos( $cf_both_html, '> WooCommerce cart</h2>' ), substr( $cf_both_html, 0, 300 ) );
+cf_test_assert( 'a cart and checkout funnel keeps both takeover switches', false !== strpos( $cf_both_html, 'settings[override_checkout]' ) && false !== strpos( $cf_both_html, 'settings[override_cart]' ), substr( $cf_both_html, 0, 300 ) );
+Checkflow_Repository::delete( $cf_both_funnel_id );
 
 // A switch whose control is not rendered must not post "off", so the save
 // keeps the stored value instead of resetting it.
@@ -2590,6 +2612,105 @@ cf_test_eq( 'a new funnel defaults the email policy', $cf_policy->invoke( null, 
 Checkflow_Repository::delete( $cf_cart_funnel_id );
 Checkflow_Repository::delete( $cf_checkout_funnel_id );
 Checkflow_Repository::delete( $cf_plain_funnel_id );
+
+// ---------------------------------------------------------------------------
+// 28b. A real save keeps a value whose control was not rendered.
+// ---------------------------------------------------------------------------
+wp_set_current_user( 1 );
+$cf_save_funnel = function ( $funnel_id, $post ) {
+	$cf_previous_post    = $_POST;
+	$cf_previous_request = $_REQUEST;
+	$_POST               = array_merge(
+		array(
+			'action'    => 'checkflow_save_funnel',
+			'funnel_id' => (string) $funnel_id,
+			'_wpnonce'  => wp_create_nonce( 'checkflow_save_funnel' ),
+			'name'      => 'Saved by the harness',
+			'slug'      => 'harness-saved-' . $funnel_id,
+			'status'    => 'draft',
+			'priority'  => '10',
+		),
+		$post
+	);
+	$_REQUEST            = $_POST;
+	$cf_capture_redirect = function ( $location ) {
+		throw new Cf_Test_Die( (string) $location );
+	};
+	add_filter( 'wp_redirect', $cf_capture_redirect, 10, 1 );
+	$cf_location = '';
+	try {
+		Checkflow_Admin::save_funnel();
+	} catch ( Cf_Test_Die $cf_die ) {
+		$cf_location = $cf_die->getMessage();
+	}
+	remove_filter( 'wp_redirect', $cf_capture_redirect, 10 );
+	$_POST    = $cf_previous_post;
+	$_REQUEST = $cf_previous_request;
+	return $cf_location;
+};
+
+$cf_save_policy_id = Checkflow_Repository::save(
+	array(
+		'name'     => 'Policy funnel',
+		'slug'     => 'policy-' . wp_rand( 1000, 9999 ),
+		'status'   => 'draft',
+		'settings' => array(
+			'auth' => array( 'mode' => 'optional', 'providers' => array(), 'require_verified_phone' => 0, 'email_policy' => 'discouraged' ),
+		),
+	)
+);
+Checkflow_Repository::save_steps( $cf_save_policy_id, array( array( 'key' => 'hello', 'type' => 'custom', 'title' => 'Hello', 'settings' => array() ) ) );
+$cf_save_policy_url = $cf_save_funnel(
+	$cf_save_policy_id,
+	array(
+		'settings' => array( 'progress' => '1', 'override_checkout' => '0', 'override_cart' => '0' ),
+		'steps'    => array( 'hello' => array( 'key' => 'hello', 'type' => 'custom', 'title' => 'Hello', 'body' => '', 'variants' => array() ) ),
+	)
+);
+cf_test_assert( 'a real save redirects to the editor', false !== strpos( $cf_save_policy_url, 'checkflow_msg=saved' ), $cf_save_policy_url );
+$cf_saved_policy = Checkflow_Repository::get( $cf_save_policy_id );
+$cf_saved_auth   = $cf_saved_policy ? $cf_saved_policy->setting( 'auth', array() ) : array();
+cf_test_eq( 'a save without a checkout step keeps the stored email policy', isset( $cf_saved_auth['email_policy'] ) ? $cf_saved_auth['email_policy'] : 'missing', 'discouraged' );
+
+$cf_save_checkout_id = Checkflow_Repository::save(
+	array(
+		'name'     => 'Checkout policy funnel',
+		'slug'     => 'checkout-policy-' . wp_rand( 1000, 9999 ),
+		'status'   => 'draft',
+		'settings' => array(
+			'auth' => array( 'mode' => 'guest', 'providers' => array(), 'require_verified_phone' => 0, 'email_policy' => 'optional' ),
+		),
+	)
+);
+Checkflow_Repository::save_steps( $cf_save_checkout_id, array( array( 'key' => 'pay', 'type' => 'checkout', 'title' => 'Pay', 'settings' => array() ) ) );
+$cf_save_funnel(
+	$cf_save_checkout_id,
+	array(
+		'settings' => array( 'progress' => '1', 'override_checkout' => '0', 'override_cart' => '0' ),
+		'auth'     => array( 'mode' => 'guest', 'providers' => array(), 'require_verified_phone' => '0', 'email_policy' => 'discouraged' ),
+		'steps'    => array( 'pay' => array( 'key' => 'pay', 'type' => 'checkout', 'title' => 'Pay', 'variants' => array() ) ),
+	)
+);
+$cf_checkout_saved = Checkflow_Repository::get( $cf_save_checkout_id );
+$cf_checkout_auth  = $cf_checkout_saved ? $cf_checkout_saved->setting( 'auth', array() ) : array();
+cf_test_eq( 'a rendered email policy is saved', isset( $cf_checkout_auth['email_policy'] ) ? $cf_checkout_auth['email_policy'] : 'missing', 'discouraged' );
+
+// The checkout step is removed in this save, so the policy control is gone
+// with it; the value chosen a moment ago must survive.
+$cf_save_funnel(
+	$cf_save_checkout_id,
+	array(
+		'settings' => array( 'progress' => '1', 'override_checkout' => '0', 'override_cart' => '0' ),
+		'steps'    => array( 'pay' => array( 'key' => 'pay', 'type' => 'custom', 'title' => 'Pay', 'variants' => array() ) ),
+	)
+);
+$cf_checkout_reloaded = Checkflow_Repository::get( $cf_save_checkout_id );
+$cf_checkout_auth     = $cf_checkout_reloaded ? $cf_checkout_reloaded->setting( 'auth', array() ) : array();
+cf_test_eq( 'removing the checkout step keeps the saved email policy', isset( $cf_checkout_auth['email_policy'] ) ? $cf_checkout_auth['email_policy'] : 'missing', 'discouraged' );
+
+Checkflow_Repository::delete( $cf_save_policy_id );
+Checkflow_Repository::delete( $cf_save_checkout_id );
+wp_set_current_user( 0 );
 
 // ---------------------------------------------------------------------------
 // 29. Failed lead emails survive a long outage and never drop silently.

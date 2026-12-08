@@ -623,18 +623,10 @@ class Checkflow_Admin {
 							<label class="checkflow-switch"><input type="hidden" name="settings[progress]" value="0"><input type="checkbox" name="settings[progress]" value="1" <?php checked( $funnel ? $funnel->setting( 'progress', 1 ) : 1 ); ?>><span></span><?php esc_html_e( 'Show the journey progress bar', 'checkflow' ); ?></label>
 						</div>
 
-						<?php if ( $has_checkout_step || $has_cart_step ) : ?>
+						<?php // The checkout takeover card and its pill belong to a real Checkout step; a Cart step alone never shows them. ?>
+						<?php if ( $has_checkout_step ) : ?>
 						<div class="checkflow-card">
-							<h2><span class="dashicons dashicons-cart" aria-hidden="true"></span> <?php
-							if ( $has_checkout_step && $has_cart_step ) {
-								esc_html_e( 'WooCommerce cart & checkout', 'checkflow' );
-							} elseif ( $has_checkout_step ) {
-								esc_html_e( 'WooCommerce checkout', 'checkflow' );
-							} else {
-								esc_html_e( 'WooCommerce cart', 'checkflow' );
-							}
-							?></h2>
-							<?php if ( $has_checkout_step ) : ?>
+							<h2><span class="dashicons dashicons-cart" aria-hidden="true"></span> <?php esc_html_e( 'WooCommerce checkout', 'checkflow' ); ?></h2>
 							<p class="checkflow-takeoverstate">
 								<?php if ( $takeover ) : ?>
 									<span class="checkflow-pill checkflow-pill--active"><?php esc_html_e( 'This funnel replaces checkout', 'checkflow' ); ?></span>
@@ -667,10 +659,14 @@ class Checkflow_Admin {
 									?>
 								</label>
 							<?php endif; ?>
-							<?php endif; ?>
-							<?php if ( $has_cart_step ) : ?>
+						</div>
+						<?php endif; ?>
+
+						<?php if ( $has_cart_step ) : ?>
+						<div class="checkflow-card">
+							<h2><span class="dashicons dashicons-cart" aria-hidden="true"></span> <?php esc_html_e( 'WooCommerce cart', 'checkflow' ); ?></h2>
 							<label class="checkflow-switch"><input type="hidden" name="settings[override_cart]" value="0"><input type="checkbox" name="settings[override_cart]" value="1" <?php checked( $cart_takeover ); ?>><span></span><?php echo $has_checkout_step ? esc_html__( 'Replace the WooCommerce cart page too', 'checkflow' ) : esc_html__( 'Replace the WooCommerce cart page with this funnel', 'checkflow' ); ?></label>
-							<?php endif; ?>
+							<p class="description"><?php esc_html_e( 'Shoppers who open the WooCommerce cart page are sent to this funnel’s cart step. Turning it off restores the WooCommerce cart page.', 'checkflow' ); ?></p>
 						</div>
 						<?php endif; ?>
 
