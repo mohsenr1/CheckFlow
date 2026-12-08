@@ -27,7 +27,7 @@ class Checkflow_Stripe_Charging {
 	/**
 	 * Overall state of the charge on the order.
 	 *
-	 * Values: requested, charged, processing, failed, unavailable.
+	 * Values: requested, charged, processing, unknown, failed, unavailable.
 	 */
 	const META = '_checkflow_offer_charge';
 
@@ -124,7 +124,7 @@ class Checkflow_Stripe_Charging {
 
 		$records = self::records( $order );
 		$offer_id = (string) $offer['id'];
-		if ( isset( $records[ $offer_id ] ) && in_array( $records[ $offer_id ]['status'], array( 'charged', 'processing' ), true ) ) {
+		if ( isset( $records[ $offer_id ] ) && in_array( $records[ $offer_id ]['status'], array( 'charged', 'processing', 'unknown' ), true ) ) {
 			// The same offer was already charged; the idempotency key protects
 			// the retry path, this protects the repeat path.
 			return;
@@ -200,10 +200,18 @@ class Checkflow_Stripe_Charging {
 		}
 		$idempotency = 'checkflow-upsell-' . $order->get_id() . '-' . $offer_id . ( $attempt > 1 ? '-' . $attempt : '' );
 
-		$extra  = array( 'attempt' => $attempt );
+		$extra  = array(
+			'attempt'     => $attempt,
+			'idempotency' => $idempotency,
+		);
 		$result = self::request( $params, $idempotency, $secret );
 		if ( is_wp_error( $result ) ) {
-			self::finish( $order, $offer, 'failed', $result->get_error_message(), $extra );
+			$reason = $result->get_error_message();
+			if ( $result->get_error_code() === 'checkflow_stripe_declined' ) {
+				self::finish( $order, $offer, 'failed', $reason, $extra );
+			} else {
+				self::finish( $order, $offer, 'unknown', $reason, $extra );
+			}
 			return;
 		}
 
@@ -435,6 +443,9 @@ class Checkflow_Stripe_Charging {
 	 * @return array|WP_Error
 	 */
 	protected static function parse( $response ) {
+		// A network error (timeout, DNS, TLS) leaves it unknowable whether Stripe
+		// processed the request, so it keeps its own code: the caller must not
+		// treat it as a decline.
 		if ( is_wp_error( $response ) ) {
 			return new WP_Error(
 				'checkflow_stripe_http',
@@ -468,7 +479,10 @@ class Checkflow_Stripe_Charging {
 					$code
 				);
 			}
-			return new WP_Error( 'checkflow_stripe_error', $message );
+			// 4xx is Stripe refusing the payment (a decline); 5xx, or a body we
+			// cannot read, may have been processed before the failure.
+			$refused = $code >= 400 && $code < 500;
+			return new WP_Error( $refused ? 'checkflow_stripe_declined' : 'checkflow_stripe_error', $message );
 		}
 
 		return $body;
@@ -477,11 +491,11 @@ class Checkflow_Stripe_Charging {
 	/**
 	 * Settle charges Stripe left in the processing state.
 	 *
-	 * A PaymentIntent that returns `processing` is checked again here. When
-	 * Stripe reports it succeeded the order is marked charged and keeps the
-	 * extra item; when the intent ends in a state that cannot complete, the
-	 * offer is removed from the order and the charge is recorded as failed, so
-	 * nothing stays pending forever.
+	 * A PaymentIntent that returns `processing`, or whose request ended in an
+	 * ambiguous way, is checked again here. When Stripe reports it succeeded
+	 * the order is marked charged and keeps the extra item; when the intent ends
+	 * in a state that cannot complete, the offer is removed from the order and
+	 * the charge is recorded as failed, so nothing stays pending forever.
 	 *
 	 * @return int Number of offers settled.
 	 */
@@ -500,14 +514,18 @@ class Checkflow_Stripe_Charging {
 
 		$settled = 0;
 		try {
+			// "unknown" is an attempt whose request never got a definite answer
+			// (timeout, 5xx): Stripe may have charged the card, so the intent is
+			// looked up instead of the offer being taken away.
 			$orders = wc_get_orders(
 				array(
 					'limit'      => 25,
 					'type'       => 'shop_order',
 					'meta_query' => array(
 						array(
-							'key'   => self::META,
-							'value' => 'processing',
+							'key'     => self::META,
+							'value'   => array( 'processing', 'unknown' ),
+							'compare' => 'IN',
 						),
 					),
 					'orderby'    => 'date',
@@ -516,21 +534,32 @@ class Checkflow_Stripe_Charging {
 			);
 
 			foreach ( (array) $orders as $order ) {
-				if ( ! is_a( $order, 'WC_Order' ) || 'processing' !== (string) $order->get_meta( self::META ) ) {
+				if ( ! is_a( $order, 'WC_Order' ) || ! in_array( (string) $order->get_meta( self::META ), array( 'processing', 'unknown' ), true ) ) {
 					continue;
 				}
 				foreach ( self::records( $order ) as $offer_id => $record ) {
-					if ( ! is_array( $record ) || 'processing' !== ( isset( $record['status'] ) ? (string) $record['status'] : '' ) ) {
+					if ( ! is_array( $record ) || ! in_array( isset( $record['status'] ) ? (string) $record['status'] : '', array( 'processing', 'unknown' ), true ) ) {
 						continue;
 					}
 					$intent = isset( $record['intent'] ) ? (string) $record['intent'] : '';
-					if ( '' === $intent ) {
-						continue;
-					}
 
-					$result = self::retrieve( $intent, $secret );
-					if ( is_wp_error( $result ) ) {
-						continue;
+					if ( '' === $intent ) {
+						if ( 'unknown' === (string) $record['status'] && ! empty( $record['idempotency'] ) ) {
+							// The request may still have reached Stripe: replaying it
+							// with the same key returns the original PaymentIntent
+							// instead of charging the card a second time.
+							$result = self::request( self::replay_params( $order, $offer_id, $record ), (string) $record['idempotency'], $secret );
+							if ( is_wp_error( $result ) ) {
+								continue;
+							}
+						} else {
+							continue;
+						}
+					} else {
+						$result = self::retrieve( $intent, $secret );
+						if ( is_wp_error( $result ) ) {
+							continue;
+						}
 					}
 					$state = isset( $result['status'] ) ? (string) $result['status'] : '';
 					if ( 'succeeded' !== $state && ! in_array( $state, array( 'canceled', 'requires_payment_method', 'requires_action', 'requires_confirmation' ), true ) ) {
@@ -546,7 +575,7 @@ class Checkflow_Stripe_Charging {
 						'quantity' => 1,
 					);
 					$extra = array(
-						'intent'  => $intent,
+						'intent'  => '' !== $intent ? $intent : ( isset( $result['id'] ) ? (string) $result['id'] : '' ),
 						'charge'  => isset( $result['latest_charge'] ) && is_string( $result['latest_charge'] ) ? $result['latest_charge'] : ( isset( $record['charge'] ) ? (string) $record['charge'] : '' ),
 						'attempt' => isset( $record['attempt'] ) ? (int) $record['attempt'] : 1,
 						'settled' => time(),
@@ -566,6 +595,42 @@ class Checkflow_Stripe_Charging {
 		}
 
 		return $settled;
+	}
+
+	/**
+	 * PaymentIntent parameters for replaying an ambiguous attempt.
+	 *
+	 * @param WC_Order $order    Order.
+	 * @param string   $offer_id Offer id.
+	 * @param array    $record   Charge record.
+	 * @return array
+	 */
+	protected static function replay_params( $order, $offer_id, $record ) {
+		$params = array(
+			'amount'         => self::minor_units( isset( $record['amount'] ) ? (float) $record['amount'] : 0, $order->get_currency() ),
+			'currency'       => strtolower( (string) $order->get_currency() ),
+			'confirm'        => 'true',
+			'off_session'    => 'true',
+			'description'    => sprintf(
+				/* translators: 1: order number, 2: offer title */
+				__( 'Checkflow offer for order #%1$s: %2$s', 'checkflow' ),
+				$order->get_order_number(),
+				$offer_id
+			),
+			'metadata'       => array(
+				'checkflow_order' => (string) $order->get_id(),
+				'checkflow_offer' => (string) $offer_id,
+			),
+		);
+		$payment_method = self::payment_method_id( $order );
+		if ( '' !== $payment_method ) {
+			$params['payment_method'] = $payment_method;
+		}
+		$customer = self::customer_id( $order );
+		if ( '' !== $customer ) {
+			$params['customer'] = $customer;
+		}
+		return $params;
 	}
 
 	/**
@@ -715,6 +780,15 @@ class Checkflow_Stripe_Charging {
 			return sprintf(
 				/* translators: 1: amount, 2: offer title, 3: reason */
 				__( 'Stripe could not charge %1$s for offer "%2$s": %3$s The offer was removed from the order.', 'checkflow' ),
+				$money,
+				$title,
+				$entry['message']
+			);
+		}
+		if ( 'unknown' === $entry['status'] ) {
+			return sprintf(
+				/* translators: 1: amount, 2: offer title, 3: reason */
+				__( 'The Stripe request for %1$s on offer "%2$s" got no answer (%3$s), so the card may or may not have been charged. The offer stays on the order while Checkflow looks the payment up; do not charge it manually until Checkflow has settled it.', 'checkflow' ),
 				$money,
 				$title,
 				$entry['message']

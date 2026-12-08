@@ -117,6 +117,7 @@ class Checkflow_Offers {
 		}
 
 		$funnel = $step->funnel;
+		$notice = '';
 
 		if ( 'accept' === $action ) {
 			if ( $order ) {
@@ -148,6 +149,12 @@ class Checkflow_Offers {
 						array( 'response' => 'checkflow_offer_taken' === $applied->get_error_code() ? 409 : 400 )
 					);
 				}
+				if ( 'unknown' === $order->get_meta( '_checkflow_offer_charge' ) ) {
+					// The card may have been charged; the offer stays on the order
+					// and the reconciliation sweep settles it, so the shopper is
+					// told the payment is being confirmed instead of retrying.
+					$notice = 'charge_unconfirmed';
+				}
 			} else {
 				self::add_to_cart( $offer, $step );
 			}
@@ -176,6 +183,9 @@ class Checkflow_Offers {
 			$target_step = $order ? $step : $funnel->next_step( $step );
 		}
 		$redirect = $target_step ? $target_step->url() : home_url( '/' );
+		if ( $notice ) {
+			$redirect = add_query_arg( 'cf_notice', $notice, $redirect );
+		}
 		if ( $order ) {
 			$redirect = add_query_arg(
 				array(
@@ -314,6 +324,9 @@ class Checkflow_Offers {
 		 */
 		do_action( 'checkflow_charge_upsell', $charge, $order, $offer );
 
+		// Only a definite refusal is rolled back. "unknown" means the request
+		// may have charged the card, so the item stays until the reconciliation
+		// sweep has looked the payment up.
 		if ( $charge && 'failed' === $order->get_meta( '_checkflow_offer_charge' ) ) {
 			return self::revert_failed_charge( $order, $offer, $item_id, $taken );
 		}
@@ -460,9 +473,12 @@ class Checkflow_Offers {
 			return '';
 		}
 
-		$html = '<div class="checkflow-offers">';
-		if ( isset( $_GET['cf_notice'] ) && 'charge_failed' === sanitize_key( wp_unslash( $_GET['cf_notice'] ) ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$notice = isset( $_GET['cf_notice'] ) ? sanitize_key( wp_unslash( $_GET['cf_notice'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$html   = '<div class="checkflow-offers">';
+		if ( 'charge_failed' === $notice ) {
 			$html .= '<p class="checkflow-offers__notice" role="alert">' . esc_html__( 'Your saved card could not be charged, so that offer was not added to the order. Nothing extra was charged.', 'checkflow' ) . '</p>';
+		} elseif ( 'charge_unconfirmed' === $notice ) {
+			$html .= '<p class="checkflow-offers__notice" role="status">' . esc_html__( 'We could not confirm the payment for that offer. It was added to your order and we are checking it with the payment provider; your order email will follow.', 'checkflow' ) . '</p>';
 		}
 		foreach ( $offers as $offer ) {
 			$product = $offer['product'];

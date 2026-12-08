@@ -2,7 +2,7 @@
 # This file is distributed under the GPL-2.0-or-later license.
 msgid ""
 msgstr ""
-"Project-Id-Version: Checkflow 0.10.21\n"
+"Project-Id-Version: Checkflow 0.10.22\n"
 "Report-Msgid-Bugs-To: https://virtualwave.dev/checkflow\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -639,11 +639,12 @@ msgstr ""
 msgid "Checkflow needs WooCommerce to be installed and active."
 msgstr ""
 
-#: includes/class-offers.php:296
+#: includes/class-offers.php:306
 msgid "Checkflow offer \"%s\" was accepted after purchase; a gateway charge was requested."
 msgstr ""
 
 #: includes/class-stripe-charging.php:180
+#: includes/class-stripe-charging.php:616
 msgid "Checkflow offer for order #%1$s: %2$s"
 msgstr ""
 
@@ -1741,7 +1742,7 @@ msgstr ""
 msgid "No stored phone number."
 msgstr ""
 
-#: includes/class-offers.php:499
+#: includes/class-offers.php:515
 msgid "No thanks"
 msgstr ""
 
@@ -1778,7 +1779,7 @@ msgstr ""
 msgid "Offer"
 msgstr ""
 
-#: includes/class-stripe-charging.php:725
+#: includes/class-stripe-charging.php:799
 msgid "Offer \"%1$s\" was not charged automatically: %2$s"
 msgstr ""
 
@@ -2640,27 +2641,27 @@ msgstr ""
 msgid "Stored failure removed."
 msgstr ""
 
-#: includes/class-stripe-charging.php:699
+#: includes/class-stripe-charging.php:764
 msgid "Stripe charged %1$s for offer \"%2$s\" (charge %3$s, %4$s)."
 msgstr ""
 
-#: includes/class-stripe-charging.php:443
+#: includes/class-stripe-charging.php:454
 msgid "Stripe could not be reached: %s"
 msgstr ""
 
-#: includes/class-stripe-charging.php:717
+#: includes/class-stripe-charging.php:782
 msgid "Stripe could not charge %1$s for offer \"%2$s\": %3$s The offer was removed from the order."
 msgstr ""
 
-#: includes/class-stripe-charging.php:657
+#: includes/class-stripe-charging.php:722
 msgid "Stripe could not charge offer %2$s on order %1$d: %3$s"
 msgstr ""
 
-#: includes/class-stripe-charging.php:709
+#: includes/class-stripe-charging.php:774
 msgid "Stripe is still processing the %1$s charge for offer \"%2$s\"."
 msgstr ""
 
-#: includes/class-stripe-charging.php:606
+#: includes/class-stripe-charging.php:671
 msgid "Stripe left the payment in the \"%s\" state."
 msgstr ""
 
@@ -2668,8 +2669,8 @@ msgstr ""
 msgid "Stripe orders are charged off-session against the card they were paid with. If Stripe declines it the offer is removed and the shopper sees a notice; orders paid with another gateway keep the item for the store to charge."
 msgstr ""
 
-#: includes/class-stripe-charging.php:456
 #: includes/class-stripe-charging.php:467
+#: includes/class-stripe-charging.php:478
 msgid "Stripe returned HTTP %d."
 msgstr ""
 
@@ -2808,6 +2809,10 @@ msgstr ""
 msgid "The SMS endpoint must use HTTPS."
 msgstr ""
 
+#: includes/class-stripe-charging.php:791
+msgid "The Stripe request for %1$s on offer \"%2$s\" got no answer (%3$s), so the card may or may not have been charged. The offer stays on the order while Checkflow looks the payment up; do not charge it manually until Checkflow has settled it."
+msgstr ""
+
 #: includes/class-health.php:179
 msgid "The WooCommerce checkout page uses the classic form, which Checkflow can wrap completely."
 msgstr ""
@@ -2873,7 +2878,7 @@ msgstr ""
 msgid "The log gateway is active: codes are written to the WooCommerce log and never reach a phone."
 msgstr ""
 
-#: includes/class-offers.php:257
+#: includes/class-offers.php:267
 msgid "The offer product is unavailable."
 msgstr ""
 
@@ -2885,7 +2890,7 @@ msgstr ""
 msgid "The order here is the journey. Drag a step to reorder it, use the arrow buttons in a step, or focus a step and press Alt + ↑ / Alt + ↓."
 msgstr ""
 
-#: includes/class-offers.php:343
+#: includes/class-offers.php:356
 msgid "The payment for this offer could not be completed."
 msgstr ""
 
@@ -3001,7 +3006,7 @@ msgstr ""
 msgid "This is where customers start."
 msgstr ""
 
-#: includes/class-offers.php:128
+#: includes/class-offers.php:129
 msgid "This offer is already being applied. Please reload the page."
 msgstr ""
 
@@ -3009,7 +3014,7 @@ msgstr ""
 msgid "This offer is no longer available."
 msgstr ""
 
-#: includes/class-offers.php:252
+#: includes/class-offers.php:262
 msgid "This offer was already applied to the order."
 msgstr ""
 
@@ -3256,6 +3261,10 @@ msgstr ""
 msgid "Waitlist with a survey"
 msgstr ""
 
+#: includes/class-offers.php:481
+msgid "We could not confirm the payment for that offer. It was added to your order and we are checking it with the payment provider; your order email will follow."
+msgstr ""
+
 #: includes/class-steps.php:213
 msgid "We could not find that order. If you just paid, check your email for the receipt."
 msgstr ""
@@ -3334,7 +3343,7 @@ msgstr ""
 msgid "Yes"
 msgstr ""
 
-#: includes/class-offers.php:498
+#: includes/class-offers.php:514
 msgid "Yes, add this"
 msgstr ""
 
@@ -3384,7 +3393,7 @@ msgstr ""
 msgid "Your name"
 msgstr ""
 
-#: includes/class-offers.php:465
+#: includes/class-offers.php:479
 msgid "Your saved card could not be charged, so that offer was not added to the order. Nothing extra was charged."
 msgstr ""
 
@@ -3502,7 +3511,7 @@ msgstr ""
 msgid "less than"
 msgstr ""
 
-#: includes/class-stripe-charging.php:703
+#: includes/class-stripe-charging.php:768
 msgid "live mode"
 msgstr ""
 
@@ -3555,7 +3564,7 @@ msgstr ""
 msgid "starts with"
 msgstr ""
 
-#: includes/class-stripe-charging.php:703
+#: includes/class-stripe-charging.php:768
 msgid "test mode"
 msgstr ""
 
@@ -3563,7 +3572,7 @@ msgstr ""
 msgid "the Stripe API secret key is not configured."
 msgstr ""
 
-#: includes/class-stripe-charging.php:602
+#: includes/class-stripe-charging.php:667
 msgid "the card needs the shopper to authenticate the payment, which is not possible after checkout."
 msgstr ""
 

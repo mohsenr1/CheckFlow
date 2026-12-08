@@ -2083,6 +2083,161 @@ if ( $cf_cancel_order ) {
 }
 
 // ---------------------------------------------------------------------------
+// 27b-2. An ambiguous Stripe answer keeps the offer until it is looked up.
+// ---------------------------------------------------------------------------
+$cf_http_calls    = array();
+$cf_http_response = new WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out after 30001 milliseconds' );
+$cf_ambiguous_order = $product ? $cf_make_stripe_order( $product ) : null;
+if ( $cf_ambiguous_order ) {
+	$cf_ambiguous_offer = array(
+		'id'         => 'cfstripe-timeout',
+		'product_id' => $product->get_id(),
+		'price'      => 5,
+		'quantity'   => 1,
+		'title'      => 'Timed out upsell',
+		'charge'     => '1',
+	);
+	$cf_ambiguous_id     = $cf_ambiguous_order->get_id();
+	$cf_ambiguous_result = $cf_apply_offer->invoke( null, $cf_ambiguous_order, $cf_ambiguous_offer );
+	cf_test_assert( 'a timed out Stripe request does not remove the offer', true === $cf_ambiguous_result, is_wp_error( $cf_ambiguous_result ) ? $cf_ambiguous_result->get_error_message() : '' );
+	cf_test_eq( 'a timed out charge is recorded as unknown, not failed', $cf_ambiguous_order->get_meta( '_checkflow_offer_charge' ), 'unknown' );
+	cf_test_eq( 'the offer stays on the order while the charge is unknown', count( $cf_ambiguous_order->get_items() ), 2 );
+	$cf_ambiguous_records = $cf_ambiguous_order->get_meta( '_checkflow_offer_charges' );
+	$cf_ambiguous_key     = 'checkflow-upsell-' . $cf_ambiguous_id . '-cfstripe-timeout';
+	cf_test_eq( 'the unknown attempt keeps its idempotency key', isset( $cf_ambiguous_records['cfstripe-timeout']['idempotency'] ) ? $cf_ambiguous_records['cfstripe-timeout']['idempotency'] : '', $cf_ambiguous_key );
+	cf_test_eq( 'the unknown attempt stores no PaymentIntent yet', isset( $cf_ambiguous_records['cfstripe-timeout']['intent'] ) ? $cf_ambiguous_records['cfstripe-timeout']['intent'] : 'missing', '' );
+	$cf_ambiguous_notes = '';
+	foreach ( wc_get_order_notes( array( 'order_id' => $cf_ambiguous_id ) ) as $cf_note ) {
+		$cf_ambiguous_notes .= ' ' . $cf_note->content;
+	}
+	cf_test_assert( 'the order note says the card may have been charged', false !== strpos( $cf_ambiguous_notes, 'may or may not have been charged' ), $cf_ambiguous_notes );
+	cf_test_assert( 'the order note does not claim the offer was removed', false === strpos( $cf_ambiguous_notes, 'The offer was removed' ), $cf_ambiguous_notes );
+
+	$cf_ambiguous_calls = count( $cf_http_calls );
+	Checkflow_Stripe_Charging::charge( true, $cf_ambiguous_order, $cf_ambiguous_offer );
+	cf_test_eq( 'an unknown charge is never sent a second time', count( $cf_http_calls ), $cf_ambiguous_calls );
+
+	$cf_http_calls    = array();
+	$cf_http_response = array(
+		'headers'  => array(),
+		'body'     => wp_json_encode( array( 'id' => 'pi_test_timeout', 'status' => 'succeeded', 'latest_charge' => 'ch_test_timeout' ) ),
+		'response' => array(
+			'code'    => 200,
+			'message' => 'OK',
+		),
+		'cookies'  => array(),
+	);
+	delete_transient( 'checkflow_offer_reconcile_lock' );
+	Checkflow_Stripe_Charging::reconcile();
+	$cf_ambiguous_lookup = array_values(
+		array_filter(
+			$cf_http_calls,
+			function ( $call ) {
+				return isset( $call['args']['body'] ) && false !== strpos( (string) $call['args']['body'], 'cfstripe-timeout' );
+			}
+		)
+	);
+	cf_test_eq( 'the unknown charge is replayed once, not looked up', count( $cf_ambiguous_lookup ), 1 );
+	cf_test_eq( 'the replay reuses the stored idempotency key', isset( $cf_ambiguous_lookup[0]['args']['headers']['Idempotency-Key'] ) ? $cf_ambiguous_lookup[0]['args']['headers']['Idempotency-Key'] : '', $cf_ambiguous_key );
+	cf_test_eq( 'the replay repeats the original amount', isset( $cf_ambiguous_lookup[0]['args']['body'] ) && false !== strpos( (string) $cf_ambiguous_lookup[0]['args']['body'], 'amount=500' ) ? 'yes' : 'no', 'yes' );
+	$cf_ambiguous_reloaded = wc_get_order( $cf_ambiguous_id );
+	cf_test_eq( 'the settled unknown charge becomes charged', $cf_ambiguous_reloaded->get_meta( '_checkflow_offer_charge' ), 'charged' );
+	$cf_ambiguous_settled = $cf_ambiguous_reloaded->get_meta( '_checkflow_offer_charges' );
+	cf_test_eq( 'the settled unknown charge stores the PaymentIntent', isset( $cf_ambiguous_settled['cfstripe-timeout']['intent'] ) ? $cf_ambiguous_settled['cfstripe-timeout']['intent'] : '', 'pi_test_timeout' );
+	cf_test_eq( 'the settled offer keeps its line item', count( $cf_ambiguous_reloaded->get_items() ), 2 );
+
+	$cf_http_calls = array();
+	delete_transient( 'checkflow_offer_reconcile_lock' );
+	Checkflow_Stripe_Charging::reconcile();
+	$cf_settled_again = array_filter(
+		$cf_http_calls,
+		function ( $call ) {
+			return isset( $call['args']['body'] ) && false !== strpos( (string) $call['args']['body'], 'cfstripe-timeout' );
+		}
+	);
+	cf_test_eq( 'a settled unknown charge is never replayed again', count( $cf_settled_again ), 0 );
+
+	// A stored intent settles from Stripe's own state, so an ambiguous attempt
+	// that really did fail is still rolled back exactly once.
+	$cf_http_calls    = array();
+	$cf_http_response = new WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out after 30001 milliseconds' );
+	$cf_ambiguous_fail_order = $cf_make_stripe_order( $product );
+	if ( $cf_ambiguous_fail_order ) {
+		$cf_ambiguous_fail_id = $cf_ambiguous_fail_order->get_id();
+		$cf_apply_offer->invoke(
+			null,
+			$cf_ambiguous_fail_order,
+			array(
+				'id'         => 'cfstripe-timeout-fail',
+				'product_id' => $product->get_id(),
+				'price'      => 5,
+				'quantity'   => 1,
+				'title'      => 'Timed out then declined',
+				'charge'     => '1',
+			)
+		);
+		$cf_ambiguous_fail_records                    = $cf_ambiguous_fail_order->get_meta( '_checkflow_offer_charges' );
+		$cf_ambiguous_fail_records['cfstripe-timeout-fail']['intent'] = 'pi_timeout_fail';
+		$cf_ambiguous_fail_order->update_meta_data( '_checkflow_offer_charges', $cf_ambiguous_fail_records );
+		$cf_ambiguous_fail_order->save();
+
+		$cf_http_calls    = array();
+		$cf_http_response = array(
+			'headers'  => array(),
+			'body'     => wp_json_encode( array( 'id' => 'pi_timeout_fail', 'status' => 'requires_payment_method', 'last_payment_error' => array( 'message' => 'Your card was declined.' ) ) ),
+			'response' => array(
+				'code'    => 200,
+				'message' => 'OK',
+			),
+			'cookies'  => array(),
+		);
+		delete_transient( 'checkflow_offer_reconcile_lock' );
+		Checkflow_Stripe_Charging::reconcile();
+		$cf_ambiguous_fail = wc_get_order( $cf_ambiguous_fail_id );
+		cf_test_eq( 'an ambiguous charge Stripe left declined becomes failed', $cf_ambiguous_fail->get_meta( '_checkflow_offer_charge' ), 'failed' );
+		cf_test_eq( 'the offer is removed only once Stripe confirms the failure', count( $cf_ambiguous_fail->get_items() ), 1 );
+		$cf_ambiguous_fail_order->delete( true );
+	}
+
+	$cf_ambiguous_order->delete( true );
+} else {
+	cf_test_assert( 'the ambiguous charge test order is creatable', false );
+}
+
+$cf_http_calls    = array();
+$cf_http_response = array(
+	'headers'  => array(),
+	'body'     => '<html><body><h1>Service Unavailable</h1></body></html>',
+	'response' => array(
+		'code'    => 503,
+		'message' => 'Service Unavailable',
+	),
+	'cookies'  => array(),
+);
+$cf_unreadable_order = $product ? $cf_make_stripe_order( $product ) : null;
+if ( $cf_unreadable_order ) {
+	$cf_unreadable_result = $cf_apply_offer->invoke(
+		null,
+		$cf_unreadable_order,
+		array(
+			'id'         => 'cfstripe-503',
+			'product_id' => $product->get_id(),
+			'price'      => 5,
+			'quantity'   => 1,
+			'title'      => 'Unreadable upsell',
+			'charge'     => '1',
+		)
+	);
+	cf_test_assert( 'an unreadable 5xx response does not remove the offer', true === $cf_unreadable_result, is_wp_error( $cf_unreadable_result ) ? $cf_unreadable_result->get_error_message() : '' );
+	cf_test_eq( 'a 5xx without a Stripe error body is recorded as unknown', $cf_unreadable_order->get_meta( '_checkflow_offer_charge' ), 'unknown' );
+	cf_test_eq( 'the offer stays after an unreadable 5xx', count( $cf_unreadable_order->get_items() ), 2 );
+	cf_test_eq( 'the unknown 5xx attempt is kept for the sweep', count( $cf_unreadable_order->get_meta( '_checkflow_offer_charges' ) ), 1 );
+	$cf_unreadable_order->delete( true );
+} else {
+	cf_test_assert( 'the 5xx test order is creatable', false );
+}
+
+// ---------------------------------------------------------------------------
 // 27c. The offer editor's charge switch is what starts the gateway charge.
 // ---------------------------------------------------------------------------
 $cf_parse_repeater = new ReflectionMethod( 'Checkflow_Admin', 'parse_repeater' );
