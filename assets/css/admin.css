@@ -308,6 +308,12 @@
 	vertical-align: middle;
 }
 
+.checkflow-failure-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
 .checkflow-mono {
 	word-break: break-all;
 }

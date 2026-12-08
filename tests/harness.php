@@ -1008,6 +1008,69 @@ cf_test_assert( 'forgetting a stored failure keeps the others', false === strpos
 cf_test_assert( 'forgetting a missing failure changes nothing', ! Checkflow_Branches::forget_failed_email( 99 ) );
 Checkflow_Branches::clear_failed_emails();
 
+$cf_resent_mail = array();
+$cf_capture_ok  = function ( $return, $atts ) use ( &$cf_resent_mail ) {
+	$cf_resent_mail = $atts;
+	return true;
+};
+add_filter( 'pre_wp_mail', $cf_mail_fail, 10, 2 );
+Checkflow_Branches::fire( $email_branches[0], $email_step, array( 'email' => 'resend@example.com', 'plan' => 'pro' ) );
+remove_filter( 'pre_wp_mail', $cf_mail_fail, 10 );
+add_filter( 'pre_wp_mail', $cf_capture_ok, 10, 2 );
+$cf_resent = Checkflow_Branches::resend_failed_email( 0 );
+remove_filter( 'pre_wp_mail', $cf_capture_ok, 10 );
+cf_test_assert( 'a stored failure can be resent', true === $cf_resent, wp_json_encode( $cf_resent ) );
+cf_test_eq( 'a resend goes back to the stored recipient', isset( $cf_resent_mail['to'] ) ? $cf_resent_mail['to'] : '', 'leads@example.com' );
+cf_test_eq( 'a resend keeps the stored subject', isset( $cf_resent_mail['subject'] ) ? $cf_resent_mail['subject'] : '', 'New pro lead' );
+cf_test_assert( 'a resend carries the stored lead data', isset( $cf_resent_mail['message'] ) && false !== strpos( $cf_resent_mail['message'], 'resend@example.com' ), isset( $cf_resent_mail['message'] ) ? $cf_resent_mail['message'] : '' );
+cf_test_assert( 'a delivered resend leaves the list', 0 === count( Checkflow_Branches::failed_emails() ), wp_json_encode( Checkflow_Branches::failed_emails() ) );
+cf_test_assert( 'resending a missing failure reports it', is_wp_error( Checkflow_Branches::resend_failed_email( 5 ) ) );
+
+add_filter( 'pre_wp_mail', $cf_mail_fail, 10, 2 );
+Checkflow_Branches::fire( $email_branches[0], $email_step, array( 'email' => 'retry@example.com' ) );
+remove_filter( 'pre_wp_mail', $cf_mail_fail, 10 );
+add_filter( 'pre_wp_mail', $cf_mail_fail, 10, 2 );
+$cf_retry = Checkflow_Branches::resend_failed_email( 0 );
+remove_filter( 'pre_wp_mail', $cf_mail_fail, 10 );
+cf_test_assert( 'a resend that fails again reports the mail error', is_wp_error( $cf_retry ), wp_json_encode( $cf_retry ) );
+cf_test_assert( 'a failed resend keeps the stored failure', 1 === count( Checkflow_Branches::failed_emails() ) && 'retry@example.com' === Checkflow_Branches::failed_emails()[0]['data']['email'], wp_json_encode( Checkflow_Branches::failed_emails() ) );
+Checkflow_Branches::clear_failed_emails();
+
+$cf_saved_funnel_id = Checkflow_Portability::create_from_template( 'lead-capture' );
+$cf_saved_funnel    = is_int( $cf_saved_funnel_id ) ? Checkflow_Repository::get( $cf_saved_funnel_id ) : null;
+$cf_saved_step      = $cf_saved_funnel && isset( $cf_saved_funnel->steps['landing'] ) ? $cf_saved_funnel->steps['landing'] : null;
+if ( $cf_saved_step ) {
+	$cf_saved_settings                                  = $cf_saved_step->settings;
+	$cf_saved_settings['branches'][0]['notify_email']   = 'rebuild@example.com';
+	$cf_saved_settings['branches'][0]['notify_subject'] = 'Saved step: {{data.email}}';
+	$cf_saved_settings['branches'][0]['notify_body']    = 'Saved body: {{data.email}}';
+	Checkflow_Repository::update_step_settings( $cf_saved_step->id, $cf_saved_settings );
+	$cf_saved_step = Checkflow_Repository::get_step( $cf_saved_step->id );
+}
+cf_test_assert( 'a template step can carry a resend branch', null !== $cf_saved_step );
+
+if ( $cf_saved_step ) {
+	add_filter( 'pre_wp_mail', $cf_mail_fail, 10, 2 );
+	Checkflow_Branches::fire( array( 'notify_email' => 'rebuild@example.com' ), $cf_saved_step, array( 'email' => 'rebuild-lead@example.com' ) );
+	remove_filter( 'pre_wp_mail', $cf_mail_fail, 10 );
+	$cf_rebuilt_mail  = array();
+	$cf_capture_saved = function ( $return, $atts ) use ( &$cf_rebuilt_mail ) {
+		$cf_rebuilt_mail = $atts;
+		return true;
+	};
+	add_filter( 'pre_wp_mail', $cf_capture_saved, 10, 2 );
+	$cf_rebuilt = Checkflow_Branches::resend_failed_email( 0 );
+	remove_filter( 'pre_wp_mail', $cf_capture_saved, 10 );
+	cf_test_assert( 'a resend uses the saved step and branch', true === $cf_rebuilt, wp_json_encode( $cf_rebuilt ) );
+	cf_test_eq( 'a resend rebuilds the subject tokens', isset( $cf_rebuilt_mail['subject'] ) ? $cf_rebuilt_mail['subject'] : '', 'Saved step: rebuild-lead@example.com' );
+	cf_test_eq( 'a resend rebuilds the body tokens', isset( $cf_rebuilt_mail['message'] ) ? $cf_rebuilt_mail['message'] : '', 'Saved body: rebuild-lead@example.com' );
+	cf_test_assert( 'a rebuilt resend leaves the list', 0 === count( Checkflow_Branches::failed_emails() ), wp_json_encode( Checkflow_Branches::failed_emails() ) );
+}
+Checkflow_Branches::clear_failed_emails();
+if ( is_int( $cf_saved_funnel_id ) ) {
+	Checkflow_Repository::delete( $cf_saved_funnel_id );
+}
+
 // ---------------------------------------------------------------------------
 // 10. Add-on step types and self-stopping experiments (phase 3 API).
 // ---------------------------------------------------------------------------

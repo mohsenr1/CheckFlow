@@ -442,6 +442,141 @@ class Checkflow_Branches {
 	}
 
 	/**
+	 * Send a stored failed lead email again.
+	 *
+	 * The saved step and branch are read when they still exist, so the current
+	 * subject, body and tokens are used; otherwise the stored subject and a
+	 * summary of the stored data go to the same recipient. A resend that is
+	 * accepted is removed from the list, and one that fails again keeps its
+	 * place with the new error.
+	 *
+	 * @param int $index Position in the stored list, newest first.
+	 * @return true|WP_Error
+	 */
+	public static function resend_failed_email( $index ) {
+		$index = (int) $index;
+		$rows  = get_option( self::FAILED_EMAILS_OPTION, array() );
+		$rows  = is_array( $rows ) ? array_values( array_filter( $rows, 'is_array' ) ) : array();
+		if ( ! isset( $rows[ $index ] ) ) {
+			return new WP_Error( 'checkflow_failure_missing', __( 'That stored failure is no longer there.', 'checkflow' ) );
+		}
+
+		$email = self::failure_email( $rows[ $index ] );
+		if ( ! $email ) {
+			return new WP_Error( 'checkflow_failure_recipient', __( 'That stored failure has no recipient address to send to.', 'checkflow' ) );
+		}
+
+		$mail_error = '';
+		$capture    = static function ( $error ) use ( &$mail_error ) {
+			if ( is_wp_error( $error ) ) {
+				$mail_error = $error->get_error_message();
+			}
+		};
+		add_action( 'wp_mail_failed', $capture );
+		try {
+			$sent = wp_mail( $email['to'], $email['subject'], $email['message'], array( 'Content-Type: text/plain; charset=UTF-8' ) );
+		} catch ( \Throwable $throwable ) {
+			$sent       = false;
+			$mail_error = $throwable->getMessage();
+		} finally {
+			remove_action( 'wp_mail_failed', $capture );
+		}
+
+		if ( $sent ) {
+			unset( $rows[ $index ] );
+			update_option( self::FAILED_EMAILS_OPTION, array_values( $rows ), false );
+			return true;
+		}
+
+		$rows[ $index ]['time']  = time();
+		$rows[ $index ]['error'] = '' !== trim( (string) $mail_error ) ? sanitize_text_field( (string) $mail_error ) : __( 'wp_mail() returned false without an error message.', 'checkflow' );
+		update_option( self::FAILED_EMAILS_OPTION, $rows, false );
+
+		return new WP_Error( 'checkflow_failure_resend', $rows[ $index ]['error'] );
+	}
+
+	/**
+	 * Rebuild a stored failure into an email.
+	 *
+	 * @param array $row Stored failure.
+	 * @return array|null to, subject, message.
+	 */
+	protected static function failure_email( $row ) {
+		$to = isset( $row['to'] ) ? sanitize_email( (string) $row['to'] ) : '';
+		if ( '' === $to ) {
+			return null;
+		}
+
+		$data    = isset( $row['data'] ) && is_array( $row['data'] ) ? $row['data'] : array();
+		$funnel  = isset( $row['funnel'] ) ? (string) $row['funnel'] : '';
+		$step    = isset( $row['step'] ) ? (string) $row['step'] : '';
+		$subject = isset( $row['subject'] ) ? trim( (string) $row['subject'] ) : '';
+		$message = '';
+		$saved   = self::failed_step( $row );
+		$branch  = $saved ? self::failed_branch( $saved, $to ) : null;
+
+		if ( $saved && $branch ) {
+			if ( ! empty( $branch['notify_subject'] ) ) {
+				$subject = trim( self::replace_tokens( (string) $branch['notify_subject'], $saved, $data ) );
+			}
+			if ( ! empty( $branch['notify_body'] ) ) {
+				$message = trim( self::replace_tokens( (string) $branch['notify_body'], $saved, $data ) );
+			}
+		}
+
+		if ( '' === $subject ) {
+			$subject = sprintf(
+				/* translators: 1: step name, 2: funnel name */
+				__( 'New lead: %1$s in %2$s', 'checkflow' ),
+				'' !== $step ? $step : '—',
+				'' !== $funnel ? $funnel : __( 'Checkflow funnel', 'checkflow' )
+			);
+		}
+
+		if ( '' === $message ) {
+			$message = $saved ? self::summary( $saved, $data ) : implode( "\n", self::summary_lines( $funnel, $step, $data ) );
+		}
+
+		return array(
+			'to'      => $to,
+			'subject' => $subject,
+			'message' => $message,
+		);
+	}
+
+	/**
+	 * The step a stored failure came from, when it still exists.
+	 *
+	 * @param array $row Stored failure.
+	 * @return Checkflow_Step|null
+	 */
+	protected static function failed_step( $row ) {
+		$step_id = isset( $row['step_id'] ) ? (int) $row['step_id'] : 0;
+		if ( ! $step_id || ! class_exists( 'Checkflow_Repository' ) ) {
+			return null;
+		}
+		$step = Checkflow_Repository::get_step( $step_id );
+		return $step ? $step : null;
+	}
+
+	/**
+	 * The branch on that step that emails the stored recipient.
+	 *
+	 * @param Checkflow_Step $step Step.
+	 * @param string         $to   Recipient.
+	 * @return array|null
+	 */
+	protected static function failed_branch( $step, $to ) {
+		foreach ( self::branches( $step ) as $branch ) {
+			$email = isset( $branch['notify_email'] ) ? sanitize_email( (string) $branch['notify_email'] ) : '';
+			if ( '' !== $email && $email === $to ) {
+				return $branch;
+			}
+		}
+		return null;
+	}
+
+	/**
 	 * Plain-text summary of a submission, used when a branch has no body.
 	 *
 	 * @param Checkflow_Step $step Step.
@@ -449,10 +584,29 @@ class Checkflow_Branches {
 	 * @return string
 	 */
 	protected static function summary( $step, $data ) {
+		$funnel = $step->funnel ? $step->funnel : null;
+		return implode(
+			"\n",
+			self::summary_lines(
+				$funnel && '' !== $funnel->name ? $funnel->name : '',
+				'' !== (string) $step->title ? $step->title : $step->key,
+				$data
+			)
+		);
+	}
+
+	/**
+	 * Summary lines for a submission.
+	 *
+	 * @param string $funnel Funnel name.
+	 * @param string $step   Step name.
+	 * @param array  $data   Submitted data.
+	 * @return string[]
+	 */
+	protected static function summary_lines( $funnel, $step, $data ) {
 		$lines   = array();
-		$funnel  = $step->funnel ? $step->funnel : null;
-		$lines[] = sprintf( /* translators: %s funnel name */ __( 'Funnel: %s', 'checkflow' ), $funnel && '' !== $funnel->name ? $funnel->name : '—' );
-		$lines[] = sprintf( /* translators: %s step name */ __( 'Step: %s', 'checkflow' ), '' !== (string) $step->title ? $step->title : $step->key );
+		$lines[] = sprintf( /* translators: %s funnel name */ __( 'Funnel: %s', 'checkflow' ), '' !== (string) $funnel ? $funnel : '—' );
+		$lines[] = sprintf( /* translators: %s step name */ __( 'Step: %s', 'checkflow' ), '' !== (string) $step ? $step : '—' );
 		$lines[] = '';
 		foreach ( (array) $data as $key => $value ) {
 			if ( is_array( $value ) ) {
@@ -460,7 +614,7 @@ class Checkflow_Branches {
 			}
 			$lines[] = $key . ': ' . (string) $value;
 		}
-		return implode( "\n", $lines );
+		return $lines;
 	}
 
 	/**

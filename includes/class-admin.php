@@ -30,6 +30,7 @@ class Checkflow_Admin {
 		add_action( 'admin_post_checkflow_save_settings', array( __CLASS__, 'save_settings' ) );
 		add_action( 'admin_post_checkflow_refresh_catalogue', array( __CLASS__, 'refresh_catalogue' ) );
 		add_action( 'admin_post_checkflow_forget_failed_email', array( __CLASS__, 'forget_failed_email' ) );
+		add_action( 'admin_post_checkflow_resend_failed_email', array( __CLASS__, 'resend_failed_email' ) );
 		add_action( 'admin_post_checkflow_repair_revenue', array( __CLASS__, 'repair_revenue' ) );
 		add_action( 'admin_post_checkflow_export_funnel', array( __CLASS__, 'export_funnel' ) );
 		add_action( 'admin_post_checkflow_import_funnel', array( __CLASS__, 'import_funnel' ) );
@@ -3388,6 +3389,30 @@ class Checkflow_Admin {
 	}
 
 	/**
+	 * Send one of the failed lead emails kept on the Health screen again.
+	 *
+	 * @return void
+	 */
+	public static function resend_failed_email() {
+		if ( ! current_user_can( 'manage_woocommerce' ) ) {
+			wp_die( esc_html__( 'Not allowed.', 'checkflow' ) );
+		}
+		check_admin_referer( 'checkflow_resend_failed_email' );
+
+		$index  = isset( $_POST['failure'] ) ? (int) $_POST['failure'] : -1;
+		$result = Checkflow_Branches::resend_failed_email( $index );
+		$args   = array(
+			'page'          => 'checkflow-health',
+			'checkflow_msg' => is_wp_error( $result ) ? 'error' : 'resent',
+		);
+		if ( is_wp_error( $result ) ) {
+			$args['checkflow_detail'] = rawurlencode( $result->get_error_message() );
+		}
+		wp_safe_redirect( checkflow_admin_url( $args ) );
+		exit;
+	}
+
+	/**
 	 * Save global settings.
 	 *
 	 * @return void
@@ -4220,12 +4245,20 @@ class Checkflow_Admin {
 									<td><?php echo esc_html( isset( $failure['error'] ) ? $failure['error'] : '' ); ?></td>
 									<td><details><summary><?php esc_html_e( 'Show fields', 'checkflow' ); ?></summary><pre class="checkflow-mono"><?php echo esc_html( wp_json_encode( isset( $failure['data'] ) ? $failure['data'] : array(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) ); ?></pre></details></td>
 									<td>
-										<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-											<input type="hidden" name="action" value="checkflow_forget_failed_email">
-											<input type="hidden" name="failure" value="<?php echo esc_attr( (string) $index ); ?>">
-											<?php wp_nonce_field( 'checkflow_forget_failed_email' ); ?>
-											<button type="submit" class="button button-small" onclick="return confirm('<?php echo esc_js( __( 'Remove this stored lead?', 'checkflow' ) ); ?>');"><?php esc_html_e( 'Remove', 'checkflow' ); ?></button>
-										</form>
+										<div class="checkflow-failure-actions">
+											<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+												<input type="hidden" name="action" value="checkflow_resend_failed_email">
+												<input type="hidden" name="failure" value="<?php echo esc_attr( (string) $index ); ?>">
+												<?php wp_nonce_field( 'checkflow_resend_failed_email' ); ?>
+												<button type="submit" class="button button-small"><?php esc_html_e( 'Resend', 'checkflow' ); ?></button>
+											</form>
+											<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+												<input type="hidden" name="action" value="checkflow_forget_failed_email">
+												<input type="hidden" name="failure" value="<?php echo esc_attr( (string) $index ); ?>">
+												<?php wp_nonce_field( 'checkflow_forget_failed_email' ); ?>
+												<button type="submit" class="button button-small" onclick="return confirm('<?php echo esc_js( __( 'Remove this stored lead?', 'checkflow' ) ); ?>');"><?php esc_html_e( 'Remove', 'checkflow' ); ?></button>
+											</form>
+										</div>
 									</td>
 								</tr>
 							<?php endforeach; ?>
@@ -4304,6 +4337,7 @@ class Checkflow_Admin {
 			'imported'  => __( 'Imported. Review it, then activate when ready.', 'checkflow' ),
 			'catalogue' => __( 'Catalogue refresh finished.', 'checkflow' ),
 			'removed'   => __( 'Stored failure removed.', 'checkflow' ),
+			'resent'    => __( 'Lead email resent.', 'checkflow' ),
 		);
 		$label = isset( $text[ $msg ] ) ? $text[ $msg ] : $msg;
 		echo '<div class="notice ' . esc_attr( $class ) . ' is-dismissible"><p><strong>' . esc_html( $label ) . '</strong> ' . esc_html( $detail ) . '</p></div>';
