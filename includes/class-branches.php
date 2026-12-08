@@ -467,9 +467,11 @@ class Checkflow_Branches {
 	 *
 	 * The saved step and branch are read when they still exist, so the current
 	 * subject, body and tokens are used; otherwise the stored subject and a
-	 * summary of the stored data go to the same recipient. A resend that is
-	 * accepted is removed from the list, and one that fails again keeps its
-	 * place with the new error.
+	 * summary of the stored data go to the same recipients. A failure can hold
+	 * several comma-separated addresses (a branch filter may return an array),
+	 * so each one is sent separately. The record is removed only when every
+	 * delivery is accepted; if any fails it stays, narrowed to the addresses
+	 * that still need the email, with the new error.
 	 *
 	 * @param int $index Position in the stored list, newest first.
 	 * @return true|WP_Error
@@ -483,34 +485,51 @@ class Checkflow_Branches {
 		}
 
 		$email = self::failure_email( $rows[ $index ] );
-		if ( ! $email ) {
+		if ( ! $email || empty( $email['to'] ) ) {
 			return new WP_Error( 'checkflow_failure_recipient', __( 'That stored failure has no recipient address to send to.', 'checkflow' ) );
 		}
 
-		$mail_error = '';
-		$capture    = static function ( $error ) use ( &$mail_error ) {
-			if ( is_wp_error( $error ) ) {
-				$mail_error = $error->get_error_message();
+		$failed = array();
+		$errors = array();
+		foreach ( (array) $email['to'] as $recipient ) {
+			$mail_error = '';
+			$capture    = static function ( $error ) use ( &$mail_error ) {
+				if ( is_wp_error( $error ) ) {
+					$mail_error = $error->get_error_message();
+				}
+			};
+			add_action( 'wp_mail_failed', $capture );
+			try {
+				$sent = wp_mail( $recipient, $email['subject'], $email['message'], array( 'Content-Type: text/plain; charset=UTF-8' ) );
+			} catch ( \Throwable $throwable ) {
+				$sent       = false;
+				$mail_error = $throwable->getMessage();
+			} finally {
+				remove_action( 'wp_mail_failed', $capture );
 			}
-		};
-		add_action( 'wp_mail_failed', $capture );
-		try {
-			$sent = wp_mail( $email['to'], $email['subject'], $email['message'], array( 'Content-Type: text/plain; charset=UTF-8' ) );
-		} catch ( \Throwable $throwable ) {
-			$sent       = false;
-			$mail_error = $throwable->getMessage();
-		} finally {
-			remove_action( 'wp_mail_failed', $capture );
+			if ( $sent ) {
+				continue;
+			}
+			$failed[] = $recipient;
+			$errors[] = '' !== trim( (string) $mail_error ) ? sanitize_text_field( (string) $mail_error ) : __( 'wp_mail() returned false without an error message.', 'checkflow' );
 		}
 
-		if ( $sent ) {
+		if ( ! $failed ) {
 			unset( $rows[ $index ] );
 			update_option( self::FAILED_EMAILS_OPTION, array_values( $rows ), false );
 			return true;
 		}
 
 		$rows[ $index ]['time']  = time();
-		$rows[ $index ]['error'] = '' !== trim( (string) $mail_error ) ? sanitize_text_field( (string) $mail_error ) : __( 'wp_mail() returned false without an error message.', 'checkflow' );
+		$rows[ $index ]['to']    = implode( ', ', $failed );
+		$rows[ $index ]['error'] = sanitize_text_field(
+			sprintf(
+				/* translators: 1: recipient addresses, 2: mail error */
+				__( 'Resend failed for %1$s: %2$s', 'checkflow' ),
+				implode( ', ', $failed ),
+				implode( ' ', array_unique( $errors ) )
+			)
+		);
 		update_option( self::FAILED_EMAILS_OPTION, $rows, false );
 
 		return new WP_Error( 'checkflow_failure_resend', $rows[ $index ]['error'] );
@@ -520,11 +539,11 @@ class Checkflow_Branches {
 	 * Rebuild a stored failure into an email.
 	 *
 	 * @param array $row Stored failure.
-	 * @return array|null to, subject, message.
+	 * @return array|null to (address list), subject, message.
 	 */
 	protected static function failure_email( $row ) {
-		$to = isset( $row['to'] ) ? sanitize_email( (string) $row['to'] ) : '';
-		if ( '' === $to ) {
+		$recipients = self::failure_recipients( $row );
+		if ( ! $recipients ) {
 			return null;
 		}
 
@@ -534,7 +553,15 @@ class Checkflow_Branches {
 		$subject = isset( $row['subject'] ) ? trim( (string) $row['subject'] ) : '';
 		$message = '';
 		$saved   = self::failed_step( $row );
-		$branch  = $saved ? self::failed_branch( $saved, $to ) : null;
+		$branch  = null;
+		if ( $saved ) {
+			foreach ( $recipients as $recipient ) {
+				$branch = self::failed_branch( $saved, $recipient );
+				if ( $branch ) {
+					break;
+				}
+			}
+		}
 
 		if ( $saved && $branch ) {
 			if ( ! empty( $branch['notify_subject'] ) ) {
@@ -559,10 +586,39 @@ class Checkflow_Branches {
 		}
 
 		return array(
-			'to'      => $to,
+			'to'      => $recipients,
 			'subject' => $subject,
 			'message' => $message,
 		);
+	}
+
+	/**
+	 * Valid addresses stored in a failure's recipient field.
+	 *
+	 * A branch email filter may return an array of recipients, which is stored
+	 * comma-separated, so the field can hold more than one address.
+	 *
+	 * @param array $row Stored failure.
+	 * @return string[]
+	 */
+	protected static function failure_recipients( $row ) {
+		$raw = isset( $row['to'] ) ? $row['to'] : '';
+		if ( is_array( $raw ) ) {
+			$raw = implode( ', ', array_map( 'strval', $raw ) );
+		}
+		$raw = trim( (string) $raw );
+		if ( '' === $raw ) {
+			return array();
+		}
+
+		$recipients = array();
+		foreach ( preg_split( '/[,;]+/', $raw ) as $part ) {
+			$email = sanitize_email( trim( (string) $part ) );
+			if ( '' !== $email && is_email( $email ) && ! in_array( $email, $recipients, true ) ) {
+				$recipients[] = $email;
+			}
+		}
+		return $recipients;
 	}
 
 	/**

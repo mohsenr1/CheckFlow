@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.10.18
+Stable tag: 0.10.19
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -70,6 +70,9 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.19 =
+* Fix: a stored failed lead email whose branch filter returned several recipients is now resent to each valid address instead of failing as one invalid address. The record is removed only when every address is accepted; if any delivery fails it stays with just the addresses that still need the email and the new error.
 
 = 0.10.18 =
 * Fix: Tools → Export Personal Data and Erase Personal Data matched a stored failed lead email anywhere inside a submitted value, so erasing `lead@example.com` also removed `notlead@example.com`'s lead. The address is now compared as a whole sanitized value.

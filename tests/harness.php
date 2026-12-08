@@ -1133,6 +1133,57 @@ cf_test_assert(
 Checkflow_Branches::clear_failed_emails();
 
 // ---------------------------------------------------------------------------
+// 26g. A failure stored with several recipients is resent to each of them.
+// ---------------------------------------------------------------------------
+$cf_multi_to = function ( $email ) {
+	$email['to'] = array( 'one@example.com', 'two@example.com' );
+	return $email;
+};
+add_filter( 'checkflow_branch_email', $cf_multi_to );
+add_filter( 'pre_wp_mail', $cf_mail_fail, 10, 2 );
+Checkflow_Branches::fire( $email_branches[0], $email_step, array( 'email' => 'multi@example.com' ) );
+remove_filter( 'pre_wp_mail', $cf_mail_fail, 10 );
+remove_filter( 'checkflow_branch_email', $cf_multi_to );
+$cf_multi_rows = Checkflow_Branches::failed_emails();
+cf_test_eq( 'a multi-recipient failure stores both addresses', isset( $cf_multi_rows[0]['to'] ) ? $cf_multi_rows[0]['to'] : '', 'one@example.com, two@example.com' );
+
+$cf_multi_mail    = array();
+$cf_capture_multi = function ( $return, $atts ) use ( &$cf_multi_mail ) {
+	$cf_multi_mail[] = is_array( $atts['to'] ) ? implode( ',', $atts['to'] ) : $atts['to'];
+	return true;
+};
+add_filter( 'pre_wp_mail', $cf_capture_multi, 10, 2 );
+$cf_multi_result = Checkflow_Branches::resend_failed_email( 0 );
+remove_filter( 'pre_wp_mail', $cf_capture_multi, 10 );
+cf_test_assert( 'a multi-recipient resend sends to each address', true === $cf_multi_result && array( 'one@example.com', 'two@example.com' ) === $cf_multi_mail, wp_json_encode( $cf_multi_mail ) );
+cf_test_assert( 'a delivered multi-recipient resend leaves the list', 0 === count( Checkflow_Branches::failed_emails() ), wp_json_encode( Checkflow_Branches::failed_emails() ) );
+
+add_filter( 'checkflow_branch_email', $cf_multi_to );
+add_filter( 'pre_wp_mail', $cf_mail_fail, 10, 2 );
+Checkflow_Branches::fire( $email_branches[0], $email_step, array( 'email' => 'multi@example.com' ) );
+remove_filter( 'pre_wp_mail', $cf_mail_fail, 10 );
+remove_filter( 'checkflow_branch_email', $cf_multi_to );
+
+$cf_partial_fail = function ( $return, $atts ) {
+	return 'one@example.com' === $atts['to'];
+};
+add_filter( 'pre_wp_mail', $cf_partial_fail, 10, 2 );
+$cf_partial = Checkflow_Branches::resend_failed_email( 0 );
+remove_filter( 'pre_wp_mail', $cf_partial_fail, 10 );
+$cf_partial_rows = Checkflow_Branches::failed_emails();
+cf_test_assert( 'a partially delivered resend reports the failure', is_wp_error( $cf_partial ) && false !== strpos( $cf_partial->get_error_message(), 'two@example.com' ), is_wp_error( $cf_partial ) ? $cf_partial->get_error_message() : 'no error' );
+cf_test_assert( 'a partially delivered resend keeps only the failed address', 1 === count( $cf_partial_rows ) && 'two@example.com' === $cf_partial_rows[0]['to'], wp_json_encode( $cf_partial_rows ) );
+
+$cf_send_all = function () {
+	return true;
+};
+add_filter( 'pre_wp_mail', $cf_send_all, 10, 2 );
+$cf_partial_retry = Checkflow_Branches::resend_failed_email( 0 );
+remove_filter( 'pre_wp_mail', $cf_send_all, 10 );
+cf_test_assert( 'the failed address can be resent on its own', true === $cf_partial_retry && 0 === count( Checkflow_Branches::failed_emails() ), wp_json_encode( Checkflow_Branches::failed_emails() ) );
+Checkflow_Branches::clear_failed_emails();
+
+// ---------------------------------------------------------------------------
 // 10. Add-on step types and self-stopping experiments (phase 3 API).
 // ---------------------------------------------------------------------------
 cf_test_assert( 'the built-in step types are registered', Checkflow_Step_Types::exists( 'checkout' ) && ! Checkflow_Step_Types::uses_commerce( 'landing' ) );
