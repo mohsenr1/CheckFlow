@@ -1184,6 +1184,68 @@ cf_test_assert( 'the failed address can be resent on its own', true === $cf_part
 Checkflow_Branches::clear_failed_emails();
 
 // ---------------------------------------------------------------------------
+// 26h. The resend action checks the capability and the nonce before it runs.
+// ---------------------------------------------------------------------------
+if ( ! class_exists( 'Cf_Test_Die' ) ) {
+	/** Turns wp_die() into an exception so the harness can assert on it. */
+	class Cf_Test_Die extends Exception {}
+}
+$cf_die_filter = function () {
+	return function ( $message, $title = '', $args = array() ) {
+		throw new Cf_Test_Die( is_wp_error( $message ) ? $message->get_error_message() : wp_strip_all_tags( (string) $message ) );
+	};
+};
+add_filter( 'wp_die_handler', $cf_die_filter );
+add_filter( 'wp_die_ajax_handler', $cf_die_filter );
+add_filter( 'wp_die_json_handler', $cf_die_filter );
+
+wp_set_current_user( 0 );
+$_POST['failure']    = '0';
+$_REQUEST['failure'] = '0';
+$cf_cap_message     = '';
+try {
+	Checkflow_Admin::resend_failed_email();
+} catch ( Cf_Test_Die $cf_die ) {
+	$cf_cap_message = $cf_die->getMessage();
+}
+cf_test_eq( 'resend refuses a user without manage_woocommerce', $cf_cap_message, 'Not allowed.' );
+
+wp_set_current_user( 1 );
+Checkflow_Branches::clear_failed_emails();
+add_filter( 'pre_wp_mail', $cf_mail_fail, 10, 2 );
+Checkflow_Branches::fire( $email_branches[0], $email_step, array( 'email' => 'guard@example.com' ) );
+remove_filter( 'pre_wp_mail', $cf_mail_fail, 10 );
+$cf_guard_before = count( Checkflow_Branches::failed_emails() );
+
+$cf_guard_mail = 0;
+$cf_count_mail = function () use ( &$cf_guard_mail ) {
+	$cf_guard_mail++;
+	return true;
+};
+add_filter( 'pre_wp_mail', $cf_count_mail, 10, 2 );
+$_POST['failure']     = '0';
+$_REQUEST['failure']  = '0';
+$_POST['_wpnonce']    = 'not-a-nonce';
+$_REQUEST['_wpnonce'] = 'not-a-nonce';
+$cf_nonce_message     = '';
+try {
+	Checkflow_Admin::resend_failed_email();
+} catch ( Cf_Test_Die $cf_die ) {
+	$cf_nonce_message = $cf_die->getMessage();
+}
+remove_filter( 'pre_wp_mail', $cf_count_mail, 10 );
+cf_test_assert( 'a bad nonce is refused', '' !== $cf_nonce_message && false !== stripos( $cf_nonce_message, 'expired' ), $cf_nonce_message );
+cf_test_eq( 'a refused resend sends nothing', $cf_guard_mail, 0 );
+cf_test_eq( 'a refused resend keeps the stored failure', count( Checkflow_Branches::failed_emails() ), $cf_guard_before );
+
+remove_filter( 'wp_die_handler', $cf_die_filter );
+remove_filter( 'wp_die_ajax_handler', $cf_die_filter );
+remove_filter( 'wp_die_json_handler', $cf_die_filter );
+unset( $_POST['failure'], $_REQUEST['failure'], $_POST['_wpnonce'], $_REQUEST['_wpnonce'] );
+wp_set_current_user( 0 );
+Checkflow_Branches::clear_failed_emails();
+
+// ---------------------------------------------------------------------------
 // 10. Add-on step types and self-stopping experiments (phase 3 API).
 // ---------------------------------------------------------------------------
 cf_test_assert( 'the built-in step types are registered', Checkflow_Step_Types::exists( 'checkout' ) && ! Checkflow_Step_Types::uses_commerce( 'landing' ) );
