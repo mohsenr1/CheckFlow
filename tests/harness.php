@@ -2159,6 +2159,80 @@ if ( null === $cf_stripe_settings_before ) {
 }
 
 // ---------------------------------------------------------------------------
+// 28. A cart step alone neither offers the checkout takeover nor hides the
+// saved email policy.
+// ---------------------------------------------------------------------------
+$cf_editor = new ReflectionMethod( 'Checkflow_Admin', 'screen_editor' );
+$cf_editor->setAccessible( true );
+$cf_policy = new ReflectionMethod( 'Checkflow_Admin', 'parse_email_policy' );
+$cf_policy->setAccessible( true );
+$cf_render_editor = function ( $funnel_id ) use ( $cf_editor ) {
+	$previous   = isset( $_GET['id'] ) ? $_GET['id'] : null;
+	$_GET['id'] = (string) $funnel_id;
+	ob_start();
+	try {
+		$cf_editor->invoke( null );
+	} catch ( \Throwable $throwable ) {
+		ob_end_clean();
+		$html = 'ERROR: ' . $throwable->getMessage();
+	}
+	if ( ! isset( $html ) ) {
+		$html = (string) ob_get_clean();
+	}
+	if ( null === $previous ) {
+		unset( $_GET['id'] );
+	} else {
+		$_GET['id'] = $previous;
+	}
+	return $html;
+};
+
+$cf_cart_funnel_id = Checkflow_Repository::save(
+	array(
+		'name'     => 'Cart only funnel',
+		'slug'     => 'cart-only-' . wp_rand( 1000, 9999 ),
+		'status'   => 'draft',
+		'settings' => array(
+			'auth'              => array( 'mode' => 'guest', 'providers' => array(), 'require_verified_phone' => 0, 'email_policy' => 'discouraged' ),
+			'override_checkout' => 1,
+		),
+	)
+);
+Checkflow_Repository::save_steps( $cf_cart_funnel_id, array( array( 'key' => 'cart', 'type' => 'cart', 'title' => 'Cart', 'settings' => array() ) ) );
+$cf_checkout_funnel_id = Checkflow_Repository::save(
+	array(
+		'name'     => 'Checkout funnel',
+		'slug'     => 'checkout-' . wp_rand( 1000, 9999 ),
+		'status'   => 'draft',
+		'settings' => array( 'auth' => array( 'mode' => 'guest', 'providers' => array(), 'require_verified_phone' => 0, 'email_policy' => 'optional' ) ),
+	)
+);
+Checkflow_Repository::save_steps( $cf_checkout_funnel_id, array( array( 'key' => 'pay', 'type' => 'checkout', 'title' => 'Checkout', 'settings' => array() ) ) );
+
+$cf_cart_html = $cf_render_editor( $cf_cart_funnel_id );
+cf_test_assert( 'a cart step alone hides the checkout takeover switch', false === strpos( $cf_cart_html, 'settings[override_checkout]' ), substr( $cf_cart_html, 0, 300 ) );
+cf_test_assert( 'a cart step alone hides the checkout pill', false === strpos( $cf_cart_html, 'Controls WooCommerce checkout' ), substr( $cf_cart_html, 0, 300 ) );
+cf_test_assert( 'a cart step alone hides the checkout email policy', false === strpos( $cf_cart_html, 'auth[email_policy]' ), substr( $cf_cart_html, 0, 300 ) );
+cf_test_assert( 'a cart step alone keeps the cart takeover switch', false !== strpos( $cf_cart_html, 'settings[override_cart]' ), substr( $cf_cart_html, 0, 300 ) );
+
+$cf_checkout_html = $cf_render_editor( $cf_checkout_funnel_id );
+cf_test_assert( 'a checkout step offers the takeover switch', false !== strpos( $cf_checkout_html, 'settings[override_checkout]' ), substr( $cf_checkout_html, 0, 300 ) );
+cf_test_assert( 'a checkout step offers the email policy', false !== strpos( $cf_checkout_html, 'auth[email_policy]' ), substr( $cf_checkout_html, 0, 300 ) );
+cf_test_assert( 'a checkout step shows the checkout pill', false !== strpos( $cf_checkout_html, 'WooCommerce checkout unchanged' ), substr( $cf_checkout_html, 0, 300 ) );
+
+unset( $_POST['auth'] );
+cf_test_eq( 'a hidden email policy keeps its saved value', $cf_policy->invoke( null, $cf_cart_funnel_id ), 'discouraged' );
+$_POST['auth'] = array( 'email_policy' => 'optional' );
+cf_test_eq( 'a posted email policy is stored', $cf_policy->invoke( null, $cf_cart_funnel_id ), 'optional' );
+$_POST['auth'] = array( 'email_policy' => 'nonsense' );
+cf_test_eq( 'an unknown email policy falls back to optional', $cf_policy->invoke( null, $cf_cart_funnel_id ), 'optional' );
+unset( $_POST['auth'] );
+cf_test_eq( 'a new funnel defaults the email policy', $cf_policy->invoke( null, 0 ), 'optional' );
+
+Checkflow_Repository::delete( $cf_cart_funnel_id );
+Checkflow_Repository::delete( $cf_checkout_funnel_id );
+
+// ---------------------------------------------------------------------------
 // Output.
 // ---------------------------------------------------------------------------
 $results = $GLOBALS['cf_test_results'];

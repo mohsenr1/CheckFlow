@@ -399,11 +399,15 @@ class Checkflow_Admin {
 		$owner = ( $owner && ( ! $funnel || $owner->id !== $funnel->id ) ) ? $owner : null;
 
 		$is_login_wall     = $funnel && Checkflow_Auth::required( $funnel );
-		$takeover          = $funnel && $funnel->overrides( 'checkout' );
-		$cart_takeover     = $funnel && $funnel->overrides( 'cart' );
+		$has_checkout_step = $funnel && (bool) $funnel->step_of_type( 'checkout' );
+		$has_cart_step     = $funnel && (bool) $funnel->step_of_type( 'cart' );
 		// A funnel with no cart or checkout step has nothing for WooCommerce to
 		// take over, so its journey rail should not suggest a takeover.
-		$has_checkout_flow = $funnel && ( $funnel->step_of_type( 'cart' ) || $funnel->step_of_type( 'checkout' ) );
+		$has_checkout_flow = $has_cart_step || $has_checkout_step;
+		// Only a funnel with a real Checkout step can replace the WooCommerce
+		// checkout; a cart step alone must not make the takeover look available.
+		$takeover          = $funnel && $has_checkout_step && $funnel->overrides( 'checkout' );
+		$cart_takeover     = $funnel && $has_cart_step && $funnel->overrides( 'cart' );
 		$live              = $funnel && 'active' === $funnel->status;
 
 		$export_url = $funnel ? wp_nonce_url( admin_url( 'admin-post.php?action=checkflow_export_funnel&id=' . (int) $funnel->id ), 'checkflow_export_funnel_' . (int) $funnel->id ) : '';
@@ -428,7 +432,7 @@ class Checkflow_Admin {
 							<span class="checkflow-pill checkflow-pill--<?php echo esc_attr( $funnel ? $funnel->status : 'draft' ); ?>"><?php echo esc_html( $funnel ? ucfirst( $funnel->status ) : __( 'Draft', 'checkflow' ) ); ?></span>
 							<?php if ( $takeover ) : ?>
 								<span class="checkflow-pill checkflow-pill--override"><span class="dashicons dashicons-yes-alt" aria-hidden="true"></span> <?php esc_html_e( 'Controls WooCommerce checkout', 'checkflow' ); ?></span>
-							<?php elseif ( $has_checkout_flow ) : ?>
+							<?php elseif ( $has_checkout_step ) : ?>
 								<span class="checkflow-pill checkflow-pill--muted"><?php esc_html_e( 'WooCommerce checkout unchanged', 'checkflow' ); ?></span>
 							<?php endif; ?>
 							<span class="checkflow-savestate" data-save-state data-state="saved" aria-live="polite"><?php esc_html_e( 'Saved', 'checkflow' ); ?></span>
@@ -610,7 +614,7 @@ class Checkflow_Admin {
 									<?php echo self::step_select( 'entry_step', $entry, __( '— First step in the list —', 'checkflow' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 								</label>
 							</div>
-							<?php if ( $has_checkout_flow ) : ?>
+							<?php if ( $has_checkout_step ) : ?>
 								<p class="description"><?php esc_html_e( 'The slug is the address of the funnel (/slug/). When several active funnels are live, the lowest priority number wins the checkout takeover.', 'checkflow' ); ?></p>
 							<?php else : ?>
 								<p class="description"><?php esc_html_e( 'The slug is the address of the funnel (/slug/).', 'checkflow' ); ?></p>
@@ -618,9 +622,18 @@ class Checkflow_Admin {
 							<label class="checkflow-switch"><input type="checkbox" name="settings[progress]" value="1" <?php checked( $funnel ? $funnel->setting( 'progress', 1 ) : 1 ); ?>><span></span><?php esc_html_e( 'Show the journey progress bar', 'checkflow' ); ?></label>
 						</div>
 
-						<?php if ( $has_checkout_flow ) : ?>
+						<?php if ( $has_checkout_step || $has_cart_step ) : ?>
 						<div class="checkflow-card">
-							<h2><span class="dashicons dashicons-cart" aria-hidden="true"></span> <?php esc_html_e( 'WooCommerce cart & checkout', 'checkflow' ); ?></h2>
+							<h2><span class="dashicons dashicons-cart" aria-hidden="true"></span> <?php
+							if ( $has_checkout_step && $has_cart_step ) {
+								esc_html_e( 'WooCommerce cart & checkout', 'checkflow' );
+							} elseif ( $has_checkout_step ) {
+								esc_html_e( 'WooCommerce checkout', 'checkflow' );
+							} else {
+								esc_html_e( 'WooCommerce cart', 'checkflow' );
+							}
+							?></h2>
+							<?php if ( $has_checkout_step ) : ?>
 							<p class="checkflow-takeoverstate">
 								<?php if ( $takeover ) : ?>
 									<span class="checkflow-pill checkflow-pill--active"><?php esc_html_e( 'This funnel replaces checkout', 'checkflow' ); ?></span>
@@ -652,7 +665,10 @@ class Checkflow_Admin {
 									?>
 								</label>
 							<?php endif; ?>
-							<label class="checkflow-switch"><input type="checkbox" name="settings[override_cart]" value="1" <?php checked( $cart_takeover ); ?>><span></span><?php esc_html_e( 'Replace the WooCommerce cart page too', 'checkflow' ); ?></label>
+							<?php endif; ?>
+							<?php if ( $has_cart_step ) : ?>
+							<label class="checkflow-switch"><input type="checkbox" name="settings[override_cart]" value="1" <?php checked( $cart_takeover ); ?>><span></span><?php echo $has_checkout_step ? esc_html__( 'Replace the WooCommerce cart page too', 'checkflow' ) : esc_html__( 'Replace the WooCommerce cart page with this funnel', 'checkflow' ); ?></label>
+							<?php endif; ?>
 						</div>
 						<?php endif; ?>
 
@@ -666,7 +682,7 @@ class Checkflow_Admin {
 										<option value="required" <?php selected( $auth['mode'], 'required' ); ?>><?php esc_html_e( 'Require sign-in first', 'checkflow' ); ?></option>
 									</select>
 								</label>
-								<?php if ( $has_checkout_flow ) : ?>
+								<?php if ( $has_checkout_step ) : ?>
 									<label><?php esc_html_e( 'Email at checkout', 'checkflow' ); ?>
 										<select name="auth[email_policy]">
 											<option value="optional" <?php selected( $auth['email_policy'], 'optional' ); ?>><?php esc_html_e( 'Ask for an email address', 'checkflow' ); ?></option>
@@ -675,7 +691,7 @@ class Checkflow_Admin {
 									</label>
 								<?php endif; ?>
 							</div>
-							<?php if ( $has_checkout_flow ) : ?>
+							<?php if ( $has_checkout_step ) : ?>
 								<p class="checkflow-guidance">
 									<span class="dashicons dashicons-info-outline" aria-hidden="true"></span>
 									<span>
@@ -3129,6 +3145,30 @@ class Checkflow_Admin {
 	}
 
 	/**
+	 * Email policy to store for a funnel.
+	 *
+	 * The control is only shown for a funnel with a Checkout step. When it is
+	 * hidden the field is not posted, so the stored policy is kept instead of
+	 * falling back to the default and silently resetting it.
+	 *
+	 * @param int $id Funnel id, 0 for a new funnel.
+	 * @return string
+	 */
+	protected static function parse_email_policy( $id ) {
+		if ( isset( $_POST['auth']['email_policy'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- save_funnel() verifies the nonce.
+			$policy = sanitize_key( wp_unslash( $_POST['auth']['email_policy'] ) );
+			return in_array( $policy, array( 'optional', 'discouraged' ), true ) ? $policy : 'optional';
+		}
+
+		$funnel = $id ? Checkflow_Repository::get( (int) $id ) : null;
+		if ( ! $funnel ) {
+			return 'optional';
+		}
+		$auth = Checkflow_Auth::config( $funnel );
+		return isset( $auth['email_policy'] ) && 'discouraged' === $auth['email_policy'] ? 'discouraged' : 'optional';
+	}
+
+	/**
 	 * Save funnel handler.
 	 *
 	 * @return void
@@ -3151,7 +3191,7 @@ class Checkflow_Admin {
 				'mode'                   => isset( $_POST['auth']['mode'] ) ? sanitize_key( wp_unslash( $_POST['auth']['mode'] ) ) : 'guest',
 				'providers'              => isset( $_POST['auth']['providers'] ) ? array_map( 'sanitize_key', (array) wp_unslash( $_POST['auth']['providers'] ) ) : array(),
 				'require_verified_phone' => ! empty( $_POST['auth']['require_verified_phone'] ) ? 1 : 0,
-				'email_policy'           => isset( $_POST['auth']['email_policy'] ) ? sanitize_key( wp_unslash( $_POST['auth']['email_policy'] ) ) : 'optional',
+				'email_policy'           => self::parse_email_policy( $id ),
 			),
 		);
 
