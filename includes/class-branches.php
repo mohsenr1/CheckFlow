@@ -424,6 +424,24 @@ class Checkflow_Branches {
 	}
 
 	/**
+	 * Forget one stored lead-email failure.
+	 *
+	 * @param int $index Position in the stored list, newest first.
+	 * @return bool Whether a failure was removed.
+	 */
+	public static function forget_failed_email( $index ) {
+		$index = (int) $index;
+		$rows  = get_option( self::FAILED_EMAILS_OPTION, array() );
+		$rows  = is_array( $rows ) ? array_values( array_filter( $rows, 'is_array' ) ) : array();
+		if ( ! isset( $rows[ $index ] ) ) {
+			return false;
+		}
+		unset( $rows[ $index ] );
+		update_option( self::FAILED_EMAILS_OPTION, array_values( $rows ), false );
+		return true;
+	}
+
+	/**
 	 * Plain-text summary of a submission, used when a branch has no body.
 	 *
 	 * @param Checkflow_Step $step Step.

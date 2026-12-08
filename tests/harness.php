@@ -995,6 +995,19 @@ cf_test_assert( 'erasing removes the stored failed lead', false === strpos( wp_j
 cf_test_assert( 'the erasure reports the stored lead', false !== strpos( implode( ' ', $cf_privacy_erase['messages'] ), 'failed lead' ), implode( ' | ', $cf_privacy_erase['messages'] ) );
 cf_test_assert( 'the policy names the stored failed leads', false !== stripos( Checkflow_Privacy::policy_content(), 'failed lead' ), Checkflow_Privacy::policy_content() );
 
+$cf_forget_one = 'forget-one@example.com';
+$cf_forget_two = 'forget-two@example.com';
+add_filter( 'pre_wp_mail', $cf_mail_fail, 10, 2 );
+Checkflow_Branches::fire( $email_branches[0], $email_step, array( 'email' => $cf_forget_one ) );
+Checkflow_Branches::fire( $email_branches[0], $email_step, array( 'email' => $cf_forget_two ) );
+remove_filter( 'pre_wp_mail', $cf_mail_fail, 10 );
+cf_test_assert( 'stored failures are newest first', $cf_forget_two === Checkflow_Branches::failed_emails()[0]['data']['email'], wp_json_encode( Checkflow_Branches::failed_emails() ) );
+cf_test_assert( 'one stored failure can be forgotten', Checkflow_Branches::forget_failed_email( 0 ) );
+$cf_after_forget = wp_json_encode( Checkflow_Branches::failed_emails() );
+cf_test_assert( 'forgetting a stored failure keeps the others', false === strpos( $cf_after_forget, $cf_forget_two ) && false !== strpos( $cf_after_forget, $cf_forget_one ), $cf_after_forget );
+cf_test_assert( 'forgetting a missing failure changes nothing', ! Checkflow_Branches::forget_failed_email( 99 ) );
+Checkflow_Branches::clear_failed_emails();
+
 // ---------------------------------------------------------------------------
 // 10. Add-on step types and self-stopping experiments (phase 3 API).
 // ---------------------------------------------------------------------------
