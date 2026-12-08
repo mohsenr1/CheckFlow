@@ -257,15 +257,15 @@ class Checkflow_Admin {
 		<div class="wrap checkflow-admin">
 			<h1 class="checkflow-title">
 				<span class="dashicons dashicons-networking" aria-hidden="true"></span>
-				<?php esc_html_e( 'Checkout funnels', 'checkflow' ); ?>
+				<?php esc_html_e( 'Funnels', 'checkflow' ); ?>
 				<a href="<?php echo esc_url( checkflow_admin_url( array( 'view' => 'edit' ) ) ); ?>" class="page-title-action"><?php esc_html_e( 'Add funnel', 'checkflow' ); ?></a>
 			</h1>
-			<p class="description"><?php esc_html_e( 'A funnel is a journey: cart → checkout → thank you, with optional offer steps. Assign any page built with any builder to a step, or let Checkflow render it.', 'checkflow' ); ?></p>
+			<p class="description"><?php esc_html_e( 'A funnel is a journey of steps: a landing page and form, or cart → checkout → thank you, with optional offer steps. Assign any page built with any builder to a step, or let Checkflow render it.', 'checkflow' ); ?></p>
 
 			<?php if ( empty( $funnels ) ) : ?>
 				<div class="checkflow-empty">
 					<span class="dashicons dashicons-plus-alt" aria-hidden="true"></span>
-					<p><?php esc_html_e( 'No funnels yet. Create your first one to take over checkout.', 'checkflow' ); ?></p>
+					<p><?php esc_html_e( 'No funnels yet. Create your first one to build a journey.', 'checkflow' ); ?></p>
 				</div>
 			<?php else : ?>
 				<table class="widefat striped checkflow-table">
@@ -306,7 +306,7 @@ class Checkflow_Admin {
 
 			<div class="checkflow-card">
 				<h2><span class="dashicons dashicons-layout" aria-hidden="true"></span> <?php esc_html_e( 'Start from a template', 'checkflow' ); ?></h2>
-				<p class="description"><?php esc_html_e( 'Each template creates a new draft funnel with its steps, copy and settings already in place. Nothing goes live until you publish it and give it the checkout override.', 'checkflow' ); ?></p>
+				<p class="description"><?php esc_html_e( 'Each template creates a new draft funnel with its steps, copy and settings already in place. Nothing goes live until you publish it; a checkout funnel also needs the checkout override.', 'checkflow' ); ?></p>
 				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 					<?php wp_nonce_field( 'checkflow_import_funnel' ); ?>
 					<input type="hidden" name="action" value="checkflow_import_funnel">
@@ -412,7 +412,7 @@ class Checkflow_Admin {
 		<div class="wrap checkflow-admin checkflow-journey" id="checkflow-journey">
 			<div class="checkflow-journey__top">
 				<a class="checkflow-journey__back" href="<?php echo esc_url( checkflow_admin_url() ); ?>">&larr; <?php esc_html_e( 'All funnels', 'checkflow' ); ?></a>
-				<span class="checkflow-journey__crumb"><?php esc_html_e( 'Checkout funnels', 'checkflow' ); ?></span>
+				<span class="checkflow-journey__crumb"><?php esc_html_e( 'Funnel editor', 'checkflow' ); ?></span>
 			</div>
 
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="checkflow-journey__form" id="checkflow-editor" data-journey-form>
@@ -428,7 +428,7 @@ class Checkflow_Admin {
 							<span class="checkflow-pill checkflow-pill--<?php echo esc_attr( $funnel ? $funnel->status : 'draft' ); ?>"><?php echo esc_html( $funnel ? ucfirst( $funnel->status ) : __( 'Draft', 'checkflow' ) ); ?></span>
 							<?php if ( $takeover ) : ?>
 								<span class="checkflow-pill checkflow-pill--override"><span class="dashicons dashicons-yes-alt" aria-hidden="true"></span> <?php esc_html_e( 'Controls WooCommerce checkout', 'checkflow' ); ?></span>
-							<?php else : ?>
+							<?php elseif ( $has_checkout_flow ) : ?>
 								<span class="checkflow-pill checkflow-pill--muted"><?php esc_html_e( 'WooCommerce checkout unchanged', 'checkflow' ); ?></span>
 							<?php endif; ?>
 							<span class="checkflow-savestate" data-save-state data-state="saved" aria-live="polite"><?php esc_html_e( 'Saved', 'checkflow' ); ?></span>
@@ -445,10 +445,14 @@ class Checkflow_Admin {
 					<?php
 					if ( $live && $takeover ) {
 						esc_html_e( 'This funnel is live: saving applies to the WooCommerce checkout immediately.', 'checkflow' );
-					} elseif ( $live ) {
+					} elseif ( $live && $has_checkout_flow ) {
 						esc_html_e( 'This funnel is active but does not replace WooCommerce checkout. Saving updates the funnel only.', 'checkflow' );
-					} else {
+					} elseif ( $live ) {
+						esc_html_e( 'This funnel is live. Saving updates the funnel only.', 'checkflow' );
+					} elseif ( $has_checkout_flow ) {
 						esc_html_e( 'This funnel is not live. Saving stores your changes without touching checkout.', 'checkflow' );
+					} else {
+						esc_html_e( 'This funnel is not live. Saving stores your changes.', 'checkflow' );
 					}
 					?>
 				</p>
@@ -606,9 +610,15 @@ class Checkflow_Admin {
 									<?php echo self::step_select( 'entry_step', $entry, __( '— First step in the list —', 'checkflow' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 								</label>
 							</div>
-							<p class="description"><?php esc_html_e( 'The slug is the address of the funnel (/slug/). When several active funnels are live, the lowest priority number wins the checkout takeover.', 'checkflow' ); ?></p>
+							<?php if ( $has_checkout_flow ) : ?>
+								<p class="description"><?php esc_html_e( 'The slug is the address of the funnel (/slug/). When several active funnels are live, the lowest priority number wins the checkout takeover.', 'checkflow' ); ?></p>
+							<?php else : ?>
+								<p class="description"><?php esc_html_e( 'The slug is the address of the funnel (/slug/).', 'checkflow' ); ?></p>
+							<?php endif; ?>
+							<label class="checkflow-switch"><input type="checkbox" name="settings[progress]" value="1" <?php checked( $funnel ? $funnel->setting( 'progress', 1 ) : 1 ); ?>><span></span><?php esc_html_e( 'Show the journey progress bar', 'checkflow' ); ?></label>
 						</div>
 
+						<?php if ( $has_checkout_flow ) : ?>
 						<div class="checkflow-card">
 							<h2><span class="dashicons dashicons-cart" aria-hidden="true"></span> <?php esc_html_e( 'WooCommerce cart & checkout', 'checkflow' ); ?></h2>
 							<p class="checkflow-takeoverstate">
@@ -643,34 +653,38 @@ class Checkflow_Admin {
 								</label>
 							<?php endif; ?>
 							<label class="checkflow-switch"><input type="checkbox" name="settings[override_cart]" value="1" <?php checked( $cart_takeover ); ?>><span></span><?php esc_html_e( 'Replace the WooCommerce cart page too', 'checkflow' ); ?></label>
-							<label class="checkflow-switch"><input type="checkbox" name="settings[progress]" value="1" <?php checked( $funnel ? $funnel->setting( 'progress', 1 ) : 1 ); ?>><span></span><?php esc_html_e( 'Show the journey progress bar', 'checkflow' ); ?></label>
 						</div>
+						<?php endif; ?>
 
 						<div class="checkflow-card">
 							<h2><span class="dashicons dashicons-lock" aria-hidden="true"></span> <?php esc_html_e( 'Customer sign-in', 'checkflow' ); ?></h2>
 							<div class="checkflow-grid">
 								<label><?php esc_html_e( 'Shoppers may', 'checkflow' ); ?>
 									<select name="auth[mode]">
-										<option value="guest" <?php selected( $auth['mode'], 'guest' ); ?>><?php esc_html_e( 'Guest checkout', 'checkflow' ); ?></option>
+										<option value="guest" <?php selected( $auth['mode'], 'guest' ); ?>><?php esc_html_e( 'Guests continue without signing in', 'checkflow' ); ?></option>
 										<option value="optional" <?php selected( $auth['mode'], 'optional' ); ?>><?php esc_html_e( 'Offer sign-in, guests still allowed', 'checkflow' ); ?></option>
-										<option value="required" <?php selected( $auth['mode'], 'required' ); ?>><?php esc_html_e( 'Require sign-in before checkout', 'checkflow' ); ?></option>
+										<option value="required" <?php selected( $auth['mode'], 'required' ); ?>><?php esc_html_e( 'Require sign-in first', 'checkflow' ); ?></option>
 									</select>
 								</label>
-								<label><?php esc_html_e( 'Email at checkout', 'checkflow' ); ?>
-									<select name="auth[email_policy]">
-										<option value="optional" <?php selected( $auth['email_policy'], 'optional' ); ?>><?php esc_html_e( 'Ask for an email address', 'checkflow' ); ?></option>
-										<option value="discouraged" <?php selected( $auth['email_policy'], 'discouraged' ); ?>><?php esc_html_e( 'Hide the email field, generate an address', 'checkflow' ); ?></option>
-									</select>
-								</label>
+								<?php if ( $has_checkout_flow ) : ?>
+									<label><?php esc_html_e( 'Email at checkout', 'checkflow' ); ?>
+										<select name="auth[email_policy]">
+											<option value="optional" <?php selected( $auth['email_policy'], 'optional' ); ?>><?php esc_html_e( 'Ask for an email address', 'checkflow' ); ?></option>
+											<option value="discouraged" <?php selected( $auth['email_policy'], 'discouraged' ); ?>><?php esc_html_e( 'Hide the email field, generate an address', 'checkflow' ); ?></option>
+										</select>
+									</label>
+								<?php endif; ?>
 							</div>
-							<p class="checkflow-guidance">
-								<span class="dashicons dashicons-info-outline" aria-hidden="true"></span>
-								<span>
-									<?php esc_html_e( 'The Checkout step’s own email field settings run first. This policy only fills in an address when the checkout submitted none: it uses the phone number, or “guest” plus random digits, followed by the guest email domain in Checkflow → Settings. Order emails and account mail then go to that generated address, so the shopper never receives them. If you hide the email field on the checkout step but keep “Ask for an email address” here, no address is generated and WooCommerce rejects the order for a missing email.', 'checkflow' ); ?>
-								</span>
-							</p>
+							<?php if ( $has_checkout_flow ) : ?>
+								<p class="checkflow-guidance">
+									<span class="dashicons dashicons-info-outline" aria-hidden="true"></span>
+									<span>
+										<?php esc_html_e( 'The Checkout step’s own email field settings run first. This policy only fills in an address when the checkout submitted none: it uses the phone number, or “guest” plus random digits, followed by the guest email domain in Checkflow → Settings. Order emails and account mail then go to that generated address, so the shopper never receives them. If you hide the email field on the checkout step but keep “Ask for an email address” here, no address is generated and WooCommerce rejects the order for a missing email.', 'checkflow' ); ?>
+									</span>
+								</p>
+							<?php endif; ?>
 							<?php if ( $is_login_wall ) : ?>
-								<p class="description"><?php esc_html_e( 'Right now shoppers must sign in before they reach the checkout step, so the journey starts at the sign-in screen.', 'checkflow' ); ?></p>
+								<p class="description"><?php esc_html_e( 'Right now shoppers must sign in first, so the journey starts at the sign-in screen.', 'checkflow' ); ?></p>
 							<?php endif; ?>
 							<p class="checkflow-label"><?php esc_html_e( 'Sign-in methods', 'checkflow' ); ?></p>
 							<div class="checkflow-providers">
