@@ -1080,3 +1080,11 @@ point, with the first answer focused. Escape or a click outside closes it.
 `render()` closes it too, so a redraw never leaves a stale menu on the diagram.
 Its strings are localized with the rest of the diagram's copy, and the help
 text above the canvas names both answers.
+
+0.10.31 gives the keyboard path the same choice. Pressing Enter on a step and
+Enter on a later one used to call `setNext()` straight away, so a keyboard user
+could still orphan the steps between. The keyboard link now runs the same
+`chainBetween()` test and opens the same dialog, placed at the target step and
+with the first answer focused; Escape puts focus back on the target step, and
+“Make it the next step” returns focus there after the redraw. A target with
+nothing in between still links at once, so the quick path stays quick.

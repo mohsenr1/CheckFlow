@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.10.30
+Stable tag: 0.10.31
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -70,6 +70,9 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.31 =
+* Fix: the keyboard link no longer overwrites the next step and orphans the steps in between. Pressing Enter on a step and then Enter on a later step opens the same “next step or skip” choice the mouse drop gives, with focus on the first answer; Escape closes it and puts focus back on the target step. A target with nothing in between still links straight away, and the diagram's help text says so.
 
 = 0.10.30 =
 * Feature: a link dropped on a step further down the journey now asks what the merchant means instead of silently linking past the steps between. “Make it the next step” links the two steps directly, and “Skip “X” when a rule matches” opens the skipped step's Conditions with a new skip rule, so the bypass the diagram already draws is written as `skip_conditions` from the diagram itself. Steps between the two ends are found by walking the saved next step (or the list order when none is set).

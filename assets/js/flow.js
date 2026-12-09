@@ -562,16 +562,25 @@
 		return current === to ? between : [];
 	}
 
-	function closeChoice() {
+	function closeChoice( focusBack ) {
+		var id = choice && choice.focusId;
 		if ( choice && choice.parentNode ) {
 			choice.parentNode.removeChild( choice );
 		}
 		choice = null;
+		if ( focusBack && id ) {
+			var node = flow.querySelector( '.checkflow-flow__node[data-id="' + id + '"]' );
+			if ( node && node.focus ) {
+				node.focus();
+			}
+		}
 	}
 
-	// Dropping a link on a step further down the chain would orphan what sits
-	// between, so the drop asks which of the two links the merchant means.
-	function offerChoice( event, from, to, between ) {
+	// A link that would orphan the steps between its ends asks which of the
+	// two links the merchant means. The pointer drop and the keyboard link
+	// both come here; `point` is where the box opens, `restore` is the node to
+	// focus back on when the link is made from the keyboard.
+	function offerChoice( point, from, to, between, restore ) {
 		closeChoice();
 		var skipped = between[ 0 ];
 		var box = document.createElement( 'div' );
@@ -612,12 +621,20 @@
 			}
 			setNext( from.id, to.id );
 			render();
+			if ( restore ) {
+				var back = flow.querySelector( '.checkflow-flow__node[data-id="' + restore + '"]' );
+				if ( back && back.focus ) {
+					back.focus();
+				}
+				status( i18n.linked || 'Linked. Save the funnel to keep it.' );
+			}
 		} );
 
 		var rect = flow.getBoundingClientRect();
-		box.style.left = Math.max( 8, Math.min( rect.width - 280, event.clientX - rect.left ) ) + 'px';
-		box.style.top = Math.max( 8, event.clientY - rect.top + 12 ) + 'px';
+		box.style.left = Math.max( 8, Math.min( rect.width - 280, point.clientX - rect.left ) ) + 'px';
+		box.style.top = Math.max( 8, point.clientY - rect.top + 12 ) + 'px';
 		flow.appendChild( box );
+		box.focusId = restore || null;
 		choice = box;
 		if ( direct.focus ) {
 			direct.focus();
@@ -801,8 +818,10 @@
 		region.textContent = message;
 	}
 
-	// Keyboard path for the same two actions the mouse has: links are made by
-	// pressing Enter on a step and Enter on the target, and removed with Delete.
+	// Keyboard path for the same actions the mouse has: links are made by
+	// pressing Enter on a step and Enter on the target, and removed with
+	// Delete. A target further down the chain opens the same choice the drop
+	// does, so the keyboard cannot orphan the steps between either.
 	var keyboardFrom = null;
 	flow.addEventListener( 'keydown', function ( event ) {
 		var g = event.target.closest ? event.target.closest( '.checkflow-flow__node' ) : null;
@@ -812,6 +831,9 @@
 		var id = g.getAttribute( 'data-id' );
 
 		if ( 'Escape' === event.key ) {
+			if ( keyboardFrom && keyboardFrom.group ) {
+				keyboardFrom.group.classList.remove( 'is-linking' );
+			}
 			keyboardFrom = null;
 			status( '' );
 			return;
@@ -840,21 +862,45 @@
 		event.preventDefault();
 
 		if ( ! keyboardFrom ) {
-			keyboardFrom = id;
+			keyboardFrom = { id: id, group: g };
 			g.classList.add( 'is-linking' );
 			status( i18n.linkStart || 'Choose the step that follows, then press Enter.' );
 			return;
 		}
 
-		if ( keyboardFrom === id ) {
+		if ( keyboardFrom.id === id ) {
+			keyboardFrom.group.classList.remove( 'is-linking' );
 			keyboardFrom = null;
-			g.classList.remove( 'is-linking' );
 			status( '' );
 			return;
 		}
 
-		setNext( keyboardFrom, id );
+		var from = null;
+		var to = null;
+		nodes.forEach( function ( node ) {
+			if ( node.id === keyboardFrom.id ) {
+				from = node;
+			}
+			if ( node.id === id ) {
+				to = node;
+			}
+		} );
+		if ( keyboardFrom.group ) {
+			keyboardFrom.group.classList.remove( 'is-linking' );
+		}
 		keyboardFrom = null;
+		if ( ! from || ! to ) {
+			return;
+		}
+
+		var between = chainBetween( from, to );
+		if ( between.length ) {
+			var rect = g.getBoundingClientRect();
+			offerChoice( { clientX: rect.left + 24, clientY: rect.top + 16 }, from, to, between, to.id );
+			return;
+		}
+
+		setNext( from.id, to.id );
 		status( i18n.linked || 'Linked. Save the funnel to keep it.' );
 		render();
 	} );
@@ -892,7 +938,7 @@
 	document.addEventListener( 'keydown', function ( event ) {
 		if ( choice && 'Escape' === event.key ) {
 			event.stopPropagation();
-			closeChoice();
+			closeChoice( true );
 		}
 	}, true );
 

@@ -736,7 +736,7 @@ class Checkflow_Admin {
 									<button type="button" class="button" data-flow-action="layout"><?php esc_html_e( 'Auto-arrange', 'checkflow' ); ?></button>
 									<button type="button" class="button" data-flow-action="add"><?php esc_html_e( 'Add step', 'checkflow' ); ?></button>
 									<button type="button" class="button" data-journey-nav="journey"><?php esc_html_e( 'Back to journey', 'checkflow' ); ?></button>
-									<span class="description"><?php esc_html_e( 'Drag a step to move it on the diagram; its position is layout only. Drag from its dot onto another step to change what comes next; drop it on a later step to choose between taking that link past the steps in between and skipping one when a rule matches. Double-click a link to remove it. Keyboard: focus a step and press Enter, then Enter on the step that follows.', 'checkflow' ); ?></span>
+									<span class="description"><?php esc_html_e( 'Drag a step to move it on the diagram; its position is layout only. Drag from its dot onto another step to change what comes next; drop it on a later step to choose between taking that link past the steps in between and skipping one when a rule matches. Double-click a link to remove it. Keyboard: focus a step and press Enter, then Enter on the step that follows; a step further down opens the same choice.', 'checkflow' ); ?></span>
 								</div>
 							</div>
 							<div class="checkflow-flow" id="checkflow-flow" tabindex="0" role="application" aria-label="<?php esc_attr_e( 'Funnel flow diagram', 'checkflow' ); ?>"></div>
