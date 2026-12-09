@@ -1173,6 +1173,23 @@ remove_filter( 'pre_wp_mail', $cf_partial_fail, 10 );
 $cf_partial_rows = Checkflow_Branches::failed_emails();
 cf_test_assert( 'a partially delivered resend reports the failure', is_wp_error( $cf_partial ) && false !== strpos( $cf_partial->get_error_message(), 'two@example.com' ), is_wp_error( $cf_partial ) ? $cf_partial->get_error_message() : 'no error' );
 cf_test_assert( 'a partially delivered resend keeps only the failed address', 1 === count( $cf_partial_rows ) && 'two@example.com' === $cf_partial_rows[0]['to'], wp_json_encode( $cf_partial_rows ) );
+cf_test_assert( 'a partially delivered resend replaces the old error', isset( $cf_partial_rows[0]['error'] ) && false !== strpos( $cf_partial_rows[0]['error'], 'Resend failed for two@example.com' ) && false === strpos( $cf_partial_rows[0]['error'], 'one@example.com' ), wp_json_encode( $cf_partial_rows ) );
+
+// The Health card must show the narrow row, not the addresses that were
+// already delivered in the same resend.
+wp_set_current_user( 1 );
+ob_start();
+Checkflow_Admin::screen_health();
+$cf_health_html  = ob_get_clean();
+wp_set_current_user( 0 );
+$cf_health_start = strpos( $cf_health_html, 'Failed lead emails' );
+$cf_health_end   = strpos( $cf_health_html, 'Offer charges waiting for Stripe' );
+$cf_health_card  = ( false !== $cf_health_start && false !== $cf_health_end && $cf_health_end > $cf_health_start )
+	? substr( $cf_health_html, $cf_health_start, $cf_health_end - $cf_health_start )
+	: '';
+cf_test_assert( 'the Health card lists the failure that is still waiting', '' !== $cf_health_card && false !== strpos( $cf_health_card, 'two@example.com' ), substr( $cf_health_html, 0, 300 ) );
+cf_test_assert( 'the Health card does not list the address that was delivered', false === strpos( $cf_health_card, 'one@example.com' ), $cf_health_card );
+cf_test_assert( 'the Health card shows the new resend error', false !== strpos( $cf_health_card, 'Resend failed for two@example.com' ), $cf_health_card );
 
 $cf_send_all = function () {
 	return true;
@@ -1181,6 +1198,31 @@ add_filter( 'pre_wp_mail', $cf_send_all, 10, 2 );
 $cf_partial_retry = Checkflow_Branches::resend_failed_email( 0 );
 remove_filter( 'pre_wp_mail', $cf_send_all, 10 );
 cf_test_assert( 'the failed address can be resent on its own', true === $cf_partial_retry && 0 === count( Checkflow_Branches::failed_emails() ), wp_json_encode( Checkflow_Branches::failed_emails() ) );
+
+// Three recipients with only the middle one failing must narrow to that one
+// address, with nothing of the two delivered addresses left in the row.
+$cf_three_to = function ( $email ) {
+	$email['to'] = array( 'one@example.com', 'two@example.com', 'three@example.com' );
+	return $email;
+};
+add_filter( 'checkflow_branch_email', $cf_three_to );
+add_filter( 'pre_wp_mail', $cf_mail_fail, 10, 2 );
+Checkflow_Branches::fire( $email_branches[0], $email_step, array( 'email' => 'three@example.com' ) );
+remove_filter( 'pre_wp_mail', $cf_mail_fail, 10 );
+remove_filter( 'checkflow_branch_email', $cf_three_to );
+$cf_three_fail = function ( $return, $atts ) {
+	return 'two@example.com' !== $atts['to'];
+};
+add_filter( 'pre_wp_mail', $cf_three_fail, 10, 2 );
+Checkflow_Branches::resend_failed_email( 0 );
+remove_filter( 'pre_wp_mail', $cf_three_fail, 10 );
+$cf_three_rows = Checkflow_Branches::failed_emails();
+cf_test_eq( 'a three-address resend keeps only the middle failure', isset( $cf_three_rows[0]['to'] ) ? $cf_three_rows[0]['to'] : '', 'two@example.com' );
+cf_test_assert(
+	'a three-address resend names only the failed address in the new error',
+	isset( $cf_three_rows[0]['error'] ) && false !== strpos( $cf_three_rows[0]['error'], 'two@example.com' ) && false === strpos( $cf_three_rows[0]['error'], 'one@example.com' ) && false === strpos( $cf_three_rows[0]['error'], 'three@example.com' ),
+	wp_json_encode( $cf_three_rows )
+);
 Checkflow_Branches::clear_failed_emails();
 
 // ---------------------------------------------------------------------------
