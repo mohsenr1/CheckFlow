@@ -305,7 +305,8 @@
 				c2x: tcx,
 				c2y: floor,
 				x2: tcx,
-				y2: to.position.y + th
+				y2: to.position.y + th,
+				back: true
 			};
 		}
 
@@ -431,9 +432,10 @@
 			}
 
 			if ( target && target !== node ) {
+				var geo = edgeGeometry( node, target );
 				var path = el( 'path', {
 					d: edgePath( node, target ),
-					class: 'checkflow-flow__edge' + ( node.next ? '' : ' is-implicit' ),
+					class: 'checkflow-flow__edge' + ( node.next ? '' : ' is-implicit' ) + ( geo.back ? ' is-back' : '' ),
 					'marker-end': 'url(#checkflow-flow-arrow)'
 				} );
 				if ( node.next ) {
@@ -443,6 +445,15 @@
 					edges.appendChild( path );
 				} else {
 					implicit.appendChild( path );
+				}
+
+				// A line that runs back under the row would otherwise only say
+				// “these two are connected”; the label says which way it goes.
+				if ( geo.back ) {
+					var mid = edgeMidpoint( geo );
+					( node.next ? edges : implicit ).appendChild(
+						label( mid.x, mid.y + 14, fill( i18n.backTo || 'Back to %s', target.title ), 'checkflow-flow__edge-label is-back' )
+					);
 				}
 			}
 

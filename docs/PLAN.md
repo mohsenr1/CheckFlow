@@ -1185,4 +1185,6 @@ Four changes make it a map of the journey.
   its hook line already say it).
 
 The mouse, the keyboard and the drop choice work as before; the entry marker
-is read-only.
+is read-only. A link that points back to an earlier step is drawn below the
+row with “Back to …” under it (0.10.35): the curve alone could be read in the
+wrong direction, or as a link with no relation behind it.

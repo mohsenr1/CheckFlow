@@ -167,6 +167,7 @@ class Checkflow_Admin {
 					'end'          => __( 'End of the journey', 'checkflow' ),
 					'nextSet'      => __( 'Next: %s', 'checkflow' ),
 					'nextList'     => __( 'Next in list: %s', 'checkflow' ),
+					'backTo'       => __( 'Back to %s', 'checkflow' ),
 					'missingNext'  => __( 'Next: missing step “%s”', 'checkflow' ),
 					'notReached'   => __( 'Not reached from the start step.', 'checkflow' ),
 					'notReachedShort' => __( 'Not reached from start', 'checkflow' ),
