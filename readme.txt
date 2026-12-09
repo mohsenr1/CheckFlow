@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.10.28
+Stable tag: 0.10.29
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -70,6 +70,9 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.29 =
+* Fix: in a narrow admin panel the Journey / Funnel settings tab row no longer overlaps itself. The tabs sit 11px below their own box to land on the rule, so a wrapped line of tools had no room and crossed the tabs; the row now keeps that much extra space between wrapped lines, and the tabs themselves can wrap instead of overflowing on a very narrow screen.
 
 = 0.10.28 =
 * Fix: step settings follow the same rule as funnel settings. Saving a step now starts from its stored settings and overwrites only the keys the step card owns (content, routing, conditions, rules, bumps, offers, forms, branches and custom code), so a key added by a newer version, an import or a template is no longer dropped when the step is rebuilt. Steps are matched by step key, as before; a step whose key or type changes keeps its unknown keys without changing its rendered ones.
