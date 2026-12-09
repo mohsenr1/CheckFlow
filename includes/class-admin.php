@@ -3204,21 +3204,29 @@ class Checkflow_Admin {
 		}
 		check_admin_referer( 'checkflow_save_funnel' );
 
-		$id       = isset( $_POST['funnel_id'] ) ? (int) $_POST['funnel_id'] : 0;
-		$errors   = array();
-		$settings = array(
-			'override_checkout' => self::parse_switch( $id, 'override_checkout' ),
-			'override_cart'     => self::parse_switch( $id, 'override_cart' ),
-			'progress'          => self::parse_switch( $id, 'progress' ),
-			'entry_step'        => isset( $_POST['entry_step'] ) ? sanitize_key( wp_unslash( $_POST['entry_step'] ) ) : '',
-			'flow_layout'       => self::parse_flow_layout( isset( $_POST['flow_layout'] ) ? wp_unslash( $_POST['flow_layout'] ) : '' ), // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-			'auth'              => array(
-				'mode'                   => isset( $_POST['auth']['mode'] ) ? sanitize_key( wp_unslash( $_POST['auth']['mode'] ) ) : 'guest',
-				'providers'              => isset( $_POST['auth']['providers'] ) ? array_map( 'sanitize_key', (array) wp_unslash( $_POST['auth']['providers'] ) ) : array(),
-				'require_verified_phone' => ! empty( $_POST['auth']['require_verified_phone'] ) ? 1 : 0,
-				'email_policy'           => self::parse_email_policy( $id ),
-			),
-		);
+		$id     = isset( $_POST['funnel_id'] ) ? (int) $_POST['funnel_id'] : 0;
+		$errors = array();
+
+		// This editor owns a fixed set of keys, but a stored funnel can hold
+		// more: a setting written by a newer version, an imported funnel or a
+		// template. Start from what is stored and overwrite only the keys this
+		// screen renders, so an unrelated save never drops a key it cannot see.
+		$stored   = $id ? Checkflow_Repository::get( $id ) : null;
+		$settings = $stored && is_array( $stored->settings ) ? $stored->settings : array();
+		$auth     = isset( $settings['auth'] ) && is_array( $settings['auth'] ) ? $settings['auth'] : array();
+
+		$settings['override_checkout'] = self::parse_switch( $id, 'override_checkout' );
+		$settings['override_cart']     = self::parse_switch( $id, 'override_cart' );
+		$settings['progress']          = self::parse_switch( $id, 'progress' );
+		$settings['entry_step']        = isset( $_POST['entry_step'] ) ? sanitize_key( wp_unslash( $_POST['entry_step'] ) ) : '';
+		$settings['flow_layout']       = self::parse_flow_layout( isset( $_POST['flow_layout'] ) ? wp_unslash( $_POST['flow_layout'] ) : '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+
+		$auth['mode']                   = isset( $_POST['auth']['mode'] ) ? sanitize_key( wp_unslash( $_POST['auth']['mode'] ) ) : 'guest';
+		$auth['providers']              = isset( $_POST['auth']['providers'] ) ? array_map( 'sanitize_key', (array) wp_unslash( $_POST['auth']['providers'] ) ) : array();
+		$auth['require_verified_phone'] = ! empty( $_POST['auth']['require_verified_phone'] ) ? 1 : 0;
+		$auth['email_policy']           = self::parse_email_policy( $id );
+
+		$settings['auth'] = $auth;
 
 		// Taking the checkout takeover from another funnel is a deliberate
 		// action, not a side effect of saving: it needs the box in Funnel

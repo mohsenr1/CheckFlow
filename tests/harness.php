@@ -2708,6 +2708,52 @@ $cf_checkout_reloaded = Checkflow_Repository::get( $cf_save_checkout_id );
 $cf_checkout_auth     = $cf_checkout_reloaded ? $cf_checkout_reloaded->setting( 'auth', array() ) : array();
 cf_test_eq( 'removing the checkout step keeps the saved email policy', isset( $cf_checkout_auth['email_policy'] ) ? $cf_checkout_auth['email_policy'] : 'missing', 'discouraged' );
 
+// A key this editor does not render - written by a newer version, an import
+// or a template - must survive a save that cannot see it, while the keys the
+// editor does render are still overwritten.
+$cf_future_id = Checkflow_Repository::save(
+	array(
+		'name'     => 'Future settings funnel',
+		'slug'     => 'future-' . wp_rand( 1000, 9999 ),
+		'status'   => 'draft',
+		'settings' => array(
+			'progress'            => 1,
+			'entry_step'          => 'home',
+			'override_cart'       => 0,
+			'future_loyalty_mode' => 'points',
+			'future_schedule'     => array( 'from' => '2027-01-01', 'to' => '2027-02-01' ),
+			'auth'                => array(
+				'mode'                   => 'guest',
+				'providers'              => array(),
+				'require_verified_phone' => 0,
+				'email_policy'           => 'optional',
+				'future_sso_realm'       => 'store-1',
+			),
+		),
+	)
+);
+Checkflow_Repository::save_steps( $cf_future_id, array( array( 'key' => 'home', 'type' => 'custom', 'title' => 'Home', 'settings' => array() ) ) );
+$cf_save_funnel(
+	$cf_future_id,
+	array(
+		'settings'   => array( 'progress' => '0', 'override_checkout' => '0', 'override_cart' => '0' ),
+		'entry_step' => 'home',
+		'auth'       => array( 'mode' => 'optional', 'providers' => array( 'password' ), 'require_verified_phone' => '1', 'email_policy' => 'optional' ),
+		'steps'      => array( 'home' => array( 'key' => 'home', 'type' => 'custom', 'title' => 'Home', 'variants' => array() ) ),
+	)
+);
+$cf_future          = Checkflow_Repository::get( $cf_future_id );
+$cf_future_settings = $cf_future && is_array( $cf_future->settings ) ? $cf_future->settings : array();
+$cf_future_auth     = isset( $cf_future_settings['auth'] ) && is_array( $cf_future_settings['auth'] ) ? $cf_future_settings['auth'] : array();
+cf_test_eq( 'a real save keeps a setting the editor does not render', isset( $cf_future_settings['future_loyalty_mode'] ) ? (string) $cf_future_settings['future_loyalty_mode'] : 'missing', 'points' );
+cf_test_eq( 'a real save keeps a nested setting the editor does not render', isset( $cf_future_settings['future_schedule']['from'] ) ? (string) $cf_future_settings['future_schedule']['from'] : 'missing', '2027-01-01' );
+cf_test_eq( 'a real save keeps a sign-in setting the editor does not render', isset( $cf_future_auth['future_sso_realm'] ) ? (string) $cf_future_auth['future_sso_realm'] : 'missing', 'store-1' );
+cf_test_eq( 'a real save still overwrites a rendered switch', isset( $cf_future_settings['progress'] ) ? (string) $cf_future_settings['progress'] : 'missing', '0' );
+cf_test_eq( 'a real save still overwrites the rendered sign-in mode', isset( $cf_future_auth['mode'] ) ? (string) $cf_future_auth['mode'] : 'missing', 'optional' );
+cf_test_eq( 'a real save still overwrites the rendered sign-in providers', isset( $cf_future_auth['providers'] ) ? implode( ',', (array) $cf_future_auth['providers'] ) : 'missing', 'password' );
+cf_test_eq( 'a real save keeps the entry step it was given', isset( $cf_future_settings['entry_step'] ) ? (string) $cf_future_settings['entry_step'] : 'missing', 'home' );
+Checkflow_Repository::delete( $cf_future_id );
+
 Checkflow_Repository::delete( $cf_save_policy_id );
 Checkflow_Repository::delete( $cf_save_checkout_id );
 wp_set_current_user( 0 );
