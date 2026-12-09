@@ -843,6 +843,108 @@
 		} );
 	}
 
+	// Apple Pay, Google Pay, Link, PayPal and Amazon Pay buttons come from the
+	// payment plugin and land wherever it hooks them: usually low in the
+	// payment box, at whatever width the gateway picked. This moves the first
+	// wallet block to the top of the checkout step, one full-width button per
+	// row, so a phone shows them first and a long wallet name is not cut off.
+	var expressSelectors = [
+		'#wc-stripe-payment-request-wrapper',
+		'#wc-stripe-express-checkout-element',
+		'.wc-stripe-payment-request-wrapper',
+		'.wc-stripe-express-checkout',
+		'#wcpay-express-checkout-element',
+		'.wcpay-express-checkout-wrapper',
+		'#ppc-button-ppcp-gateway-container',
+		'.ppc-button-wrapper',
+		'#pay_with_amazon'
+	].join( ',' );
+
+	function initExpressLayout() {
+		if ( ! data.isCheckout ) {
+			return;
+		}
+		var checkout = document.querySelector( '.checkflow-checkout' );
+		if ( ! checkout ) {
+			return;
+		}
+		var form = checkout.querySelector( 'form.checkout, form.woocommerce-checkout' );
+		if ( ! form ) {
+			return;
+		}
+
+		function slot() {
+			return checkout.querySelector( '[data-checkflow-express]' );
+		}
+
+		// WooCommerce rebuilds the payment box after every checkout update, so
+		// a fresh wallet block can arrive while an older one already sits on
+		// top. The fresh one replaces it: it carries the current totals.
+		function adopt() {
+			var blocks = [];
+			try {
+				blocks = Array.prototype.slice.call( checkout.querySelectorAll( expressSelectors ) );
+			} catch ( error ) {
+				return;
+			}
+
+			var held = null;
+			var fresh = null;
+			blocks.forEach( function ( block ) {
+				if ( block.closest( '[data-checkflow-express]' ) ) {
+					held = held || block;
+				} else if ( block.children.length ) {
+					fresh = fresh || block;
+				}
+			} );
+
+			// A gateway fills its container after the page loads; an empty box
+			// would put the heading above nothing.
+			if ( ! fresh || ! fresh.parentNode ) {
+				return;
+			}
+
+			var box = slot();
+			if ( ! box ) {
+				box = document.createElement( 'div' );
+				box.className = 'checkflow-express';
+				box.setAttribute( 'data-checkflow-express', '' );
+
+				var label = document.createElement( 'p' );
+				label.className = 'checkflow-express__label';
+				label.textContent = i18n.expressLabel || 'Express checkout';
+				box.appendChild( label );
+
+				var note = document.createElement( 'p' );
+				note.className = 'checkflow-express__note';
+				note.textContent = i18n.expressNote || 'Or enter your details below.';
+				box.appendChild( note );
+			}
+
+			var note = box.querySelector( '.checkflow-express__note' );
+			box.insertBefore( fresh, note );
+			if ( held && held !== fresh && held.parentNode ) {
+				held.parentNode.removeChild( held );
+			}
+			if ( box.parentNode !== checkout ) {
+				// The shortcode nests the form in its own wrappers, so the block
+				// goes before the top-level child that holds the form.
+				var anchor = form;
+				while ( anchor.parentNode && anchor.parentNode !== checkout ) {
+					anchor = anchor.parentNode;
+				}
+				checkout.insertBefore( box, anchor.parentNode === checkout ? anchor : null );
+			}
+			checkout.classList.add( 'has-express' );
+		}
+
+		adopt();
+		if ( 'MutationObserver' in window ) {
+			var observer = new MutationObserver( adopt );
+			observer.observe( checkout, { childList: true, subtree: true } );
+		}
+	}
+
 	function trackCheckoutStart() {
 		if ( ! data.isCheckout || ! data.rest ) {
 			return;
@@ -864,6 +966,7 @@
 		initFormConditions();
 		initFieldMap();
 		initStepData();
+		initExpressLayout();
 		trackCheckoutStart();
 	} );
 } )();

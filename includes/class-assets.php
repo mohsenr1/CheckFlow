@@ -81,13 +81,15 @@ class Checkflow_Assets {
 					'showIf'      => Checkflow_Forms::conditions( $step ),
 				),
 				'i18n'       => array(
-					'sending'     => __( 'Sending…', 'checkflow' ),
-					'sent'        => __( 'We sent a code to your phone.', 'checkflow' ),
-					'verifying'   => __( 'Verifying…', 'checkflow' ),
-					'error'       => __( 'Something went wrong. Please try again.', 'checkflow' ),
-					'enterCode'   => __( 'Enter the code we sent you.', 'checkflow' ),
-					'codeLabel'   => __( 'Verification code', 'checkflow' ),
-					'resend'      => __( 'Resend code', 'checkflow' ),
+					'sending'      => __( 'Sending…', 'checkflow' ),
+					'sent'         => __( 'We sent a code to your phone.', 'checkflow' ),
+					'verifying'    => __( 'Verifying…', 'checkflow' ),
+					'error'        => __( 'Something went wrong. Please try again.', 'checkflow' ),
+					'enterCode'    => __( 'Enter the code we sent you.', 'checkflow' ),
+					'codeLabel'    => __( 'Verification code', 'checkflow' ),
+					'resend'       => __( 'Resend code', 'checkflow' ),
+					'expressLabel' => __( 'Express checkout', 'checkflow' ),
+					'expressNote'  => __( 'Or enter your details below.', 'checkflow' ),
 				),
 			)
 		);

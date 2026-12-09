@@ -743,7 +743,7 @@ classic checkout, because that API only adds fields (§26).
   declined offer back off the order and shows the shopper a notice; PayPal,
   WooPayments and the other gateways still need their own
   `checkflow_charge_upsell` listener.
-* Apple/Google Pay optimised layouts.
+* ~~Apple/Google Pay optimised layouts~~ — shipped in 0.10.32 (§30).
 * ~~Drag-to-connect on the diagram writing `skip_conditions` directly~~ — shipped in 0.10.30 (§29).
 * ~~Server-side PDF generation~~ — shipped in 0.10.8; Persian and Arabic addresses print shaped and right-to-left since 0.10.9, and since 0.10.10 invisible marks are dropped (tFPDF measured them 65535 units wide, which pushed a line off the page), unprintable glyphs print as `?` and are logged, and pre-shaped input is shaped again.
 
@@ -1088,3 +1088,35 @@ could still orphan the steps between. The keyboard link now runs the same
 with the first answer focused; Escape puts focus back on the target step, and
 “Make it the next step” returns focus there after the redraw. A target with
 nothing in between still links at once, so the quick path stays quick.
+
+## 30. 0.10.32 — phase 4: Apple Pay / Google Pay layouts
+
+Wallet buttons are drawn by the payment plugin, in whatever place it hooks and
+at whatever width it picks. On a phone that often put Apple Pay or Google Pay
+low in the payment box, in a row that squeezed a long label. The funnel
+checkout now moves the first wallet block to the top of the step.
+
+`Checkflow_Assets` still owns the front-end script; `initExpressLayout()` in
+`assets/js/checkflow.js` runs only when `CheckflowData.isCheckout` is true, so
+cart, landing and custom steps are untouched. It looks for the containers the
+gateways use — Stripe's payment-request and express-checkout elements,
+WooPayments' express wrapper, PayPal Payments' button container and Amazon
+Pay (`#pay_with_amazon`) — and adopts the first one that has children.
+
+The block moves into `.checkflow-express`, inserted before the checkout form,
+with an “Express checkout” heading above it and “Or enter your details below.”
+under it. The gateway's element itself is moved, not copied, so its button,
+its iframe and its handlers stay the same; only the place changes. The heading
+and the note are translated, and the gateway's own “OR” divider is hidden
+because the note says the same thing.
+
+CSS gives the block one column, `min-width: 0` and `max-width: 100%` so nothing
+spills off a phone, a 44px minimum touch target on any button inside it (48px
+under 600px), and a 12px gap (10px on a phone). Iframes are capped at the
+column width.
+
+WooCommerce rebuilds the payment box after every checkout update, which can
+bring a second wallet block. A `MutationObserver` on the checkout runs the same
+adoption again; the fresh block replaces the one in the slot, because the fresh
+one carries the current totals. An empty container is left alone, so the
+heading never appears above nothing.

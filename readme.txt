@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.10.31
+Stable tag: 0.10.32
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -16,6 +16,7 @@ Checkflow turns the WooCommerce cart → checkout → thank-you flow into an edi
 * **Steps** — cart, checkout, thank-you, offer (upsell/downsell/cross-sell), login, and fully custom pages.
 * **Any page builder** — assign a page built with Elementor, Divi, Bricks, Gutenberg or anything else to a step, or let Checkflow render it. Shortcodes are available for every part.
 * **Total checkout override** — one funnel at a time replaces the WooCommerce checkout *at the native /checkout/ URL*, while WooCommerce still processes the order and every payment gateway keeps working. Untick the switch to hand checkout back.
+* **Apple Pay and Google Pay first** — the wallet block your gateway renders (Stripe, WooPayments, PayPal, Amazon Pay) moves to the top of the funnel checkout with one full-width button per row, so a phone shows a one-tap payment before the form.
 * **Data-carrying steps** — landing pages, built-in forms and any builder button pass what the shopper entered (GET or POST) into later steps, then branch to another step and/or fire a webhook with the data.
 * **A/B testing** — weighted variants per step with sticky assignment and per-variant conversion statistics.
 * **Self-stopping A/B tests** — once every variant has enough views, the variant that is statistically likely to win is served automatically to visitors who have not seen a variant yet, while returning shoppers keep what they saw; the Statistics screen shows each variant's chance to be best plus whether the step is waiting for a winner or already serving one.
@@ -70,6 +71,9 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.32 =
+* Feature: the checkout step gives Apple Pay, Google Pay, Link, PayPal and Amazon Pay buttons a phone-first layout. The first wallet block a gateway renders (Stripe, WooPayments, PayPal Payments, Amazon Pay) moves to the top of the funnel checkout under an “Express checkout” heading, with one full-width button per row and a 44px touch target (48px on a phone), and its own “OR” divider is dropped. The gateway keeps its button and its handlers; only the place and the width change. A rebuilt payment box replaces the block with the fresh one, so totals stay current.
 
 = 0.10.31 =
 * Fix: the keyboard link no longer overwrites the next step and orphans the steps in between. Pressing Enter on a step and then Enter on a later step opens the same “next step or skip” choice the mouse drop gives, with focus on the first answer; Escape closes it and puts focus back on the target step. A target with nothing in between still links straight away, and the diagram's help text says so.

@@ -633,6 +633,80 @@
 	padding: 16px;
 }
 
+/* Wallet buttons (Apple Pay, Google Pay, Link, PayPal, Amazon Pay) moved to
+   the top of the checkout step: one button per row, full width, never wider
+   than the card. The gateway keeps its own button and its own handlers. */
+.checkflow-express {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 12px;
+	width: 100%;
+	min-width: 0;
+	/* Wide enough for a phone card, and not a 1000px wallet button on a
+	   desktop. */
+	max-width: 480px;
+	margin: 0 0 22px;
+}
+
+.checkflow-express__label {
+	margin: 0;
+	font-size: 14px;
+	font-weight: 600;
+	line-height: 1.3;
+}
+
+.checkflow-express__note {
+	margin: 0;
+	font-size: 13px;
+	line-height: 1.4;
+	text-align: center;
+	color: var(--cf-muted);
+}
+
+.checkflow-express > * {
+	min-width: 0;
+	max-width: 100%;
+}
+
+/* Gateways set inline px widths on their wrappers, their iframes and their
+   buttons; those have to lose to the one-column layout. */
+.checkflow-express iframe,
+.checkflow-express button,
+.checkflow-express [role="button"],
+.checkflow-express [id$="payment-request-wrapper"],
+.checkflow-express [id$="express-checkout-element"],
+.checkflow-express [class*="express-checkout-wrapper"],
+.checkflow-express [class*="payment-request-wrapper"] {
+	width: 100% !important;
+	max-width: 100% !important;
+	box-sizing: border-box;
+}
+
+.checkflow-express button,
+.checkflow-express [role="button"] {
+	min-height: 44px;
+}
+
+/* The gateway's own “OR” divider sits next to the block, and the note above
+   already says what comes next. */
+.checkflow-express .wc-stripe-payment-request-button-separator,
+.checkflow-express .wcpay-payment-request-wrapper__separator,
+.checkflow-express .wcpay-express-checkout__separator {
+	display: none;
+}
+
+@media (max-width: 600px) {
+	.checkflow-express {
+		gap: 10px;
+		margin-bottom: 18px;
+	}
+
+	.checkflow-express button,
+	.checkflow-express [role="button"] {
+		min-height: 48px;
+	}
+}
+
 /* Cart coupon row: WooCommerce floats the input and the button at 48% each,
    which leaves the input at ~80px and clips the placeholder. The selectors
    below match WooCommerce's specificity so the row becomes one inline group. */
