@@ -3287,10 +3287,24 @@ class Checkflow_Admin {
 		$steps  = array();
 		$raw    = isset( $_POST['steps'] ) ? (array) wp_unslash( $_POST['steps'] ) : array();
 
+		// A step can hold settings this editor does not render - a key from a
+		// newer version, an import or a template. Keep them and overwrite only
+		// the keys the step card owns, matched by step key the way save_steps()
+		// matches its rows.
+		$stored_step_settings = array();
+		$stored_funnel        = Checkflow_Repository::get( $funnel_id );
+		if ( $stored_funnel ) {
+			foreach ( $stored_funnel->steps as $stored_step ) {
+				$stored_step_settings[ $stored_step->key ] = is_array( $stored_step->settings ) ? $stored_step->settings : array();
+			}
+		}
+
 		foreach ( $raw as $row ) {
 			if ( ! is_array( $row ) || empty( $row['key'] ) ) {
 				continue;
 			}
+			$step_key      = sanitize_key( $row['key'] );
+			$stored_step   = isset( $stored_step_settings[ $step_key ] ) ? $stored_step_settings[ $step_key ] : array();
 			$step_settings = array(
 				'body'            => isset( $row['body'] ) ? wp_kses_post( $row['body'] ) : '',
 				'hide_default'    => ! empty( $row['hide_default'] ) ? 1 : 0,
@@ -3312,6 +3326,7 @@ class Checkflow_Admin {
 				'custom_css'      => isset( $row['custom_css'] ) ? checkflow_sanitize_css( (string) $row['custom_css'] ) : '', // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 				'custom_js'       => self::parse_custom_js( $row, $errors ),
 			);
+			$step_settings = array_merge( $stored_step, $step_settings );
 
 			foreach ( $step_settings['bumps'] as &$bump ) {
 				if ( isset( $bump['rules'] ) ) {

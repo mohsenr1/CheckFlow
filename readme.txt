@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.10.27
+Stable tag: 0.10.28
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -70,6 +70,9 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.28 =
+* Fix: step settings follow the same rule as funnel settings. Saving a step now starts from its stored settings and overwrites only the keys the step card owns (content, routing, conditions, rules, bumps, offers, forms, branches and custom code), so a key added by a newer version, an import or a template is no longer dropped when the step is rebuilt. Steps are matched by step key, as before; a step whose key or type changes keeps its unknown keys without changing its rendered ones.
 
 = 0.10.27 =
 * Fix: every funnel setting the editor owns now treats a field that is missing from the save as “not on screen” and keeps the stored value, instead of resetting it. The entry step, the flow layout, the sign-in mode and the verified-phone switch all follow the same rule the takeover switches use; the verified-phone switch posts its off state beside the box, and the provider group posts a marker so “no provider ticked” is still saved as none. Stored sign-in settings the editor never shows, such as `auth.message`, also survive a save.

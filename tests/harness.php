@@ -2856,6 +2856,58 @@ cf_test_eq( 'a rendered provider group with nothing ticked stores none', isset( 
 cf_test_eq( 'the verified-phone switch stores off when unticked', isset( $cf_cleared_auth['require_verified_phone'] ) ? (string) $cf_cleared_auth['require_verified_phone'] : 'missing', '0' );
 Checkflow_Repository::delete( $cf_keep_id );
 
+// The same rule for a step: a key the step card does not render survives the
+// save, and the keys it does render are overwritten from the form.
+$cf_step_id = Checkflow_Repository::save(
+	array(
+		'name'     => 'Step settings funnel',
+		'slug'     => 'step-settings-' . wp_rand( 1000, 9999 ),
+		'status'   => 'draft',
+		'settings' => array( 'progress' => 1 ),
+	)
+);
+Checkflow_Repository::save_steps(
+	$cf_step_id,
+	array(
+		array(
+			'key'      => 'checkout',
+			'type'     => 'checkout',
+			'title'    => 'Checkout',
+			'settings' => array(
+				'body'                   => 'Old body',
+				'hide_default'           => 1,
+				'next_step'              => 'thanks',
+				'future_abandon_minutes' => 45,
+				'future_block'           => array( 'mode' => 'compact' ),
+			),
+		),
+	)
+);
+$cf_save_funnel(
+	$cf_step_id,
+	array(
+		'settings' => array( 'progress' => '1', 'override_checkout' => '0', 'override_cart' => '0' ),
+		'auth'     => array( 'providers_posted' => '1', 'mode' => 'guest', 'require_verified_phone' => '0' ),
+		'steps'    => array(
+			'checkout' => array(
+				'key'      => 'checkout',
+				'type'     => 'checkout',
+				'title'    => 'Checkout',
+				'body'     => 'New body',
+				'variants' => array(),
+			),
+		),
+	)
+);
+$cf_step_saved    = Checkflow_Repository::get( $cf_step_id );
+$cf_step_settings = $cf_step_saved && isset( $cf_step_saved->steps['checkout'] ) ? $cf_step_saved->steps['checkout']->settings : array();
+cf_test_eq( 'a real save keeps a step setting the editor does not render', isset( $cf_step_settings['future_abandon_minutes'] ) ? (string) $cf_step_settings['future_abandon_minutes'] : 'missing', '45' );
+cf_test_eq( 'a real save keeps a nested step setting the editor does not render', isset( $cf_step_settings['future_block']['mode'] ) ? (string) $cf_step_settings['future_block']['mode'] : 'missing', 'compact' );
+cf_test_eq( 'a real save still overwrites the rendered step body', isset( $cf_step_settings['body'] ) ? (string) $cf_step_settings['body'] : 'missing', 'New body' );
+cf_test_eq( 'a real save still clears the unticked step switch', isset( $cf_step_settings['hide_default'] ) ? (string) $cf_step_settings['hide_default'] : 'missing', '0' );
+cf_test_eq( 'a real save still overwrites the rendered step routing', isset( $cf_step_settings['next_step'] ) ? (string) $cf_step_settings['next_step'] : 'missing', '' );
+Checkflow_Repository::delete( $cf_step_id );
+
 Checkflow_Repository::delete( $cf_save_policy_id );
 Checkflow_Repository::delete( $cf_save_checkout_id );
 wp_set_current_user( 0 );
