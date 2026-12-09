@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.10.29
+Stable tag: 0.10.30
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -70,6 +70,10 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.30 =
+* Feature: a link dropped on a step further down the journey now asks what the merchant means instead of silently linking past the steps between. “Make it the next step” links the two steps directly, and “Skip “X” when a rule matches” opens the skipped step's Conditions with a new skip rule, so the bypass the diagram already draws is written as `skip_conditions` from the diagram itself. Steps between the two ends are found by walking the saved next step (or the list order when none is set).
+* Change: the diagram's help text names the choice, and the drop menu is a dialog that Esc or a click outside closes.
 
 = 0.10.29 =
 * Fix: in a narrow admin panel the Journey / Funnel settings tab row no longer overlaps itself. The tabs sit 11px below their own box to land on the rule, so a wrapped line of tools had no room and crossed the tabs; the row now keeps that much extra space between wrapped lines, and the tabs themselves can wrap instead of overflowing on a very narrow screen.

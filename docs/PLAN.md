@@ -525,7 +525,7 @@ Five problems accounted for most of the friction:
 ### Not done yet (next UX pass)
 
 * Evaluate a rule against a real session from the editor (“test this rule”).
-* Drag-to-connect on the diagram writing `skip_conditions` directly.
+* ~~Drag-to-connect on the diagram writing `skip_conditions` directly~~ — shipped in 0.10.30 (§29).
 * Named, reusable rule sets shared across steps.
 
 ## 16. File map
@@ -744,7 +744,7 @@ classic checkout, because that API only adds fields (§26).
   WooPayments and the other gateways still need their own
   `checkflow_charge_upsell` listener.
 * Apple/Google Pay optimised layouts.
-* Drag-to-connect on the diagram writing `skip_conditions` directly.
+* ~~Drag-to-connect on the diagram writing `skip_conditions` directly~~ — shipped in 0.10.30 (§29).
 * ~~Server-side PDF generation~~ — shipped in 0.10.8; Persian and Arabic addresses print shaped and right-to-left since 0.10.9, and since 0.10.10 invisible marks are dropped (tFPDF measured them 65535 units wide, which pushed a line off the page), unprintable glyphs print as `?` and are logged, and pre-shaped input is shaped again.
 
 Shipped from this list: one-click Stripe charging and Persian/Arabic invoice PDFs in 0.10.9, server-side invoice PDFs in 0.10.8, add-on step types and self-stopping experiments
@@ -1051,3 +1051,32 @@ gallery, a malformed entry is skipped, a bundled id wins, the result is cached
 between reads, a catalogue template imports as a draft, an invalid pack leaves
 the library intact, its failure is cached, and an empty URL turns the
 catalogue off.
+
+## 29. 0.10.30 — phase 4: links that skip a step
+
+The last editor item on §15's list. A link dropped on a step further down the
+journey used to overwrite the source step's `next_step` and leave every step
+between unreachable, with nothing on screen to say so. The drop now asks what
+the merchant means, and one answer writes `skip_conditions` from the diagram.
+
+The steps between the two ends are found by walking the chain the runtime
+walks: `next_step` when it is set, the next step in the list when it is not,
+stopping at the drop target. A target that the chain never reaches is a plain
+re-link, so the old behaviour stays for it.
+
+When steps sit in between, the drop opens a small dialog on the canvas:
+
+* **Make it the next step** — the old behaviour, now a deliberate choice: the
+  source's `next_step` becomes the target, and the steps it jumps over are
+  bypassed.
+* **Skip “X” when a rule matches** — X is the first step the link would bypass.
+  Its Conditions section opens, a new skip row is added, the card is scrolled
+  into view and highlighted, and the cursor lands on the new row's source
+  picker. The rule is the merchant's to write; the diagram only writes the
+  hook it already knew how to draw.
+
+The dialog is a `role="dialog"` box inside the canvas, positioned at the drop
+point, with the first answer focused. Escape or a click outside closes it.
+`render()` closes it too, so a redraw never leaves a stale menu on the diagram.
+Its strings are localized with the rest of the diagram's copy, and the help
+text above the canvas names both answers.

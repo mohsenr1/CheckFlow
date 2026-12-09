@@ -794,6 +794,33 @@
 	cursor: crosshair;
 }
 
+/* The drop choice when a link would skip steps between its ends. */
+.checkflow-flow__choice {
+	position: absolute;
+	z-index: 5;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	max-width: 280px;
+	padding: 12px;
+	border: 1px solid #c9d3e0;
+	border-radius: 8px;
+	background: #fff;
+	box-shadow: 0 8px 24px rgba(16, 24, 40, 0.16);
+}
+
+.checkflow-flow__choice p {
+	margin: 0;
+	font-size: 12px;
+	color: #475467;
+}
+
+.checkflow-flow__choice .button {
+	width: 100%;
+	justify-content: center;
+	text-align: center;
+}
+
 .checkflow-flow__ghost {
 	fill: none;
 	stroke: #0b5cff;

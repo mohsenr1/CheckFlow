@@ -34,6 +34,7 @@
 	var drag = null;
 	var link = null;
 	var lastDrag = 0;
+	var choice = null;
 
 	function readLayout() {
 		try {
@@ -307,6 +308,7 @@
 	}
 
 	function render() {
+		closeChoice();
 		readModel();
 		flow.innerHTML = '';
 		svgEl = null;
@@ -537,6 +539,134 @@
 		}
 	}
 
+	// The step that follows a node: its saved next step, or the step after it
+	// in the list when it has none. This is the path the runtime walks.
+	function successor( node ) {
+		if ( node.next ) {
+			return byKey( node.next );
+		}
+		return nodes[ node.index + 1 ] || null;
+	}
+
+	// Steps the link would jump over. A link to a step that is not downstream
+	// on the chain is a plain re-link, so nothing is skipped.
+	function chainBetween( from, to ) {
+		var between = [];
+		var seen = {};
+		var current = successor( from );
+		while ( current && current !== to && ! seen[ current.id ] && between.length <= nodes.length ) {
+			seen[ current.id ] = true;
+			between.push( current );
+			current = successor( current );
+		}
+		return current === to ? between : [];
+	}
+
+	function closeChoice() {
+		if ( choice && choice.parentNode ) {
+			choice.parentNode.removeChild( choice );
+		}
+		choice = null;
+	}
+
+	// Dropping a link on a step further down the chain would orphan what sits
+	// between, so the drop asks which of the two links the merchant means.
+	function offerChoice( event, from, to, between ) {
+		closeChoice();
+		var skipped = between[ 0 ];
+		var box = document.createElement( 'div' );
+		box.className = 'checkflow-flow__choice';
+		box.setAttribute( 'role', 'dialog' );
+		box.setAttribute( 'aria-label', i18n.choiceLabel || 'Link options' );
+
+		var text = document.createElement( 'p' );
+		text.textContent = ( i18n.choiceTitle || 'This link would skip “%s”.' ).replace( '%s', skipped.title );
+		box.appendChild( text );
+
+		var direct = document.createElement( 'button' );
+		direct.type = 'button';
+		direct.className = 'button';
+		direct.setAttribute( 'data-choice', 'next' );
+		direct.textContent = i18n.choiceNext || 'Make it the next step';
+		box.appendChild( direct );
+
+		var skip = document.createElement( 'button' );
+		skip.type = 'button';
+		skip.className = 'button';
+		skip.setAttribute( 'data-choice', 'skip' );
+		skip.textContent = ( i18n.choiceSkip || 'Skip “%s” when a rule matches' ).replace( '%s', skipped.title );
+		box.appendChild( skip );
+
+		box.addEventListener( 'click', function ( click ) {
+			var button = click.target.closest ? click.target.closest( '[data-choice]' ) : null;
+			if ( ! button ) {
+				return;
+			}
+			click.preventDefault();
+			click.stopPropagation();
+			var picked = button.getAttribute( 'data-choice' );
+			closeChoice();
+			if ( 'skip' === picked ) {
+				addSkipRule( skipped );
+				return;
+			}
+			setNext( from.id, to.id );
+			render();
+		} );
+
+		var rect = flow.getBoundingClientRect();
+		box.style.left = Math.max( 8, Math.min( rect.width - 280, event.clientX - rect.left ) ) + 'px';
+		box.style.top = Math.max( 8, event.clientY - rect.top + 12 ) + 'px';
+		flow.appendChild( box );
+		choice = box;
+		if ( direct.focus ) {
+			direct.focus();
+		}
+	}
+
+	// The rule the merchant still has to write: open the skipped step's
+	// Conditions, add one skip row and put the cursor on its first choice.
+	function addSkipRule( node ) {
+		// Open the skipped step itself first: the diagram is its own pane and
+		// the editor shows one step card at a time, so the new row has to be on
+		// the card the merchant can see.
+		var journey = document.querySelector( '.checkflow-tabs__tab[data-journey-nav="journey"]' );
+		if ( journey ) {
+			journey.click();
+		}
+		var rail = node.card.getAttribute( 'data-index' );
+		var select = null === rail ? null : document.querySelector( '[data-step-select="' + rail + '"]' );
+		if ( select ) {
+			select.click();
+		}
+		var section = node.card.querySelector( 'details[data-section="conditions"]' );
+		if ( section ) {
+			// Conditions can sit inside “More settings”, and a closed details
+			// renders nothing to scroll to or focus.
+			section.open = true;
+			var outer = section.parentElement ? section.parentElement.closest( 'details' ) : null;
+			while ( outer ) {
+				outer.open = true;
+				outer = outer.parentElement ? outer.parentElement.closest( 'details' ) : null;
+			}
+		}
+		var add = node.card.querySelector( '.checkflow-add-skipcond' );
+		if ( add ) {
+			add.click();
+		}
+		node.card.classList.add( 'is-highlighted' );
+		window.setTimeout( function () {
+			node.card.classList.remove( 'is-highlighted' );
+		}, 1600 );
+		node.card.scrollIntoView( { behavior: 'smooth', block: 'start' } );
+		var rows = node.card.querySelectorAll( '.checkflow-skipcond-rows .checkflow-rule-row' );
+		var source = rows.length ? rows[ rows.length - 1 ].querySelector( '[data-condition-source]' ) : null;
+		if ( source && source.focus ) {
+			source.focus( { preventScroll: true } );
+		}
+		status( i18n.skipAdded || 'Skip rule added. Choose when it applies, then save the funnel.' );
+	}
+
 	flow.addEventListener( 'pointerdown', function ( event ) {
 		var g = event.target.closest ? event.target.closest( '.checkflow-flow__node' ) : null;
 		if ( ! g ) {
@@ -592,8 +722,19 @@
 			}
 			ghost = null;
 			if ( target ) {
-				setNext( link.from.id, target.getAttribute( 'data-id' ) );
-				render();
+				var to = null;
+				nodes.forEach( function ( node ) {
+					if ( node.id === target.getAttribute( 'data-id' ) ) {
+						to = node;
+					}
+				} );
+				var between = to ? chainBetween( link.from, to ) : [];
+				if ( between.length ) {
+					offerChoice( event, link.from, to, between );
+				} else {
+					setNext( link.from.id, to ? to.id : target.getAttribute( 'data-id' ) );
+					render();
+				}
 			}
 			link = null;
 			return;
@@ -741,6 +882,19 @@
 			}, 1600 );
 		} );
 	} );
+
+	document.addEventListener( 'pointerdown', function ( event ) {
+		if ( choice && ! choice.contains( event.target ) ) {
+			closeChoice();
+		}
+	}, true );
+
+	document.addEventListener( 'keydown', function ( event ) {
+		if ( choice && 'Escape' === event.key ) {
+			event.stopPropagation();
+			closeChoice();
+		}
+	}, true );
 
 	document.addEventListener( 'click', function ( event ) {
 		var button = event.target.closest ? event.target.closest( '[data-flow-action]' ) : null;
