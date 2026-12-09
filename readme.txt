@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.10.33
+Stable tag: 0.10.34
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -72,6 +72,11 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.34 =
+* Change: the flow diagram now follows the journey instead of the step list. It starts at the entry step, walks the same chain the shopper walks, numbers the boxes in that order and marks the start. Each box says where it goes next (“Next: Thank you”, “Next in list: …”, “End of the journey”), so the line and the sentence agree.
+* Change: a step the walk never reaches is drawn apart with a dashed orange edge that says “Not reached from the start step.”, and a line under the diagram names it, so a step that never reaches a shopper can no longer hide in the list.
+* Change: a key above the diagram defines every line (solid = where you set it, dotted = next in the list, orange = skipped by a rule, purple = branch) and the summary counts steps, rules, branches and skip rules. A card also shows how many rules and branches it carries, and a link that points at a missing step is named under the diagram.
 
 = 0.10.33 =
 * Feature: AI copy variants. A step’s Variants section has “Write variants with AI”, which sends the title and copy on screen to an OpenAI-compatible endpoint set under Checkflow → Settings → AI copy and adds the answer as two variant rows you can read, edit and save. It reads a JSON array, a fenced array, an array of objects or a plain numbered list, asks for no more than three versions, and reports a missing key, an HTTP error, an unreachable endpoint or unreadable copy in the editor instead of failing silently. The request carries the model name and the key as a bearer token; the key is never printed back.

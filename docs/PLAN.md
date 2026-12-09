@@ -1152,3 +1152,37 @@ path the mouse uses, named “AI variant N”, and the normal save keeps it. The
 harness mocks the HTTP request and proves the request shape, the bearer token,
 the model, all three answer shapes, the three-version cap, the HTTP error, the
 unreachable endpoint, the empty input and the missing key.
+
+## 32. 0.10.34 — a flow diagram that says what it means
+
+The old diagram drew the step list, in list order, and left every rule of the
+drawing to the reader: which arrow was real, which only followed the list, why
+a box sat where it did, and whether a shopper ever reached it. It could not be
+read without knowing the runtime.
+
+Four changes make it a map of the journey.
+
+* **It follows the journey.** `readModel()` starts at the entry step (the
+  funnel's `entry_step`, else the first step) and walks `next_step`, falling
+  back to the list, exactly as `Checkflow_Funnel::next_step()` does. Boxes are
+  numbered and placed in that order, and the start box carries a “Start” mark.
+* **Each box says its route.** The second line reads “Next: Thank you” for a
+  set next step, “Next in list: …” when the list decides, “End of the journey”
+  at the end, and “Next: missing step “x”” when the key no longer exists. So
+  the sentence and the line agree, and the old `type · key` line (developer
+  data) is gone. A rule line shows the first rule and “+N” for the rest; a
+  branch line counts branches.
+* **Unreached steps are named, not hidden.** A step the walk never visits is
+  drawn apart with a dashed amber outline, its route line says “Not reached
+  from the start step.”, its outgoing line is not drawn (it never runs), and
+  a line under the diagram names it. A link that points at a missing step is
+  named there too.
+* **The key and the summary.** Above the canvas, a line counts steps, rules,
+  branches and skip rules, and a legend defines every line: solid = the step
+  you set, dotted = the next step in the list, amber dashed = a step a rule
+  can skip, purple dashed = a branch. The badge and the legend use the same
+  colours, and the old hooks-per-line card text is gone (the branch label and
+  its hook line already say it).
+
+The mouse, the keyboard and the drop choice work as before; the entry marker
+is read-only.

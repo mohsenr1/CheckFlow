@@ -727,9 +727,91 @@
 	stroke-linejoin: round;
 }
 
-.checkflow-flow__node-hook {
+/* The diagram key: what the cards add up to, and what every line means. */
+.checkflow-flow__key {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px 18px;
+	flex-wrap: wrap;
+	margin-top: 12px;
+}
+
+.checkflow-flow__summary {
+	margin: 0;
+	font-size: 12px;
+	font-weight: 600;
+	color: #344054;
+}
+
+.checkflow-flow__legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 14px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	font-size: 12px;
+	color: #475467;
+}
+
+.checkflow-flow__legend li {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.checkflow-flow__swatch {
+	display: inline-block;
+	width: 22px;
+	height: 0;
+	border-top: 2px solid #98a6bb;
+}
+
+.checkflow-flow__swatch.is-start {
+	height: 8px;
+	border: 0;
+	border-radius: 2px;
+	background: #0b5cff;
+}
+
+.checkflow-flow__swatch.is-list {
+	border-top-style: dotted;
+	border-top-color: #cbd5e1;
+}
+
+.checkflow-flow__swatch.is-skip {
+	border-top-style: dashed;
+	border-top-color: #b26a00;
+}
+
+.checkflow-flow__swatch.is-branch {
+	border-top-style: dashed;
+	border-top-color: #7a5af8;
+}
+
+.checkflow-flow__notes {
+	display: grid;
+	gap: 6px;
+	margin-top: 10px;
+}
+
+.checkflow-flow__note {
+	margin: 0;
+	padding: 8px 12px;
+	border-inline-start: 3px solid #b54708;
+	border-radius: 6px;
+	background: #fffaeb;
+	font-size: 12px;
+	color: #7a2e0e;
+}
+
+.checkflow-flow__entry-label {
 	font-size: 10px;
-	fill: #5b21b6;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	fill: #0b5cff;
 }
 
 #checkflow-flow-arrow path {
@@ -777,9 +859,27 @@
 	fill: #101828;
 }
 
-.checkflow-flow__node-meta {
+.checkflow-flow__node-route {
 	font-size: 11px;
-	fill: #667085;
+	fill: #475467;
+}
+
+.checkflow-flow__node-route.is-orphan {
+	fill: #b54708;
+}
+
+.checkflow-flow__node-branch {
+	font-size: 10px;
+	fill: #6d28d9;
+}
+
+.checkflow-flow__node.is-orphan rect {
+	stroke: #f0b429;
+	stroke-dasharray: 6 4;
+}
+
+.checkflow-flow__node.is-start rect {
+	stroke-width: 2.5;
 }
 
 .checkflow-flow__node-flag {

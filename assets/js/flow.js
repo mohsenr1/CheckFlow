@@ -19,9 +19,6 @@
 	var i18n = ( window.CheckflowFlow && CheckflowFlow.i18n ) || {};
 	var nodeW = 200;
 	var nodeH = 88;
-	// A card with both a rule line and a hook line grows by one line, so the
-	// hook clears the rounded bottom corner instead of sitting on it.
-	var nodeLine = 18;
 	var gapX = 72;
 	var gapY = 48;
 	var padX = 28;
@@ -29,6 +26,7 @@
 
 	var layout = readLayout();
 	var nodes = [];
+	var journey = { list: [], orphans: [], start: null };
 	var ghost = null;
 	var svgEl = null;
 	var drag = null;
@@ -70,12 +68,6 @@
 		return text.length > max ? text.slice( 0, max - 1 ) + '…' : text;
 	}
 
-	// Webhook URLs read better without the scheme, and the diagram has room
-	// for one line per hook.
-	function prettyHook( url ) {
-		return String( url || '' ).replace( /^https?:\/\//i, '' ).replace( /\/$/, '' );
-	}
-
 	function readModel() {
 		nodes = cards().map( function ( card, index ) {
 			var key = value( card, '[key]' ).trim();
@@ -96,22 +88,6 @@
 			var showRows = Array.prototype.slice.call( card.querySelectorAll( '.checkflow-stepcond-rows .checkflow-rule-row' ) );
 			var skipRows = Array.prototype.slice.call( card.querySelectorAll( '.checkflow-skipcond-rows .checkflow-rule-row' ) );
 
-			// Hooks that leave this step, whether or not they also redirect.
-			var hooks = branches.filter( function ( branch ) {
-				return branch.hook;
-			} );
-			var flag  = showRows.length > 0 || skipRows.length > 0;
-
-			// The last line of text decides the card height: title and meta
-			// always, the rule when there is one, then one line per hook.
-			var lastLine = 46;
-			if ( flag ) {
-				lastLine = 62;
-			}
-			if ( hooks.length ) {
-				lastLine = ( flag ? 80 : 62 ) + ( hooks.length - 1 ) * nodeLine;
-			}
-
 			return {
 				card: card,
 				id: String( card.getAttribute( 'data-index' ) || index ),
@@ -121,34 +97,105 @@
 				type: value( card, '[type]' ) || 'custom',
 				next: value( card, '[next_step]' ).trim(),
 				branches: branches,
-				hooks: hooks,
+				hooks: branches.filter( function ( branch ) { return branch.hook; } ),
 				conditions: showRows.length,
 				conditionText: rowSummary( showRows[ 0 ] ),
+				rules: showRows.length + skipRows.length,
 				skips: skipRows.length,
 				skipText: rowSummary( skipRows[ 0 ] ),
-				// The card grows until every hook has a line of its own with
-				// the same baseline-to-bottom room as the base card, so a hook
-				// never sits on the rounded bottom edge.
-				height: Math.max( nodeH, lastLine + 26 ),
-				position: null
+				order: 0,
+				orphan: false,
+				position: null,
+				height: nodeH
 			};
 		} );
 
-		// Rows that hold a card with more hooks than another need the taller
-		// pitch, or the next row would start inside a grown card.
+		// The diagram follows the journey, not the step list: start at the entry
+		// step and walk the same chain the runtime walks. Steps the walk never
+		// reaches are drawn apart and named, because they never reach a shopper.
+		var entryKey = '';
+		var entryInput = document.querySelector( '[name="settings[entry_step]"]' );
+		if ( entryInput ) {
+			entryKey = String( entryInput.value || '' ).trim();
+		}
+		var start = ( entryKey && byKey( entryKey ) ) || nodes[ 0 ] || null;
+		var walked = [];
+		var seen = {};
+		var current = start;
+		while ( current && ! seen[ current.id ] ) {
+			seen[ current.id ] = true;
+			walked.push( current );
+			current = successor( current );
+		}
+		var orphans = nodes.filter( function ( node ) {
+			return ! seen[ node.id ];
+		} );
+
+		walked.forEach( function ( node, index ) {
+			node.order = index + 1;
+		} );
+		orphans.forEach( function ( node ) {
+			node.orphan = true;
+		} );
+		journey = { list: walked, orphans: orphans, start: start };
+
+		nodes.forEach( function ( node ) {
+			node.height = 24 + cardLines( node ) * 20 + 10;
+		} );
+
+		// Rows that hold a taller card need the taller pitch, or the next row
+		// would start inside a grown card.
 		var rowH = nodeH;
 		nodes.forEach( function ( node ) {
 			rowH = Math.max( rowH, nodeHeight( node ) );
 		} );
 
-		nodes.forEach( function ( node, index ) {
+		nodes.forEach( function ( node ) {
 			var stored = layout[ node.id ];
 			if ( stored && 'number' === typeof stored.x ) {
 				node.position = { x: stored.x, y: stored.y };
-			} else {
-				node.position = autoPosition( index, rowH );
+				return;
 			}
+			// Orphans go after the last step, with one empty slot between.
+			var slot = node.orphan ? walked.length + 1 + orphans.indexOf( node ) : node.order - 1;
+			node.position = autoPosition( slot, rowH );
 		} );
+	}
+
+	// How many text lines a card carries: the title, the route it takes, its
+	// rules and its branches.
+	function cardLines( node ) {
+		var lines = 2;
+		if ( node.conditionText || node.skipText ) {
+			lines++;
+		}
+		if ( node.branches.length ) {
+			lines++;
+		}
+		return lines;
+	}
+
+	function fill( pattern, value ) {
+		return String( pattern ).replace( '%s', value ).replace( '%d', value );
+	}
+
+	// Where a step sends the shopper, in plain words.
+	function routeText( node ) {
+		if ( node.orphan ) {
+			return i18n.notReachedShort || 'Not reached from start';
+		}
+		if ( node.next ) {
+			var named = byKey( node.next );
+			if ( named ) {
+				return fill( i18n.nextSet || 'Next: %s', named.title );
+			}
+			return fill( i18n.missingNext || 'Next: missing step “%s”', node.next );
+		}
+		var after = successor( node );
+		if ( after ) {
+			return fill( i18n.nextList || 'Next in list: %s', after.title );
+		}
+		return i18n.end || 'End of the journey';
 	}
 
 	// The condition row writes a plain-English summary; read it so the
@@ -318,6 +365,7 @@
 			empty.className = 'checkflow-flow__empty';
 			empty.textContent = i18n.empty || 'Add a step to start drawing the journey.';
 			flow.appendChild( empty );
+			renderKey();
 			return;
 		}
 
@@ -353,7 +401,8 @@
 		var skips = el( 'g', { class: 'checkflow-flow__edges checkflow-flow__edges--skip' } );
 
 		nodes.forEach( function ( node, index ) {
-			var target = node.next ? byKey( node.next ) : nodes[ index + 1 ];
+			// An unreached step draws nothing leaving it: that link never runs.
+			var target = node.orphan ? null : successor( node );
 
 			// A skip rule removes this step: draw the bypass from the step
 			// before it to whatever would follow, so the false path is visible.
@@ -381,21 +430,24 @@
 				}
 			}
 
-			if ( ! target || target === node ) {
-				return;
+			if ( target && target !== node ) {
+				var path = el( 'path', {
+					d: edgePath( node, target ),
+					class: 'checkflow-flow__edge' + ( node.next ? '' : ' is-implicit' ),
+					'marker-end': 'url(#checkflow-flow-arrow)'
+				} );
+				if ( node.next ) {
+					path.setAttribute( 'data-from', node.id );
+					path.setAttribute( 'data-to', target.id );
+					path.setAttribute( 'data-kind', 'next' );
+					edges.appendChild( path );
+				} else {
+					implicit.appendChild( path );
+				}
 			}
-			var path = el( 'path', {
-				d: edgePath( node, target ),
-				class: 'checkflow-flow__edge' + ( node.next ? '' : ' is-implicit' ),
-				'marker-end': 'url(#checkflow-flow-arrow)'
-			} );
-			if ( node.next ) {
-				path.setAttribute( 'data-from', node.id );
-				path.setAttribute( 'data-to', target.id );
-				path.setAttribute( 'data-kind', 'next' );
-				edges.appendChild( path );
-			} else {
-				implicit.appendChild( path );
+
+			if ( node.orphan ) {
+				return;
 			}
 
 			node.branches.forEach( function ( branch ) {
@@ -424,9 +476,10 @@
 				}
 				branches.appendChild( branchText );
 
-				// The hook this branch fires when the shopper leaves the step.
+				// A branch that also emails or posts says so on its own line.
 				if ( branch.hook ) {
-					var hookText = label( labelX, labelY + 12, repeat( branch.method + ' ' + prettyHook( branch.hook ), 28 ), 'checkflow-flow__edge-hook' );
+					var hookLine = branch.method + ' ' + String( branch.hook ).replace( /^https?:\/\//i, '' ).replace( /\/$/, '' );
+					var hookText = label( labelX, labelY + 12, repeat( hookLine, 28 ), 'checkflow-flow__edge-hook' );
 					if ( upright ) {
 						hookText.style.textAnchor = 'start';
 					}
@@ -442,43 +495,111 @@
 
 		var group = el( 'g', { class: 'checkflow-flow__nodes' } );
 		nodes.forEach( function ( node ) {
+			var route = routeText( node );
+			var classes = 'checkflow-flow__node checkflow-flow__node--' + node.type +
+				( node.conditions || node.skips ? ' has-conditions' : '' ) +
+				( node.skips ? ' has-skips' : '' ) +
+				( node.orphan ? ' is-orphan' : '' ) +
+				( journey.start === node ? ' is-start' : '' );
 			var g = el( 'g', {
-				class: 'checkflow-flow__node checkflow-flow__node--' + node.type + ( node.conditions || node.skips ? ' has-conditions' : '' ) + ( node.skips ? ' has-skips' : '' ),
+				class: classes,
 				transform: 'translate(' + node.position.x + ',' + node.position.y + ')',
 				'data-id': node.id,
 				tabindex: '0',
 				role: 'button',
-				'aria-label': node.title + ' — ' + node.type + ', next: ' + ( node.next || 'none' ) +
+				'aria-label': ( node.order ? 'Step ' + node.order + ' of ' + journey.list.length + ': ' : '' ) + node.title + '. ' + route +
 					( node.conditionText ? '. Show when: ' + node.conditionText : '' ) +
 					( node.skipText ? '. Skip when: ' + node.skipText : '' ) +
-					( node.hooks.length ? '. Hooks: ' + node.hooks.length : '' )
+					( node.branches.length ? '. ' + fill( i18n.branchCount || 'Branches: %d', node.branches.length ) : '' )
 			} );
 			var height = nodeHeight( node );
 			g.appendChild( el( 'rect', { width: nodeW, height: height, rx: 10, ry: 10 } ) );
 			var title = el( 'title' );
-			title.textContent = node.title + ( node.conditionText ? '\nShow when: ' + node.conditionText : '' ) + ( node.skipText ? '\nSkip when: ' + node.skipText : '' ) +
-				( node.hooks.length ? '\nHooks: ' + node.hooks.map( function ( hook ) { return hook.method + ' ' + hook.hook; } ).join( ', ' ) : '' );
+			title.textContent = node.title + '\n' + route +
+				( node.conditionText ? '\nShow when: ' + node.conditionText : '' ) +
+				( node.skipText ? '\nSkip when: ' + node.skipText : '' ) +
+				( node.branches.length ? '\n' + fill( i18n.branchCount || 'Branches: %d', node.branches.length ) : '' );
 			g.appendChild( title );
-			g.appendChild( label( 16, 26, repeat( node.title, 24 ), 'checkflow-flow__node-title' ) );
-			g.appendChild( label( 16, 46, repeat( node.type + ' · ' + node.key, 30 ), 'checkflow-flow__node-meta' ) );
-			var hasFlag = node.conditionText || node.skipText;
-			if ( hasFlag ) {
+			g.appendChild( label( 16, 24, repeat( ( node.order ? node.order + ' · ' : '' ) + node.title, 24 ), 'checkflow-flow__node-title' ) );
+			g.appendChild( label( 16, 44, repeat( route, 30 ), 'checkflow-flow__node-route' + ( node.orphan ? ' is-orphan' : '' ) ) );
+			var lineY = 64;
+			if ( node.conditionText || node.skipText ) {
 				var flagText = node.skipText ? '⤼ ' + node.skipText : '◆ ' + node.conditionText;
-				g.appendChild( label( 16, 62, repeat( flagText, 28 ), 'checkflow-flow__node-flag' ) );
+				if ( node.rules > 1 ) {
+					flagText += ' +' + ( node.rules - 1 );
+				}
+				g.appendChild( label( 16, lineY, repeat( flagText, 28 ), 'checkflow-flow__node-flag' ) );
+				lineY += 20;
 			}
-			// The hooks this step fires when a shopper leaves it: one line per
-			// hook under the rule when there is one. The card grew for those
-			// lines, so the last hook clears the rounded bottom corner.
-			var hookY = hasFlag ? 80 : 62;
-			node.hooks.forEach( function ( hook, index ) {
-				var hookLine = hook.method + ' ' + prettyHook( hook.hook );
-				g.appendChild( label( 16, hookY + index * nodeLine, repeat( hookLine, 30 ), 'checkflow-flow__node-hook' ) );
-			} );
+			if ( node.branches.length ) {
+				g.appendChild( label( 16, lineY, fill( i18n.branchCount || '%d branches', node.branches.length ), 'checkflow-flow__node-branch' ) );
+			}
 			g.appendChild( el( 'circle', { cx: nodeW, cy: height / 2, r: 7, class: 'checkflow-flow__port' } ) );
 			group.appendChild( g );
 		} );
 		svgEl.appendChild( group );
+
+		// The start step gets its own mark: the walk begins there, and a step
+		// above it in the list can be one the journey never reaches.
+		if ( journey.start ) {
+			svgEl.appendChild(
+				label( journey.start.position.x + 4, Math.max( 12, journey.start.position.y - 8 ), i18n.start || 'Start', 'checkflow-flow__entry-label' )
+			);
+		}
+
 		flow.appendChild( svgEl );
+		renderKey();
+	}
+
+	// The summary and the warning lines under the canvas. They say what the
+	// diagram adds up to and name anything that would surprise a shopper.
+	function renderKey() {
+		var summary = document.querySelector( '[data-flow-summary]' );
+		var notes = document.querySelector( '[data-flow-notes]' );
+		if ( ! summary || ! notes ) {
+			return;
+		}
+
+		var rules = 0;
+		var branches = 0;
+		var skips = 0;
+		nodes.forEach( function ( node ) {
+			rules += node.rules || 0;
+			branches += node.branches.length;
+			skips += node.skips || 0;
+		} );
+		var parts = [
+			fill( i18n.stepsCount || '%d steps', nodes.length ),
+			fill( i18n.rulesCount || '%d rules', rules ),
+			fill( i18n.branchesCount || '%d branches', branches ),
+			fill( i18n.skipsCount || '%d skip rules', skips )
+		];
+		if ( journey.orphans.length ) {
+			parts.push( fill( i18n.orphansCount || '%d not reached', journey.orphans.length ) );
+		}
+		summary.textContent = parts.join( ' · ' );
+
+		notes.innerHTML = '';
+		var messages = [];
+		journey.orphans.forEach( function ( node ) {
+			messages.push( fill( i18n.orphan || '“%s” is not reached from the start step.', node.title ) );
+		} );
+		nodes.forEach( function ( node ) {
+			if ( node.next && ! byKey( node.next ) ) {
+				messages.push(
+					String( i18n.missingLink || '“%1$s” points at a step that no longer exists (“%2$s”).' )
+						.replace( '%1$s', node.title )
+						.replace( '%2$s', node.next )
+				);
+			}
+		} );
+		messages.forEach( function ( text ) {
+			var item = document.createElement( 'p' );
+			item.className = 'checkflow-flow__note';
+			item.textContent = text;
+			notes.appendChild( item );
+		} );
+		notes.hidden = ! messages.length;
 	}
 
 	function svgPoint( event ) {

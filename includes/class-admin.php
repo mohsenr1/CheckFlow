@@ -156,13 +156,28 @@ class Checkflow_Admin {
 			'CheckflowFlow',
 			array(
 				'i18n' => array(
-					'empty'       => __( 'Add a step to start drawing the journey.', 'checkflow' ),
-					'removeLink'  => __( 'Remove this link?', 'checkflow' ),
-					'linked'      => __( 'Linked. Save the funnel to keep it.', 'checkflow' ),
-					'branch'      => __( 'Branch', 'checkflow' ),
-					'next'        => __( 'Next', 'checkflow' ),
-					'entry'       => __( 'Entry', 'checkflow' ),
-					'skip'        => __( 'Skip', 'checkflow' ),
+					'empty'        => __( 'Add a step to start drawing the journey.', 'checkflow' ),
+					'removeLink'   => __( 'Remove this link?', 'checkflow' ),
+					'linked'       => __( 'Linked. Save the funnel to keep it.', 'checkflow' ),
+					'branch'       => __( 'Branch', 'checkflow' ),
+					'next'         => __( 'Next', 'checkflow' ),
+					'entry'        => __( 'Entry', 'checkflow' ),
+					'skip'         => __( 'Skip', 'checkflow' ),
+					'start'        => __( 'Start', 'checkflow' ),
+					'end'          => __( 'End of the journey', 'checkflow' ),
+					'nextSet'      => __( 'Next: %s', 'checkflow' ),
+					'nextList'     => __( 'Next in list: %s', 'checkflow' ),
+					'missingNext'  => __( 'Next: missing step “%s”', 'checkflow' ),
+					'notReached'   => __( 'Not reached from the start step.', 'checkflow' ),
+					'notReachedShort' => __( 'Not reached from start', 'checkflow' ),
+					'stepsCount'   => __( 'Steps: %d', 'checkflow' ),
+					'rulesCount'   => __( 'Rules: %d', 'checkflow' ),
+					'branchesCount' => __( 'Branches: %d', 'checkflow' ),
+					'skipsCount'   => __( 'Skip rules: %d', 'checkflow' ),
+					'orphansCount' => __( 'Not reached: %d', 'checkflow' ),
+					'branchCount'  => __( 'Branches: %d', 'checkflow' ),
+					'orphan'       => __( '“%s” is not reached from the start step.', 'checkflow' ),
+					'missingLink'  => __( '“%1$s” points at a step that no longer exists (“%2$s”).', 'checkflow' ),
 					'choiceLabel' => __( 'Link options', 'checkflow' ),
 					'choiceTitle' => __( 'This link would skip “%s”.', 'checkflow' ),
 					'choiceNext'  => __( 'Make it the next step', 'checkflow' ),
@@ -773,11 +788,22 @@ class Checkflow_Admin {
 									<button type="button" class="button" data-flow-action="layout"><?php esc_html_e( 'Auto-arrange', 'checkflow' ); ?></button>
 									<button type="button" class="button" data-flow-action="add"><?php esc_html_e( 'Add step', 'checkflow' ); ?></button>
 									<button type="button" class="button" data-journey-nav="journey"><?php esc_html_e( 'Back to journey', 'checkflow' ); ?></button>
-									<span class="description"><?php esc_html_e( 'Drag a step to move it on the diagram; its position is layout only. Drag from its dot onto another step to change what comes next; drop it on a later step to choose between taking that link past the steps in between and skipping one when a rule matches. Double-click a link to remove it. Keyboard: focus a step and press Enter, then Enter on the step that follows; a step further down opens the same choice.', 'checkflow' ); ?></span>
+									<span class="description"><?php esc_html_e( 'The boxes follow the journey from the start step, and each one says where the shopper goes next. Drag a box to move it; drag from its dot onto another step to change where it goes, or drop it on a later step to choose between linking past the steps in between and skipping one when a rule matches. Double-click a line to remove it. Keyboard: focus a box and press Enter, then Enter on the next step.', 'checkflow' ); ?></span>
 								</div>
+							</div>
+							<div class="checkflow-flow__key">
+								<p class="checkflow-flow__summary" data-flow-summary></p>
+								<ul class="checkflow-flow__legend">
+									<li><span class="checkflow-flow__swatch is-start" aria-hidden="true"></span><?php esc_html_e( 'Start step', 'checkflow' ); ?></li>
+									<li><span class="checkflow-flow__swatch is-set" aria-hidden="true"></span><?php esc_html_e( 'Goes where you set it', 'checkflow' ); ?></li>
+									<li><span class="checkflow-flow__swatch is-list" aria-hidden="true"></span><?php esc_html_e( 'Goes to the next step in the list', 'checkflow' ); ?></li>
+									<li><span class="checkflow-flow__swatch is-skip" aria-hidden="true"></span><?php esc_html_e( 'Skipped when a rule matches', 'checkflow' ); ?></li>
+									<li><span class="checkflow-flow__swatch is-branch" aria-hidden="true"></span><?php esc_html_e( 'Branch', 'checkflow' ); ?></li>
+								</ul>
 							</div>
 							<div class="checkflow-flow" id="checkflow-flow" tabindex="0" role="application" aria-label="<?php esc_attr_e( 'Funnel flow diagram', 'checkflow' ); ?>"></div>
 							<p class="checkflow-flow__status" id="checkflow-flow-status" aria-live="polite"></p>
+							<div class="checkflow-flow__notes" data-flow-notes role="status" aria-live="polite" hidden></div>
 						</div>
 					</section>
 				</div>
