@@ -195,6 +195,99 @@
 			.then( function () { button.disabled = false; } );
 	}
 
+	// ---------------------------------------------------------------------
+	// AI copy: the button sends the copy on screen to the configured model
+	// and adds the answers as variant rows, so the normal save keeps them.
+	// ---------------------------------------------------------------------
+	function cardValue( card, suffix ) {
+		var matches = Array.prototype.slice.call( card.querySelectorAll( '[name$="' + suffix + '"]' ) ).filter( function ( input ) {
+			return ! input.closest( '.checkflow-row-template' );
+		} );
+		return matches.length ? String( matches[ 0 ].value || '' ) : '';
+	}
+
+	function runAiVariants( button ) {
+		var card = button.closest( '.checkflow-step' );
+		if ( ! card ) {
+			return;
+		}
+		var i18n = ( window.CheckflowAdmin && CheckflowAdmin.i18n ) || {};
+		var status = card.querySelector( '.checkflow-ai-status' );
+
+		function say( message, isError ) {
+			if ( ! status ) {
+				return;
+			}
+			status.hidden = false;
+			status.textContent = message;
+			status.classList.toggle( 'is-error', !! isError );
+		}
+
+		var title = cardValue( card, '[title]' );
+		var body = cardValue( card, '[content]' );
+		if ( ! title && ! body ) {
+			say( i18n.aiEmpty || 'Write a title or some content first.', true );
+			return;
+		}
+
+		var data = new FormData();
+		data.append( 'action', 'checkflow_ai_copy' );
+		data.append( 'nonce', CheckflowAdmin.aiNonce || '' );
+		data.append( 'title', title );
+		data.append( 'body', body );
+		data.append( 'type', cardValue( card, '[type]' ) );
+		data.append( 'count', '2' );
+
+		var label = button.getAttribute( 'data-label' ) || button.textContent;
+		button.setAttribute( 'data-label', label );
+		button.disabled = true;
+		say( i18n.aiWriting || 'Writing variants…' );
+
+		window.fetch( CheckflowAdmin.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: data } )
+			.then( function ( response ) { return response.json(); } )
+			.then( function ( result ) {
+				if ( ! result || ! result.success ) {
+					var payload = result && result.data ? result.data : {};
+					say( payload.message || i18n.aiFailed || 'Could not write variants.', true );
+					return;
+				}
+				var variants = ( result.data && result.data.variants ) || [];
+				if ( ! variants.length ) {
+					say( i18n.aiFailed || 'Could not write variants.', true );
+					return;
+				}
+
+				var rows = card.querySelector( '.checkflow-variants-rows' );
+				var add = card.querySelector( '.checkflow-add-variant' );
+				variants.forEach( function ( copy, index ) {
+					if ( add ) {
+						add.click();
+					}
+					var row = rows ? rows.lastElementChild : null;
+					if ( ! row ) {
+						return;
+					}
+					var name = row.querySelector( '[name$="[label]"]' );
+					if ( name ) {
+						name.value = ( i18n.aiLabel || 'AI variant %d' ).replace( '%d', String( index + 1 ) );
+					}
+					var field = row.querySelector( '[name$="[body]"]' );
+					if ( field ) {
+						field.value = copy;
+						field.dispatchEvent( new Event( 'change', { bubbles: true } ) );
+					}
+				} );
+				refreshVariants( card );
+				say( i18n.aiAdded || 'Variants added. Read the copy, then save the funnel.' );
+			} )
+			.catch( function () {
+				say( i18n.aiFailed || 'Could not write variants.', true );
+			} )
+			.then( function () {
+				button.disabled = false;
+			} );
+	}
+
 	function notifyFlow() {
 		document.dispatchEvent( new CustomEvent( 'checkflow:steps-changed' ) );
 	}
@@ -583,6 +676,10 @@
 		if ( target.classList.contains( 'checkflow-test-rules' ) ) {
 			event.preventDefault();
 			runRuleTest( target );
+		}
+		if ( target.classList.contains( 'checkflow-ai-variants' ) ) {
+			event.preventDefault();
+			runAiVariants( target );
 		}
 	} );
 

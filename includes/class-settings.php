@@ -60,6 +60,9 @@ class Checkflow_Settings {
 			'event_retention_days' => 180,
 			'failed_email_limit'   => 200,
 			'template_catalogue_url' => '',
+			'ai_endpoint'          => 'https://api.openai.com/v1/chat/completions',
+			'ai_model'             => 'gpt-4o-mini',
+			'ai_api_key'           => '',
 		);
 	}
 

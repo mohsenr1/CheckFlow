@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.10.32
+Stable tag: 0.10.33
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -19,6 +19,7 @@ Checkflow turns the WooCommerce cart → checkout → thank-you flow into an edi
 * **Apple Pay and Google Pay first** — the wallet block your gateway renders (Stripe, WooPayments, PayPal, Amazon Pay) moves to the top of the funnel checkout with one full-width button per row, so a phone shows a one-tap payment before the form.
 * **Data-carrying steps** — landing pages, built-in forms and any builder button pass what the shopper entered (GET or POST) into later steps, then branch to another step and/or fire a webhook with the data.
 * **A/B testing** — weighted variants per step with sticky assignment and per-variant conversion statistics.
+* **AI copy variants** — “Write variants with AI” asks an OpenAI-compatible endpoint you configure for two alternative versions of a step’s copy and adds them as A/B variants for you to edit.
 * **Self-stopping A/B tests** — once every variant has enough views, the variant that is statistically likely to win is served automatically to visitors who have not seen a variant yet, while returning shoppers keep what they saw; the Statistics screen shows each variant's chance to be best plus whether the step is waiting for a winner or already serving one.
 * **Add-on step types** — a plugin can register a step type with `checkflow_register_step_type()` (or the `checkflow_step_types` filter) and render its content, while routing, conditions, A/B tests and analytics stay shared.
 * **Order bumps** — conditional, priced, added to the cart so totals, taxes and shipping stay correct.
@@ -71,6 +72,9 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.33 =
+* Feature: AI copy variants. A step’s Variants section has “Write variants with AI”, which sends the title and copy on screen to an OpenAI-compatible endpoint set under Checkflow → Settings → AI copy and adds the answer as two variant rows you can read, edit and save. It reads a JSON array, a fenced array, an array of objects or a plain numbered list, asks for no more than three versions, and reports a missing key, an HTTP error, an unreachable endpoint or unreadable copy in the editor instead of failing silently. The request carries the model name and the key as a bearer token; the key is never printed back.
 
 = 0.10.32 =
 * Feature: the checkout step gives Apple Pay, Google Pay, Link, PayPal and Amazon Pay buttons a phone-first layout. The first wallet block a gateway renders (Stripe, WooPayments, PayPal Payments, Amazon Pay) moves to the top of the funnel checkout under an “Express checkout” heading, with one full-width button per row and a 44px touch target (48px on a phone), and its own “OR” divider is dropped. The gateway keeps its button and its handlers; only the place and the width change. A rebuilt payment box replaces the block with the fresh one, so totals stay current.

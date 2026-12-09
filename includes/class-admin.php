@@ -36,6 +36,7 @@ class Checkflow_Admin {
 		add_action( 'admin_post_checkflow_export_funnel', array( __CLASS__, 'export_funnel' ) );
 		add_action( 'admin_post_checkflow_import_funnel', array( __CLASS__, 'import_funnel' ) );
 		add_action( 'wp_ajax_checkflow_test_rule', array( __CLASS__, 'test_rule' ) );
+		add_action( 'wp_ajax_checkflow_ai_copy', array( __CLASS__, 'ai_copy' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
 	}
 
@@ -81,9 +82,15 @@ class Checkflow_Admin {
 				'confirmDelete' => __( 'Delete this funnel and all of its steps?', 'checkflow' ),
 				'ajaxUrl'       => admin_url( 'admin-ajax.php' ),
 				'testRuleNonce' => wp_create_nonce( 'checkflow_test_rule' ),
+				'aiNonce'       => wp_create_nonce( 'checkflow_ai_copy' ),
 				'i18n'          => array(
 					'ruleMatch'      => __( 'These rules match the current request.', 'checkflow' ),
 					'ruleMiss'       => __( 'These rules do not match the current request.', 'checkflow' ),
+					'aiWriting'      => __( 'Writing variants…', 'checkflow' ),
+					'aiAdded'        => __( 'Variants added. Read the copy, then save the funnel.', 'checkflow' ),
+					'aiFailed'       => __( 'Could not write variants.', 'checkflow' ),
+					'aiEmpty'        => __( 'Write a title or some content first.', 'checkflow' ),
+					'aiLabel'        => __( 'AI variant %d', 'checkflow' ),
 					'ruleEmpty'      => __( 'Add a rule first.', 'checkflow' ),
 					'ruleTesting'    => __( 'Testing…', 'checkflow' ),
 					'ruleFailed'     => __( 'Could not test these rules.', 'checkflow' ),
@@ -219,6 +226,36 @@ class Checkflow_Admin {
 				'values'  => $values,
 			)
 		);
+	}
+
+	/**
+	 * Write A/B variants for a step through the configured AI endpoint.
+	 *
+	 * The editor sends the copy it has on screen, so unsaved edits are the
+	 * input. Nothing is stored here: the answer goes back as JSON and the
+	 * editor adds it as variant rows, which the normal save then keeps.
+	 *
+	 * @return void
+	 */
+	public static function ai_copy() {
+		if ( ! current_user_can( 'manage_woocommerce' ) ) {
+			wp_send_json_error( array( 'message' => __( 'You are not allowed to write copy.', 'checkflow' ) ), 403 );
+		}
+		if ( ! check_ajax_referer( 'checkflow_ai_copy', 'nonce', false ) ) {
+			wp_send_json_error( array( 'message' => __( 'This page has expired. Reload the editor and try again.', 'checkflow' ) ), 403 );
+		}
+
+		$title = isset( $_POST['title'] ) ? sanitize_text_field( wp_unslash( $_POST['title'] ) ) : '';
+		$body  = isset( $_POST['body'] ) ? wp_kses_post( wp_unslash( $_POST['body'] ) ) : '';
+		$type  = isset( $_POST['type'] ) ? sanitize_key( wp_unslash( $_POST['type'] ) ) : 'custom';
+		$count = isset( $_POST['count'] ) ? (int) $_POST['count'] : 2;
+
+		$result = Checkflow_Copy::variants( $title, $body, $type, $count );
+		if ( is_wp_error( $result ) ) {
+			wp_send_json_error( array( 'message' => $result->get_error_message() ), 400 );
+		}
+
+		wp_send_json_success( array( 'variants' => $result ) );
 	}
 
 	/**
@@ -1714,6 +1751,12 @@ class Checkflow_Admin {
 			<?php self::variant_row( $i, null ); ?>
 		</div>
 		<button type="button" class="button checkflow-add-variant"><span class="dashicons dashicons-plus" aria-hidden="true"></span> <?php esc_html_e( 'Add variant', 'checkflow' ); ?></button>
+		<?php $ai_ready = Checkflow_Copy::configured(); ?>
+		<button type="button" class="button checkflow-ai-variants" data-ai-step="<?php echo esc_attr( (string) $i ); ?>" <?php disabled( ! $ai_ready ); ?>><span class="dashicons dashicons-superhero" aria-hidden="true"></span> <?php esc_html_e( 'Write variants with AI', 'checkflow' ); ?></button>
+		<span class="checkflow-ai-status" aria-live="polite" hidden></span>
+		<?php if ( ! $ai_ready ) : ?>
+			<p class="description"><?php esc_html_e( 'Add an endpoint and an API key under Checkflow → Settings → AI copy to write variants here.', 'checkflow' ); ?></p>
+		<?php endif; ?>
 		<label class="checkflow-switch"><input type="checkbox" name="steps[<?php echo esc_attr( (string) $i ); ?>][variant_autostop]" value="1" <?php checked( $autostop ); ?>><span></span><?php esc_html_e( 'Send the rest of the traffic to the winning variant', 'checkflow' ); ?></label>
 		<p class="description"><?php esc_html_e( 'Each variant can override the step content and hide the default component. Weights set the traffic split; the bar above previews it as you type. A start or end date keeps a variant out of rotation outside its window; preview links still open it. With the switch ticked, once every variant has at least 100 views, the variant that is at least 95% likely to convert best is served to the rest of the traffic; preview links still open any variant.', 'checkflow' ); ?></p>
 		<?php
@@ -3131,6 +3174,23 @@ class Checkflow_Admin {
 				</div>
 
 				<div class="checkflow-card">
+					<h2><span class="dashicons dashicons-superhero" aria-hidden="true"></span> <?php esc_html_e( 'AI copy', 'checkflow' ); ?></h2>
+					<p class="description"><?php esc_html_e( 'Optional. “Write variants with AI” in a step’s Variants section sends that step’s copy to the endpoint below and adds the answers as A/B variants for you to read and edit. Any OpenAI-compatible chat-completions endpoint works; the key is sent as a Bearer token and is never printed back.', 'checkflow' ); ?></p>
+					<div class="checkflow-grid">
+						<label class="checkflow-wide"><?php esc_html_e( 'Endpoint', 'checkflow' ); ?>
+							<input type="url" name="settings[ai_endpoint]" value="<?php echo esc_attr( $settings['ai_endpoint'] ); ?>" placeholder="https://api.openai.com/v1/chat/completions">
+						</label>
+						<label><?php esc_html_e( 'Model', 'checkflow' ); ?>
+							<input type="text" class="checkflow-mono" name="settings[ai_model]" value="<?php echo esc_attr( $settings['ai_model'] ); ?>" placeholder="gpt-4o-mini">
+						</label>
+						<label><?php esc_html_e( 'API key', 'checkflow' ); ?>
+							<input type="password" class="checkflow-mono" name="settings[ai_api_key]" value="<?php echo esc_attr( $settings['ai_api_key'] ); ?>" autocomplete="off">
+						</label>
+					</div>
+					<p class="description"><?php esc_html_e( 'Leave the endpoint or the key empty to turn the feature off; the button in the editor stays disabled until both are set.', 'checkflow' ); ?></p>
+				</div>
+
+				<div class="checkflow-card">
 					<h2><span class="dashicons dashicons-database" aria-hidden="true"></span> <?php esc_html_e( 'Data', 'checkflow' ); ?></h2>
 					<div class="checkflow-grid">
 						<label><?php esc_html_e( 'Guest email domain', 'checkflow' ); ?>
@@ -3615,6 +3675,12 @@ class Checkflow_Admin {
 		}
 		$previous_catalogue_url = (string) checkflow_setting( 'template_catalogue_url', '' );
 
+		$ai_endpoint = isset( $input['ai_endpoint'] ) && is_string( $input['ai_endpoint'] ) ? trim( $input['ai_endpoint'] ) : '';
+		if ( '' !== $ai_endpoint && ! preg_match( '#^https?://#i', $ai_endpoint ) ) {
+			$errors[]    = __( 'The AI endpoint must start with http:// or https://.', 'checkflow' );
+			$ai_endpoint = '';
+		}
+
 		$values = array(
 			'segments'             => self::parse_segments( isset( $_POST['segments'] ) ? (array) wp_unslash( $_POST['segments'] ) : array(), $errors ),
 			'sms_gateway'          => isset( $input['sms_gateway'] ) ? sanitize_key( $input['sms_gateway'] ) : 'log',
@@ -3653,6 +3719,9 @@ class Checkflow_Admin {
 			'invoice_show_sku'     => ! empty( $input['invoice_show_sku'] ) ? 1 : 0,
 						'delete_data'          => ! empty( $input['delete_data'] ) ? 1 : 0,
 			'template_catalogue_url' => esc_url_raw( $catalogue_url ),
+			'ai_endpoint'          => esc_url_raw( $ai_endpoint ),
+			'ai_model'             => isset( $input['ai_model'] ) ? sanitize_text_field( $input['ai_model'] ) : '',
+			'ai_api_key'           => isset( $input['ai_api_key'] ) ? sanitize_text_field( trim( $input['ai_api_key'] ) ) : '',
 			);
 
 		if ( $errors ) {

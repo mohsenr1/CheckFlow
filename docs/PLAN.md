@@ -737,7 +737,7 @@ classic checkout, because that API only adds fields (§26).
   filter a pack registers through; 0.10.1 adds the remote catalogue, where a
   configurable pack URL is fetched, validated and cached and its templates
   join the gallery. A hosted, browsable marketplace front end is still to come.
-* AI copy variants (needs an external model; step copy is written by hand).
+* ~~AI copy variants~~ — shipped in 0.10.33 (§31), with the merchant bringing an OpenAI-compatible endpoint and key.
 * One-click post-purchase charging for gateways other than Stripe. 0.10.9
   charges a Stripe order off-session against the card it was paid with, rolls a
   declined offer back off the order and shows the shopper a notice; PayPal,
@@ -1120,3 +1120,35 @@ bring a second wallet block. A `MutationObserver` on the checkout runs the same
 adoption again; the fresh block replaces the one in the slot, because the fresh
 one carries the current totals. An empty container is left alone, so the
 heading never appears above nothing.
+
+## 31. 0.10.33 — phase 4: AI copy variants
+
+The merchant brings the model. `Checkflow_Copy` posts to an OpenAI-compatible
+chat-completions endpoint set under Checkflow → Settings → AI copy (endpoint,
+model, key), so the plugin needs no vendor account and no key of its own. An
+empty endpoint or key turns the feature off, and the editor button stays
+disabled with a line that says where to set it up.
+
+The request is one system message plus a user message built from the step's
+title, type and current copy: keep the facts, change the wording, 15–60 words,
+plain text, `N` versions, JSON array only. `checkflow_ai_prompt`,
+`checkflow_ai_payload` and `checkflow_ai_answer` let an add-on change the
+prompt, the request body or how the answer is read.
+
+The answer is accepted as a JSON array, a fenced JSON array, an array of
+objects with `body`/`text`/`copy`/`content`, or a plain numbered or bulleted
+list, because a model that ignores the format should not cost the request. At
+most three versions come back, each stripped of tags, whitespace-collapsed and
+cut to 1200 characters.
+
+Failures are answers, not fatals: a missing key, empty input, an unreachable
+endpoint, an HTTP error (with the service's own message when it gives one) and
+unreadable copy each return a `WP_Error` whose message the editor shows next to
+the button. The key travels as a bearer token and is never printed back.
+
+The editor sends the copy that is on screen, so unsaved edits are the input.
+Each returned version becomes a variant row through the same `add variant`
+path the mouse uses, named “AI variant N”, and the normal save keeps it. The
+harness mocks the HTTP request and proves the request shape, the bearer token,
+the model, all three answer shapes, the three-version cap, the HTTP error, the
+unreachable endpoint, the empty input and the missing key.

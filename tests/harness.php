@@ -2944,6 +2944,123 @@ Checkflow_Settings::update( array( 'failed_email_limit' => $cf_limit_previous ) 
 cf_test_eq( 'the stored limit is restored', Checkflow_Branches::failed_email_limit(), $cf_limit_previous );
 
 // ---------------------------------------------------------------------------
+// 30. AI copy variants: the request, the answer shapes and the failures.
+// ---------------------------------------------------------------------------
+$cf_ai_before = get_option( 'checkflow_settings', array() );
+Checkflow_Settings::update(
+	array(
+		'ai_endpoint' => 'https://ai.example.test/v1/chat/completions',
+		'ai_model'    => 'test-model',
+		'ai_api_key'  => 'sk-test',
+	)
+);
+
+$cf_ai_seen = array();
+$cf_ai_ok   = function ( $pre, $args, $url ) use ( &$cf_ai_seen ) {
+	$cf_ai_seen[] = array(
+		'url'  => $url,
+		'body' => json_decode( (string) $args['body'], true ),
+		'auth' => isset( $args['headers']['Authorization'] ) ? $args['headers']['Authorization'] : '',
+	);
+	return array(
+		'headers'  => array(),
+		'body'     => wp_json_encode(
+			array(
+				'choices' => array(
+					array(
+						'message' => array(
+							'content' => "```json\n[\"A calm first line.\",\"A bolder second line.\",{\"body\":\"A third shape.\"}]\n```",
+						),
+					),
+				),
+			)
+		),
+		'response' => array( 'code' => 200, 'message' => 'OK' ),
+		'cookies'  => array(),
+		'filename' => null,
+	);
+};
+add_filter( 'pre_http_request', $cf_ai_ok, 10, 3 );
+$cf_ai = Checkflow_Copy::variants( 'Checkout', 'Pay securely below.', 'checkout', 2 );
+cf_test_assert( 'AI copy returns the number of variants asked for', is_array( $cf_ai ) && 2 === count( $cf_ai ) && 'A calm first line.' === $cf_ai[0], wp_json_encode( $cf_ai ) );
+cf_test_assert( 'AI copy reads a fenced JSON array', is_array( $cf_ai ) && 'A bolder second line.' === $cf_ai[1] );
+cf_test_eq( 'the AI request carries the configured model', isset( $cf_ai_seen[0]['body']['model'] ) ? $cf_ai_seen[0]['body']['model'] : '', 'test-model' );
+cf_test_eq( 'the AI key is sent as a bearer token', isset( $cf_ai_seen[0]['auth'] ) ? $cf_ai_seen[0]['auth'] : '', 'Bearer sk-test' );
+cf_test_eq( 'the AI request goes to the configured endpoint', isset( $cf_ai_seen[0]['url'] ) ? $cf_ai_seen[0]['url'] : '', 'https://ai.example.test/v1/chat/completions' );
+cf_test_assert(
+	'the AI prompt names the step and its copy',
+	isset( $cf_ai_seen[0]['body']['messages'][1]['content'] )
+		&& false !== strpos( $cf_ai_seen[0]['body']['messages'][1]['content'], 'Checkout' )
+		&& false !== strpos( $cf_ai_seen[0]['body']['messages'][1]['content'], 'Pay securely below.' )
+);
+remove_filter( 'pre_http_request', $cf_ai_ok, 10 );
+
+$cf_ai_plain = function () {
+	return array(
+		'headers'  => array(),
+		'body'     => wp_json_encode( array( 'choices' => array( array( 'message' => array( 'content' => "Here you go:\n\n1. First plain line.\n2. Second plain line." ) ) ) ) ),
+		'response' => array( 'code' => 200, 'message' => 'OK' ),
+		'cookies'  => array(),
+		'filename' => null,
+	);
+};
+add_filter( 'pre_http_request', $cf_ai_plain, 10, 3 );
+$cf_ai_plain_out = Checkflow_Copy::variants( 'Checkout', 'Pay now', 'checkout', 3 );
+cf_test_assert( 'a plain numbered answer is read as variants', is_array( $cf_ai_plain_out ) && in_array( 'Second plain line.', $cf_ai_plain_out, true ), wp_json_encode( $cf_ai_plain_out ) );
+remove_filter( 'pre_http_request', $cf_ai_plain, 10 );
+
+$cf_ai_many = function () {
+	return array(
+		'headers'  => array(),
+		'body'     => wp_json_encode( array( 'choices' => array( array( 'message' => array( 'content' => '["One.","Two.","Three.","Four.","Five."]' ) ) ) ) ),
+		'response' => array( 'code' => 200, 'message' => 'OK' ),
+		'cookies'  => array(),
+		'filename' => null,
+	);
+};
+add_filter( 'pre_http_request', $cf_ai_many, 10, 3 );
+$cf_ai_capped = Checkflow_Copy::variants( 'Checkout', 'Pay now', 'checkout', 9 );
+cf_test_assert( 'AI copy asks for at most three variants', is_array( $cf_ai_capped ) && 3 === count( $cf_ai_capped ), wp_json_encode( $cf_ai_capped ) );
+remove_filter( 'pre_http_request', $cf_ai_many, 10 );
+
+$cf_ai_bad = function () {
+	return array(
+		'headers'  => array(),
+		'body'     => wp_json_encode( array( 'error' => array( 'message' => 'Invalid API key' ) ) ),
+		'response' => array( 'code' => 401, 'message' => 'Unauthorized' ),
+		'cookies'  => array(),
+		'filename' => null,
+	);
+};
+add_filter( 'pre_http_request', $cf_ai_bad, 10, 3 );
+$cf_ai_error = Checkflow_Copy::variants( 'Checkout', 'Pay now', 'checkout', 2 );
+cf_test_assert(
+	'an AI error reports the status and the service message',
+	is_wp_error( $cf_ai_error ) && false !== strpos( $cf_ai_error->get_error_message(), '401' ) && false !== strpos( $cf_ai_error->get_error_message(), 'Invalid API key' )
+);
+remove_filter( 'pre_http_request', $cf_ai_bad, 10 );
+
+$cf_ai_down = function () {
+	return new WP_Error( 'http_request_failed', 'cURL error 28: timed out' );
+};
+add_filter( 'pre_http_request', $cf_ai_down, 10, 3 );
+$cf_ai_offline = Checkflow_Copy::variants( 'Checkout', 'Pay now', 'checkout', 2 );
+cf_test_assert( 'an unreachable AI service is reported, not thrown', is_wp_error( $cf_ai_offline ) && 'checkflow_ai_http' === $cf_ai_offline->get_error_code() );
+remove_filter( 'pre_http_request', $cf_ai_down, 10 );
+
+$cf_ai_empty = Checkflow_Copy::variants( '', '', 'checkout', 2 );
+cf_test_assert( 'AI copy asks for some copy first', is_wp_error( $cf_ai_empty ) && 'checkflow_ai_empty' === $cf_ai_empty->get_error_code() );
+
+Checkflow_Settings::update( array( 'ai_api_key' => '' ) );
+cf_test_assert( 'AI copy is off without a key', ! Checkflow_Copy::configured() );
+$cf_ai_unset = Checkflow_Copy::variants( 'Checkout', 'Pay now', 'checkout', 2 );
+cf_test_assert( 'AI copy explains what is missing', is_wp_error( $cf_ai_unset ) && 'checkflow_ai_config' === $cf_ai_unset->get_error_code() );
+
+update_option( 'checkflow_settings', $cf_ai_before );
+checkflow_settings( true );
+cf_test_assert( 'the AI settings are restored', ! Checkflow_Copy::configured() );
+
+// ---------------------------------------------------------------------------
 // Output.
 // ---------------------------------------------------------------------------
 $results = $GLOBALS['cf_test_results'];
