@@ -702,6 +702,8 @@ class Checkflow_Admin {
 							<?php endif; ?>
 							<p class="checkflow-label"><?php esc_html_e( 'Sign-in methods', 'checkflow' ); ?></p>
 							<div class="checkflow-providers">
+								<?php // A marker, because “no provider ticked” and “this group was not on screen” both post nothing the save can see. ?>
+								<input type="hidden" name="auth[providers_posted]" value="1">
 								<?php foreach ( Checkflow_Auth::providers() as $key => $provider ) : ?>
 									<label class="checkflow-provider">
 										<input type="checkbox" name="auth[providers][]" value="<?php echo esc_attr( $key ); ?>" <?php checked( in_array( $key, (array) $auth['providers'], true ) ); ?>>
@@ -711,7 +713,7 @@ class Checkflow_Admin {
 									</label>
 								<?php endforeach; ?>
 							</div>
-							<label class="checkflow-switch"><input type="checkbox" name="auth[require_verified_phone]" value="1" <?php checked( ! empty( $auth['require_verified_phone'] ) ); ?>><span></span><?php esc_html_e( 'Require a verified phone number, not just any account', 'checkflow' ); ?></label>
+							<label class="checkflow-switch"><input type="hidden" name="auth[require_verified_phone]" value="0"><input type="checkbox" name="auth[require_verified_phone]" value="1" <?php checked( ! empty( $auth['require_verified_phone'] ) ); ?>><span></span><?php esc_html_e( 'Require a verified phone number, not just any account', 'checkflow' ); ?></label>
 							<p class="description"><?php esc_html_e( 'Phone codes and sign-in providers are configured in Checkflow → Settings. A provider you tick here does nothing until its keys are saved there.', 'checkflow' ); ?> <a href="<?php echo esc_url( checkflow_admin_url( array( 'page' => 'checkflow-settings' ) ) ); ?>"><?php esc_html_e( 'Open provider setup', 'checkflow' ); ?></a></p>
 						</div>
 
@@ -3218,13 +3220,34 @@ class Checkflow_Admin {
 		$settings['override_checkout'] = self::parse_switch( $id, 'override_checkout' );
 		$settings['override_cart']     = self::parse_switch( $id, 'override_cart' );
 		$settings['progress']          = self::parse_switch( $id, 'progress' );
-		$settings['entry_step']        = isset( $_POST['entry_step'] ) ? sanitize_key( wp_unslash( $_POST['entry_step'] ) ) : '';
-		$settings['flow_layout']       = self::parse_flow_layout( isset( $_POST['flow_layout'] ) ? wp_unslash( $_POST['flow_layout'] ) : '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 
-		$auth['mode']                   = isset( $_POST['auth']['mode'] ) ? sanitize_key( wp_unslash( $_POST['auth']['mode'] ) ) : 'guest';
-		$auth['providers']              = isset( $_POST['auth']['providers'] ) ? array_map( 'sanitize_key', (array) wp_unslash( $_POST['auth']['providers'] ) ) : array();
-		$auth['require_verified_phone'] = ! empty( $_POST['auth']['require_verified_phone'] ) ? 1 : 0;
-		$auth['email_policy']           = self::parse_email_policy( $id );
+		// A select, a hidden field or a marked checkbox always posts a value
+		// while it is on screen, so a missing field means this screen did not
+		// render the control and the stored value must stay.
+		$settings['entry_step'] = isset( $_POST['entry_step'] )
+			? sanitize_key( wp_unslash( $_POST['entry_step'] ) )
+			: ( isset( $settings['entry_step'] ) ? (string) $settings['entry_step'] : '' );
+
+		$settings['flow_layout'] = isset( $_POST['flow_layout'] )
+			? self::parse_flow_layout( wp_unslash( $_POST['flow_layout'] ) ) // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			: ( isset( $settings['flow_layout'] ) && is_array( $settings['flow_layout'] ) ? $settings['flow_layout'] : array() );
+
+		$auth['mode'] = isset( $_POST['auth']['mode'] )
+			? sanitize_key( wp_unslash( $_POST['auth']['mode'] ) )
+			: ( isset( $auth['mode'] ) ? (string) $auth['mode'] : 'guest' );
+
+		if ( isset( $_POST['auth']['providers_posted'] ) ) {
+			// The group was on screen: no ticked box means the merchant chose none.
+			$auth['providers'] = isset( $_POST['auth']['providers'] ) ? array_map( 'sanitize_key', (array) wp_unslash( $_POST['auth']['providers'] ) ) : array();
+		} elseif ( ! isset( $auth['providers'] ) || ! is_array( $auth['providers'] ) ) {
+			$auth['providers'] = array();
+		}
+
+		$auth['require_verified_phone'] = isset( $_POST['auth']['require_verified_phone'] )
+			? ( empty( $_POST['auth']['require_verified_phone'] ) ? 0 : 1 )
+			: ( empty( $auth['require_verified_phone'] ) ? 0 : 1 );
+
+		$auth['email_policy'] = self::parse_email_policy( $id );
 
 		$settings['auth'] = $auth;
 

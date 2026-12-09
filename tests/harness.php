@@ -2738,7 +2738,7 @@ $cf_save_funnel(
 	array(
 		'settings'   => array( 'progress' => '0', 'override_checkout' => '0', 'override_cart' => '0' ),
 		'entry_step' => 'home',
-		'auth'       => array( 'mode' => 'optional', 'providers' => array( 'password' ), 'require_verified_phone' => '1', 'email_policy' => 'optional' ),
+		'auth'       => array( 'providers_posted' => '1', 'mode' => 'optional', 'providers' => array( 'password' ), 'require_verified_phone' => '1', 'email_policy' => 'optional' ),
 		'steps'      => array( 'home' => array( 'key' => 'home', 'type' => 'custom', 'title' => 'Home', 'variants' => array() ) ),
 	)
 );
@@ -2753,6 +2753,66 @@ cf_test_eq( 'a real save still overwrites the rendered sign-in mode', isset( $cf
 cf_test_eq( 'a real save still overwrites the rendered sign-in providers', isset( $cf_future_auth['providers'] ) ? implode( ',', (array) $cf_future_auth['providers'] ) : 'missing', 'password' );
 cf_test_eq( 'a real save keeps the entry step it was given', isset( $cf_future_settings['entry_step'] ) ? (string) $cf_future_settings['entry_step'] : 'missing', 'home' );
 Checkflow_Repository::delete( $cf_future_id );
+
+// A control the screen renders always posts a value, so a field that is
+// missing from the save means it was not on screen and the stored value must
+// stay. The provider group needs its own marker, because “none ticked” posts
+// exactly what “group not rendered” posts: nothing.
+$cf_keep_id = Checkflow_Repository::save(
+	array(
+		'name'     => 'Kept fields funnel',
+		'slug'     => 'kept-' . wp_rand( 1000, 9999 ),
+		'status'   => 'draft',
+		'settings' => array(
+			'progress'    => 1,
+			'entry_step'  => 'home',
+			'flow_layout' => array( 'home' => array( 'x' => 40, 'y' => 60 ) ),
+			'auth'        => array(
+				'mode'                   => 'required',
+				'providers'              => array( 'jwt', 'password' ),
+				'require_verified_phone' => 1,
+				'email_policy'           => 'optional',
+			),
+		),
+	)
+);
+Checkflow_Repository::save_steps( $cf_keep_id, array( array( 'key' => 'home', 'type' => 'custom', 'title' => 'Home', 'settings' => array() ) ) );
+$cf_keep_html = $cf_render_editor( $cf_keep_id );
+cf_test_assert( 'the sign-in provider group is marked as rendered', false !== strpos( $cf_keep_html, 'auth[providers_posted]' ), '' );
+cf_test_assert( 'the verified-phone switch posts its off state', false !== strpos( $cf_keep_html, '<input type="hidden" name="auth[require_verified_phone]" value="0">' ), '' );
+
+$cf_save_funnel(
+	$cf_keep_id,
+	array(
+		'settings' => array( 'progress' => '1', 'override_checkout' => '0', 'override_cart' => '0' ),
+		'steps'    => array( 'home' => array( 'key' => 'home', 'type' => 'custom', 'title' => 'Home', 'variants' => array() ) ),
+	)
+);
+$cf_keep          = Checkflow_Repository::get( $cf_keep_id );
+$cf_keep_settings = $cf_keep && is_array( $cf_keep->settings ) ? $cf_keep->settings : array();
+$cf_keep_auth     = isset( $cf_keep_settings['auth'] ) && is_array( $cf_keep_settings['auth'] ) ? $cf_keep_settings['auth'] : array();
+cf_test_eq( 'a save with no entry step keeps the stored one', isset( $cf_keep_settings['entry_step'] ) ? (string) $cf_keep_settings['entry_step'] : 'missing', 'home' );
+cf_test_eq( 'a save with no flow layout keeps the stored one', isset( $cf_keep_settings['flow_layout']['home']['x'] ) ? (string) $cf_keep_settings['flow_layout']['home']['x'] : 'missing', '40' );
+cf_test_eq( 'a save with no sign-in mode keeps the stored one', isset( $cf_keep_auth['mode'] ) ? (string) $cf_keep_auth['mode'] : 'missing', 'required' );
+cf_test_eq( 'a save with no provider group keeps the stored providers', isset( $cf_keep_auth['providers'] ) ? implode( ',', (array) $cf_keep_auth['providers'] ) : 'missing', 'jwt,password' );
+cf_test_eq( 'a save with no verified-phone field keeps the stored flag', isset( $cf_keep_auth['require_verified_phone'] ) ? (string) $cf_keep_auth['require_verified_phone'] : 'missing', '1' );
+
+$cf_save_funnel(
+	$cf_keep_id,
+	array(
+		'settings'   => array( 'progress' => '1', 'override_checkout' => '0', 'override_cart' => '0' ),
+		'entry_step' => '',
+		'auth'       => array( 'providers_posted' => '1', 'require_verified_phone' => '0' ),
+		'steps'      => array( 'home' => array( 'key' => 'home', 'type' => 'custom', 'title' => 'Home', 'variants' => array() ) ),
+	)
+);
+$cf_cleared          = Checkflow_Repository::get( $cf_keep_id );
+$cf_cleared_settings = $cf_cleared && is_array( $cf_cleared->settings ) ? $cf_cleared->settings : array();
+$cf_cleared_auth     = isset( $cf_cleared_settings['auth'] ) && is_array( $cf_cleared_settings['auth'] ) ? $cf_cleared_settings['auth'] : array();
+cf_test_eq( 'an empty entry step still clears the stored one', isset( $cf_cleared_settings['entry_step'] ) ? (string) $cf_cleared_settings['entry_step'] : 'missing', '' );
+cf_test_eq( 'a rendered provider group with nothing ticked stores none', isset( $cf_cleared_auth['providers'] ) && is_array( $cf_cleared_auth['providers'] ) ? count( $cf_cleared_auth['providers'] ) : 'missing', 0 );
+cf_test_eq( 'the verified-phone switch stores off when unticked', isset( $cf_cleared_auth['require_verified_phone'] ) ? (string) $cf_cleared_auth['require_verified_phone'] : 'missing', '0' );
+Checkflow_Repository::delete( $cf_keep_id );
 
 Checkflow_Repository::delete( $cf_save_policy_id );
 Checkflow_Repository::delete( $cf_save_checkout_id );
