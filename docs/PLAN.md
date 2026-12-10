@@ -1188,3 +1188,9 @@ The mouse, the keyboard and the drop choice work as before; the entry marker
 is read-only. A link that points back to an earlier step is drawn below the
 row with “Back to …” under it (0.10.35): the curve alone could be read in the
 wrong direction, or as a link with no relation behind it.
+
+A card is 216 wide instead of 200 (0.10.36), and `wrapText()` splits a route
+or a rule onto a second line at a word break, because the rule text is a
+sentence and an ellipsis hid the part that matters. The card grows by one
+line for each extra line (`readModel()` sets `routeLines`, `ruleLines` and
+`height`), so the rows stay clear of each other.

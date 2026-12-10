@@ -17,9 +17,9 @@
 
 	var SVG = 'http://www.w3.org/2000/svg';
 	var i18n = ( window.CheckflowFlow && CheckflowFlow.i18n ) || {};
-	var nodeW = 200;
+	var nodeW = 216;
 	var nodeH = 88;
-	var gapX = 72;
+			var gapX = 64;
 	var gapY = 48;
 	var padX = 28;
 	var padY = 30;
@@ -139,8 +139,19 @@
 		} );
 		journey = { list: walked, orphans: orphans, start: start };
 
+		// Cards wrap their route and rule text onto two lines when the sentence
+		// is longer than the card, so the words stay readable instead of ending
+		// in an ellipsis. The card grows by one line for each extra line.
 		nodes.forEach( function ( node ) {
-			node.height = 24 + cardLines( node ) * 20 + 10;
+			node.routeLines = wrapText( routeText( node ), 30, 2 );
+			node.ruleLines = [];
+			if ( node.skipText || node.conditionText ) {
+				node.ruleLines = wrapText( ( node.skipText ? '\u293c ' : '\u25c6 ' ) + ( node.skipText || node.conditionText ), 28, 2 );
+				if ( node.rules > 1 ) {
+					node.ruleLines[ node.ruleLines.length - 1 ] += ' +' + ( node.rules - 1 );
+				}
+			}
+			node.height = 24 + ( 1 + node.routeLines.length + node.ruleLines.length + ( node.branches.length ? 1 : 0 ) ) * 20 + 10;
 		} );
 
 		// Rows that hold a taller card need the taller pitch, or the next row
@@ -162,15 +173,28 @@
 		} );
 	}
 
-	// How many text lines a card carries: the title, the route it takes, its
-	// rules and its branches.
-	function cardLines( node ) {
-		var lines = 2;
-		if ( node.conditionText || node.skipText ) {
-			lines++;
+	// Split a line into chunks that fit a card. Long text gets a second line,
+	// and anything past that is cut with an ellipsis as a last resort.
+	function wrapText( text, max, room ) {
+		var words = String( text ).split( ' ' );
+		var lines = [];
+		var line = '';
+		words.forEach( function ( word ) {
+			var next = line ? line + ' ' + word : word;
+			if ( next.length > max && line ) {
+				lines.push( line );
+				line = word;
+				return;
+			}
+			line = next;
+		} );
+		if ( line ) {
+			lines.push( line );
 		}
-		if ( node.branches.length ) {
-			lines++;
+		if ( lines.length > room ) {
+			var rest = lines.slice( room - 1 ).join( ' ' );
+			lines = lines.slice( 0, room - 1 );
+			lines.push( repeat( rest, max ) );
 		}
 		return lines;
 	}
@@ -531,19 +555,19 @@
 				( node.skipText ? '\nSkip when: ' + node.skipText : '' ) +
 				( node.branches.length ? '\n' + fill( i18n.branchCount || 'Branches: %d', node.branches.length ) : '' );
 			g.appendChild( title );
-			g.appendChild( label( 16, 24, repeat( ( node.order ? node.order + ' · ' : '' ) + node.title, 24 ), 'checkflow-flow__node-title' ) );
-			g.appendChild( label( 16, 44, repeat( route, 30 ), 'checkflow-flow__node-route' + ( node.orphan ? ' is-orphan' : '' ) ) );
-			var lineY = 64;
-			if ( node.conditionText || node.skipText ) {
-				var flagText = node.skipText ? '⤼ ' + node.skipText : '◆ ' + node.conditionText;
-				if ( node.rules > 1 ) {
-					flagText += ' +' + ( node.rules - 1 );
-				}
-				g.appendChild( label( 16, lineY, repeat( flagText, 28 ), 'checkflow-flow__node-flag' ) );
+			g.appendChild( label( 16, 24, repeat( ( node.order ? node.order + ' · ' : '' ) + node.title, 26 ), 'checkflow-flow__node-title' ) );
+			var lineY = 24;
+			node.routeLines.forEach( function ( text ) {
 				lineY += 20;
-			}
+				g.appendChild( label( 16, lineY, text, 'checkflow-flow__node-route' + ( node.orphan ? ' is-orphan' : '' ) ) );
+			} );
+			node.ruleLines.forEach( function ( text ) {
+				lineY += 20;
+				g.appendChild( label( 16, lineY, text, 'checkflow-flow__node-flag' ) );
+			} );
 			if ( node.branches.length ) {
-				g.appendChild( label( 16, lineY, fill( i18n.branchCount || '%d branches', node.branches.length ), 'checkflow-flow__node-branch' ) );
+				lineY += 20;
+				g.appendChild( label( 16, lineY, fill( i18n.branchCount || 'Branches: %d', node.branches.length ), 'checkflow-flow__node-branch' ) );
 			}
 			g.appendChild( el( 'circle', { cx: nodeW, cy: height / 2, r: 7, class: 'checkflow-flow__port' } ) );
 			group.appendChild( g );
