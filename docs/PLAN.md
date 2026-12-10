@@ -1189,6 +1189,13 @@ is read-only. A link that points back to an earlier step is drawn below the
 row with “Back to …” under it (0.10.35): the curve alone could be read in the
 wrong direction, or as a link with no relation behind it.
 
+A step with an empty “Then go to” carries a notice in its panel (0.10.37):
+`routing_state()` says in the journey list that the order decides, and the
+step card adds the sentence a shopper cares about — the name of the step it
+falls through to, and, for a thank-you page, that most funnels end there.
+`syncPanel()` refreshes it when the select or the step type changes, so the
+notice is right before a save, not only after it.
+
 A card is 216 wide instead of 200 (0.10.36), and `wrapText()` splits a route
 or a rule onto a second line at a word break, because the rule text is a
 sentence and an ellipsis hid the part that matters. The card grows by one

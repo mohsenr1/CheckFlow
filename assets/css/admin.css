@@ -1719,6 +1719,18 @@
 	background: #b42318;
 }
 
+/* The route that the journey list decides: a notice, not an error. */
+.checkflow-routing__warning {
+	margin: 0;
+	padding: 8px 10px;
+	border-inline-start: 3px solid #b54708;
+	border-radius: 6px;
+	background: #fffaeb;
+	font-size: 12px;
+	line-height: 1.5;
+	color: #7a2e0e;
+}
+
 .checkflow-step__sections {
 	padding: 4px 18px 18px;
 }

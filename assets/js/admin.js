@@ -972,7 +972,11 @@
 			return { state: 'broken', text: fmt( t( 'routeMissing', 'Goes to missing step “%1$s”' ), [ value ] ) };
 		}
 		if ( position < total - 1 ) {
-			return { state: 'auto', text: fmt( t( 'routeAuto', 'Next in order: %1$s' ), [ panelName( panels()[ position + 1 ] ) ] ) };
+			var following = panels()[ position + 1 ];
+			var warning = 'thankyou' === panelType( panel )
+				? fmt( t( 'routeWarnThanks', 'This thank-you page continues to “%1$s” because “Then go to” is empty. Most funnels end here. Pick a step, or move this step to the end of the list.' ), [ panelName( following ) ] )
+				: fmt( t( 'routeWarnAuto', 'Goes to “%1$s” because the journey list decides. Reordering the list changes it. Pick a step in “Then go to” to keep it fixed.' ), [ panelName( following ) ] );
+			return { state: 'auto', text: fmt( t( 'routeAuto', 'Next in order: %1$s' ), [ panelName( following ) ] ), warning: warning };
 		}
 		return { state: 'end', text: t( 'routeEnd', 'End of journey' ) };
 	}
@@ -1083,6 +1087,14 @@
 		if ( state ) {
 			state.textContent = route.text;
 			state.setAttribute( 'data-state', route.state );
+		}
+
+		// The list-order route is easy to change by accident, so the panel says
+		// so as soon as the choice changes.
+		var warning = panel.querySelector( '[data-route-warning]' );
+		if ( warning ) {
+			warning.textContent = route.warning || '';
+			warning.hidden = ! route.warning;
 		}
 		syncAutoOption( panel, position, all.length );
 
@@ -1887,6 +1899,11 @@
 					var helpText = typeHelp()[ target.value ] || '';
 					if ( help && helpText ) {
 						help.textContent = helpText;
+					}
+					// The thankyou wording of the route warning depends on the type.
+					var position = panels().indexOf( panel );
+					if ( position >= 0 ) {
+						syncPanel( panel, position );
 					}
 				}
 			}
