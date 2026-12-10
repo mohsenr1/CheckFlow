@@ -961,6 +961,14 @@
 		return i18n.help || {};
 	}
 
+	// Steps whose route the journey list decides.
+	function listOrderPanels() {
+		var all = panels();
+		return all.filter( function ( panel, position ) {
+			return 'auto' === routeState( panel, position, all.length ).state;
+		} );
+	}
+
 	function routeState( panel, position, total ) {
 		var select = panel.querySelector( '[data-step-next]' );
 		var value = select ? String( select.value || '' ) : '';
@@ -1944,6 +1952,27 @@
 				errorBox.scrollIntoView( { block: 'center' } );
 				return;
 			}
+
+			// A route the list decides can change without anyone editing the
+			// step, so the save asks once. A thank-you page that goes on to
+			// another step is the case that costs an order.
+			var loose = listOrderPanels();
+			if ( loose.length ) {
+				var thanks = loose.filter( function ( panel ) {
+					return 'thankyou' === panelType( panel );
+				} );
+				var question = thanks.length
+					? fmt( t( 'saveThanksOrder', 'The thank-you page “%1$s” goes on to the next step in the list. Most funnels end after the order. Cancel and choose “End of journey here” in “Then go to”, or save anyway.' ), [ panelName( thanks[ 0 ] ) ] )
+					: 1 === loose.length
+						? fmt( t( 'saveListOrderOne', '“%1$s” follows the journey list, so reordering the list changes where shoppers go. Save anyway?' ), [ panelName( loose[ 0 ] ) ] )
+						: fmt( t( 'saveListOrder', '%1$s follow the journey list, so reordering the list changes where shoppers go. Save anyway?' ), [ loose.slice( 0, 3 ).map( panelName ).join( ', ' ) ] );
+				if ( ! window.confirm( question ) ) {
+					event.preventDefault();
+					selectPanel( loose[ 0 ] );
+					return;
+				}
+			}
+
 			showErrors( [] );
 			submitting = true;
 			dirty = false;

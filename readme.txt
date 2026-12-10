@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.10.41
+Stable tag: 0.10.43
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -72,6 +72,10 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.43 =
+* New: saving now warns when a step's route follows the journey list, because a reorder changes where shoppers go without anyone editing the step. The message names the step, and a thank-you page that goes on to another step gets its own sentence.
+* Change: cancelling that warning opens the first such step, where the amber notice and the “List order” badge already sit.
 
 = 0.10.41 =
 * Fix: the editor's save check treated “End of journey here” as a missing step and blocked the save. It now accepts the choice.
