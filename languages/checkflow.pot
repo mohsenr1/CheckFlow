@@ -2,7 +2,7 @@
 # This file is distributed under the GPL-2.0-or-later license.
 msgid ""
 msgstr ""
-"Project-Id-Version: Checkflow 0.10.43\n"
+"Project-Id-Version: Checkflow 0.10.46\n"
 "Report-Msgid-Bugs-To: https://virtualwave.dev/checkflow\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -1164,7 +1164,7 @@ msgstr ""
 msgid "Enter a valid phone number."
 msgstr ""
 
-#: includes/class-assets.php:88
+#: includes/class-assets.php:100
 msgid "Enter the code we sent you."
 msgstr ""
 
@@ -1205,7 +1205,7 @@ msgstr ""
 msgid "Export file (.json)"
 msgstr ""
 
-#: includes/class-assets.php:91
+#: includes/class-assets.php:103
 msgid "Express checkout"
 msgstr ""
 
@@ -1985,7 +1985,7 @@ msgstr ""
 msgid "Options (select/radio, one per line or comma)"
 msgstr ""
 
-#: includes/class-assets.php:92
+#: includes/class-assets.php:104
 msgid "Or enter your details below."
 msgstr ""
 
@@ -2324,7 +2324,7 @@ msgstr ""
 msgid "Resend"
 msgstr ""
 
-#: includes/class-assets.php:90
+#: includes/class-assets.php:102
 #: templates/parts/login.php:64
 msgid "Resend code"
 msgstr ""
@@ -2502,7 +2502,7 @@ msgstr ""
 msgid "Sender / from number"
 msgstr ""
 
-#: includes/class-assets.php:84
+#: includes/class-assets.php:96
 msgid "Sending…"
 msgstr ""
 
@@ -2721,7 +2721,7 @@ msgstr ""
 msgid "Something needs attention."
 msgstr ""
 
-#: includes/class-assets.php:87
+#: includes/class-assets.php:99
 msgid "Something went wrong. Please try again."
 msgstr ""
 
@@ -3449,7 +3449,7 @@ msgstr ""
 msgid "Variants added. Read the copy, then save the funnel."
 msgstr ""
 
-#: includes/class-assets.php:89
+#: includes/class-assets.php:101
 #: templates/parts/login.php:61
 msgid "Verification code"
 msgstr ""
@@ -3466,7 +3466,7 @@ msgstr ""
 msgid "Verify token"
 msgstr ""
 
-#: includes/class-assets.php:86
+#: includes/class-assets.php:98
 msgid "Verifying…"
 msgstr ""
 
@@ -3507,7 +3507,7 @@ msgstr ""
 msgid "We could not find that order. If you just paid, check your email for the receipt."
 msgstr ""
 
-#: includes/class-assets.php:85
+#: includes/class-assets.php:97
 msgid "We sent a code to your phone."
 msgstr ""
 

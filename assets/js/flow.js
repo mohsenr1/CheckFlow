@@ -19,7 +19,7 @@
 	var i18n = ( window.CheckflowFlow && CheckflowFlow.i18n ) || {};
 	var nodeW = 216;
 	var nodeH = 88;
-			var gapX = 64;
+			var gapX = 48;
 	var gapY = 48;
 	var padX = 28;
 	var padY = 30;
@@ -143,10 +143,13 @@
 		// is longer than the card, so the words stay readable instead of ending
 		// in an ellipsis. The card grows by one line for each extra line.
 		nodes.forEach( function ( node ) {
-			node.routeLines = wrapText( routeText( node ), 30, 2 );
+			// The card is 216 wide, so 32 route characters and 34 rule characters
+			// sit inside it at the sizes the CSS sets. A rule wraps over as many
+			// lines as it needs (up to five) rather than ending in an ellipsis.
+			node.routeLines = wrapText( routeText( node ), 32, 2 );
 			node.ruleLines = [];
 			if ( node.skipText || node.conditionText ) {
-				node.ruleLines = wrapText( ( node.skipText ? '\u293c ' : '\u25c6 ' ) + ( node.skipText || node.conditionText ), 28, 2 );
+				node.ruleLines = wrapText( ( node.skipText ? '\u293c ' : '\u25c6 ' ) + ( node.skipText || node.conditionText ), 34, 5 );
 				if ( node.rules > 1 ) {
 					node.ruleLines[ node.ruleLines.length - 1 ] += ' +' + ( node.rules - 1 );
 				}
@@ -250,7 +253,10 @@
 
 	function autoPosition( index, rowH ) {
 		var width = flow.clientWidth || 900;
-		var perRow = Math.max( 1, Math.floor( ( width - padX * 2 ) / ( nodeW + gapX ) ) );
+		// `padX` is the left and right gutter inside the canvas, not a box
+		// around it, so only one gutter comes off the width. Subtracting two
+		// dropped a column that still fitted and pushed the last card down.
+		var perRow = Math.max( 1, Math.floor( ( width - padX ) / ( nodeW + gapX ) ) );
 		return {
 			x: padX + ( index % perRow ) * ( nodeW + gapX ),
 			y: padY + Math.floor( index / perRow ) * ( ( rowH || nodeH ) + gapY )

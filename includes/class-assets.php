@@ -61,6 +61,17 @@ class Checkflow_Assets {
 			wp_add_inline_script( 'checkflow', $js, 'after' );
 		}
 
+		/**
+		 * Filters whether the checkout moves the wallet block to the top.
+		 *
+		 * Return false when a payment gateway misbehaves with the moved
+		 * block. The block then stays where the gateway put it.
+		 *
+		 * @param bool                $enabled Whether the express layout runs.
+		 * @param Checkflow_Step|null $step    The step being shown.
+		 */
+		$express = (bool) apply_filters( 'checkflow_express_layout', true, $step );
+
 		wp_localize_script(
 			'checkflow',
 			'CheckflowData',
@@ -71,6 +82,7 @@ class Checkflow_Assets {
 				'step'       => $step->key,
 				'stepType'   => $step->type,
 				'isCheckout' => 'checkout' === $step->type,
+				'express'    => $express ? 'yes' : 'no',
 				'debug'      => (bool) ( is_user_logged_in() && current_user_can( 'manage_woocommerce' ) && isset( $_GET['cf_debug'] ) && '1' === (string) $_GET['cf_debug'] ), // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 				'fields'     => Checkflow_Fields::js_config(),
 				'fieldMap'   => Checkflow_Fields::field_map(),

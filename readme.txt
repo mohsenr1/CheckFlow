@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.10.43
+Stable tag: 0.10.46
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -16,7 +16,7 @@ Checkflow turns the WooCommerce cart → checkout → thank-you flow into an edi
 * **Steps** — cart, checkout, thank-you, offer (upsell/downsell/cross-sell), login, and fully custom pages.
 * **Any page builder** — assign a page built with Elementor, Divi, Bricks, Gutenberg or anything else to a step, or let Checkflow render it. Shortcodes are available for every part.
 * **Total checkout override** — one funnel at a time replaces the WooCommerce checkout *at the native /checkout/ URL*, while WooCommerce still processes the order and every payment gateway keeps working. Untick the switch to hand checkout back.
-* **Apple Pay and Google Pay first** — the wallet block your gateway renders (Stripe, WooPayments, PayPal, Amazon Pay) moves to the top of the funnel checkout with one full-width button per row, so a phone shows a one-tap payment before the form.
+* **Apple Pay and Google Pay first** — the wallet block your gateway renders (Stripe, WooPayments, PayPal, Amazon Pay) moves to the top of the funnel checkout with one full-width button per row, so a phone shows a one-tap payment before the form. Return false from the `checkflow_express_layout` filter to keep the block where the gateway put it.
 * **Data-carrying steps** — landing pages, built-in forms and any builder button pass what the shopper entered (GET or POST) into later steps, then branch to another step and/or fire a webhook with the data.
 * **A/B testing** — weighted variants per step with sticky assignment and per-variant conversion statistics.
 * **AI copy variants** — “Write variants with AI” asks an OpenAI-compatible endpoint you configure for two alternative versions of a step’s copy and adds them as A/B variants for you to edit.
@@ -72,6 +72,16 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.46 =
+* New: the `checkflow_express_layout` filter turns off the checkout express layout. Return false when a payment gateway misbehaves after the wallet block moves; the block then stays where the gateway put it.
+
+= 0.10.45 =
+* Fix: four flow steps fit in one row at desktop width again. The layout counted the canvas gutter twice, so it dropped a column that still fitted and pushed the last card to a second row.
+
+= 0.10.44 =
+* Fix: flow diagram cards used less text per line than they hold, so a rule ended in “…” after two lines. The rule now uses the full card width and wraps over up to five lines, and the route line has room for 32 characters.
+* Fix: the gap between cards is smaller, so a row of four cards keeps more room for text.
 
 = 0.10.43 =
 * New: saving now warns when a step's route follows the journey list, because a reorder changes where shoppers go without anyone editing the step. The message names the step, and a thank-you page that goes on to another step gets its own sentence.

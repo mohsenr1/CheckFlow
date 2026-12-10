@@ -861,7 +861,9 @@
 	].join( ',' );
 
 	function initExpressLayout() {
-		if ( ! data.isCheckout ) {
+		// A store can turn the layout off with the checkflow_express_layout
+		// filter when its gateway misbehaves with the moved block.
+		if ( ! data.isCheckout || 'no' === data.express ) {
 			return;
 		}
 		var checkout = document.querySelector( '.checkflow-checkout' );

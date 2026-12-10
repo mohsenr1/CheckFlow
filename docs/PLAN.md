@@ -1121,6 +1121,13 @@ adoption again; the fresh block replaces the one in the slot, because the fresh
 one carries the current totals. An empty container is left alone, so the
 heading never appears above nothing.
 
+A store whose gateway misbehaves with the moved block can put it back
+(0.10.46): `checkflow_express_layout` filters the value `Checkflow_Assets`
+passes to the script as `CheckflowData.express`, and `initExpressLayout()`
+returns before it looks for a block when that value is false. The block then
+stays where the gateway put it, with no heading and no observer. Use
+`add_filter( 'checkflow_express_layout', '__return_false' );`.
+
 ## 31. 0.10.33 — phase 4: AI copy variants
 
 The merchant brings the model. `Checkflow_Copy` posts to an OpenAI-compatible
@@ -1226,4 +1233,8 @@ A card is 216 wide instead of 200 (0.10.36), and `wrapText()` splits a route
 or a rule onto a second line at a word break, because the rule text is a
 sentence and an ellipsis hid the part that matters. The card grows by one
 line for each extra line (`readModel()` sets `routeLines`, `ruleLines` and
-`height`), so the rows stay clear of each other.
+`height`), so the rows stay clear of each other. The limits follow the font
+sizes (0.10.44): 32 route characters, 34 rule characters at 10 px, and up to
+five rule lines, so a real rule no longer ends in an ellipsis. The card gap
+is 48 px, and `autoPosition()` takes off one gutter instead of two (0.10.45),
+so four cards sit in one row at desktop width again.
