@@ -881,6 +881,21 @@
 	fill: #6d28d9;
 }
 
+/* A branch link carries its number; the card names the number and its
+   target, because a sentence on the curve overlapped the cards. */
+.checkflow-flow__branch-mark circle {
+	fill: #fff;
+	stroke: #7a5af8;
+	stroke-width: 1.5;
+}
+
+.checkflow-flow__branch-num {
+	font-size: 10px;
+	font-weight: 600;
+	fill: #5b21b6;
+	text-anchor: middle;
+}
+
 .checkflow-flow__node.is-orphan rect {
 	stroke: #f0b429;
 	stroke-dasharray: 6 4;

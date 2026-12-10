@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.10.46
+Stable tag: 0.10.50
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -72,6 +72,14 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.50 =
+* Fix: a branch is now drawn as a numbered link, and the step card says where each number goes (“Branch 1 → Thank you”). The branch sentence used to sit cut off on top of the next card.
+* Fix: a skip line starts at the step the journey reaches, not at an unreached step that happens to point at the same place.
+* Fix: a long step title wraps onto a second line instead of ending in “…”
+* Fix: a link between two cards in one column runs straight down, instead of leaving the right side and coming back into the left of the target.
+* Fix: the diagram keeps its real text size on a phone instead of shrinking to fit a fixed sheet; the page scrolls through it.
+* Fix: a step set to “End of journey here” is no longer reported as pointing at a step that no longer exists.
 
 = 0.10.46 =
 * New: the `checkflow_express_layout` filter turns off the checkout express layout. Return false when a payment gateway misbehaves after the wallet block moves; the block then stays where the gateway put it.

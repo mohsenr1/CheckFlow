@@ -1238,3 +1238,48 @@ sizes (0.10.44): 32 route characters, 34 rule characters at 10 px, and up to
 five rule lines, so a real rule no longer ends in an ellipsis. The card gap
 is 48 px, and `autoPosition()` takes off one gutter instead of two (0.10.45),
 so four cards sit in one row at desktop width again.
+
+## 34. 0.10.50 — the diagram with rules, a branch and an orphan
+
+Checked against a funnel with a show rule, two more show rules on one step, a
+skip rule, a branch and a step the walk never reaches. Three things read badly.
+
+A branch drew its label on the curve, cut at 20 characters, and the gap between
+two cards is 48 px, so “Small order goes st…” sat on top of the next card. The
+curve now carries a small numbered badge and the card names each number and its
+target (“Branch 1 → Thank you”, one line per branch). The label, the target and
+any webhook stay in the link's tooltip, so nothing is lost, and a branch with a
+missing target still gets its number. The marker is white with a purple ring,
+so it reads on the canvas and in the tooltip, and the number is a plain digit at
+10 px in the middle of an 8 px circle.
+
+Three more steps came from the same check. Two cards in one column now always
+connect top-to-bottom: the old test only compared the distance between their
+centres, so a short card under a tall one sent the link out of its right port
+and back into the left side of the target, across the whole canvas. A link that
+must pass a card now bows around it — the skip line leaves and arrives on the
+right side and bulges out there, and a branch that goes where the step already
+goes bows the same way, so the two lines stay apart and off the cards.
+
+The drawing also stopped using a fixed 600 × 520 sheet. A wide viewBox scaled
+the whole diagram down on a phone: 13 px titles came out at 6.5 px. The viewBox
+now fits the cards (`padX + nodeW + padX`, grown by the cards' own positions),
+the SVG caps at that width instead of stretching, and the height is the drawing
+itself, not a 520 px cap. A phone renders the cards at their real size and the
+page scrolls, which is worth a scroll for text you can read.
+
+The skip line took its start from any step whose `next_step` pointed at the
+skipped step — including an unreached step, which drew an amber bypass from a
+place no shopper stands. It now looks only at the walked journey, and falls
+back to the step before it in that walk. Its label is gone: it repeated the
+card's rule, cut short, and landed on a card. The card already prints the rule
+and the key already says what an amber dashed line means.
+
+The card title was cut at 26 characters with an ellipsis, so “Summer promotion
+landing page” lost its last word. `readModel()` now wraps the title over two
+lines at 26 characters and the card grows by a line, the same way the route and
+the rule grow.
+
+The last item was a false alarm: a step whose route is `end-here` printed “End
+of the journey” on the card and, in the notes, “points at a step that no longer
+exists (“end-here”)”. The note now skips the end value.

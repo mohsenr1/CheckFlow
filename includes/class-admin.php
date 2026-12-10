@@ -188,6 +188,7 @@ class Checkflow_Admin {
 					'skipsCount'   => __( 'Skip rules: %d', 'checkflow' ),
 					'orphansCount' => __( 'Not reached: %d', 'checkflow' ),
 					'branchCount'  => __( 'Branches: %d', 'checkflow' ),
+					'branchTo'     => __( 'Branch %1$d → %2$s', 'checkflow' ),
 					'orphan'       => __( '“%s” is not reached from the start step.', 'checkflow' ),
 					'missingLink'  => __( '“%1$s” points at a step that no longer exists (“%2$s”).', 'checkflow' ),
 					'choiceLabel' => __( 'Link options', 'checkflow' ),

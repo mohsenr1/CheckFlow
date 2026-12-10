@@ -139,13 +139,25 @@
 		} );
 		journey = { list: walked, orphans: orphans, start: start };
 
-		// Cards wrap their route and rule text onto two lines when the sentence
-		// is longer than the card, so the words stay readable instead of ending
+		// A branch is drawn as a numbered link, and the card names each number
+		// and where it goes. The number is the same on both, so the reader can
+		// follow a branch without a label squeezed onto the curve.
+		var branchNumber = 0;
+		nodes.forEach( function ( node ) {
+			node.branches.forEach( function ( branch ) {
+				branch.number = ++branchNumber;
+			} );
+		} );
+
+		// Cards wrap their title, route and rule text when the sentence is
+		// longer than the card, so the words stay readable instead of ending
 		// in an ellipsis. The card grows by one line for each extra line.
 		nodes.forEach( function ( node ) {
-			// The card is 216 wide, so 32 route characters and 34 rule characters
-			// sit inside it at the sizes the CSS sets. A rule wraps over as many
-			// lines as it needs (up to five) rather than ending in an ellipsis.
+			// The card is 216 wide, so 26 title characters, 32 route characters
+			// and 34 rule characters sit inside it at the sizes the CSS sets. A
+			// rule wraps over as many lines as it needs (up to five) rather than
+			// ending in an ellipsis.
+			node.titleLines = wrapText( ( node.order ? node.order + ' · ' : '' ) + node.title, 26, 2 );
 			node.routeLines = wrapText( routeText( node ), 32, 2 );
 			node.ruleLines = [];
 			if ( node.skipText || node.conditionText ) {
@@ -154,7 +166,8 @@
 					node.ruleLines[ node.ruleLines.length - 1 ] += ' +' + ( node.rules - 1 );
 				}
 			}
-			node.height = 24 + ( 1 + node.routeLines.length + node.ruleLines.length + ( node.branches.length ? 1 : 0 ) ) * 20 + 10;
+			node.branchLines = node.branches.map( branchText );
+			node.height = 24 + ( node.titleLines.length + node.routeLines.length + node.ruleLines.length + node.branchLines.length ) * 20 + 10;
 		} );
 
 		// Rows that hold a taller card need the taller pitch, or the next row
@@ -200,6 +213,14 @@
 			lines.push( repeat( rest, max ) );
 		}
 		return lines;
+	}
+
+	// The card names a branch by the number drawn on its link: “Branch 1 →
+	// Thank you”. A missing target still gets a number, so the two stay paired.
+	function branchText( branch ) {
+		var target = byKey( branch.redirect );
+		var template = i18n.branchTo || 'Branch %1$d → %2$s';
+		return template.replace( '%1$d', String( branch.number || 0 ) ).replace( '%2$s', target ? target.title : ( branch.redirect || '?' ) );
 	}
 
 	function fill( pattern, value ) {
@@ -307,7 +328,10 @@
 		var dy  = tcy - fcy;
 		var bend;
 
-		if ( Math.abs( dy ) >= Math.max( fh, th ) * 1.15 ) {
+		// Cards in one column connect top-to-bottom even when the target card
+		// is short: measuring only the distance let a short card send the link
+		// out of the right port and back into the left side of the target.
+		if ( Math.abs( from.position.x - to.position.x ) < nodeW * 0.9 && Math.abs( dy ) >= ( fh + th ) / 2 ) {
 			var down = dy > 0;
 			var y1 = down ? from.position.y + fh : from.position.y;
 			var y2 = down ? to.position.y : to.position.y + th;
@@ -374,10 +398,55 @@
 		};
 	}
 
-	function edgePath( from, to ) {
-		var geo = edgeGeometry( from, to );
+	function pathFrom( geo ) {
 		var end = edgeEnd( geo );
 		return 'M' + geo.x1 + ',' + geo.y1 + ' C' + geo.c1x + ',' + geo.c1y + ' ' + geo.c2x + ',' + geo.c2y + ' ' + end.x + ',' + end.y;
+	}
+
+	function edgePath( from, to ) {
+		return pathFrom( edgeGeometry( from, to ) );
+	}
+
+	// A link that must stay clear of the cards between its ends bows around
+	// them: out of the side (+1 right, -1 left) when the cards sit in a
+	// column, under the row when they sit side by side.
+	function detourGeo( from, to, side, out, drop ) {
+		var fh = nodeHeight( from );
+		var th = nodeHeight( to );
+		var dx = ( to.position.x + nodeW / 2 ) - ( from.position.x + nodeW / 2 );
+		if ( Math.abs( dx ) < 1 ) {
+			var y1 = from.position.y + fh / 2;
+			var y2 = to.position.y + th / 2;
+			var px = side > 0 ? from.position.x + nodeW : from.position.x;
+			var qx = side > 0 ? to.position.x + nodeW : to.position.x;
+			return {
+				x1: px,
+				y1: y1,
+				c1x: px + side * out,
+				c1y: y1,
+				c2x: qx + side * out,
+				c2y: y2,
+				x2: qx,
+				y2: y2
+			};
+		}
+		var cx1 = from.position.x + nodeW / 2;
+		var cx2 = to.position.x + nodeW / 2;
+		var floor = Math.max( from.position.y + fh, to.position.y + th ) + drop;
+		return {
+			x1: cx1,
+			y1: from.position.y + fh,
+			c1x: cx1,
+			c1y: floor,
+			c2x: cx2,
+			c2y: floor,
+			x2: cx2,
+			y2: to.position.y + th
+		};
+	}
+
+	function skipPath( from, to ) {
+		return pathFrom( detourGeo( from, to, 1, 56, 44 ) );
 	}
 
 	// Midpoint of the curve, so a branch label sits on its own link instead of
@@ -404,14 +473,21 @@
 			return;
 		}
 
-		var maxX = 600;
-		var maxY = 300;
+		// The drawing is as big as its cards, not a fixed sheet: a wider
+		// viewBox than the cards need made a phone scale the whole diagram
+		// down, and 13 px text became 6 px. The canvas scrolls instead.
+		var maxX = padX + nodeW + padX;
+		var maxY = padY + nodeH + padY;
 		nodes.forEach( function ( node ) {
 			maxX = Math.max( maxX, node.position.x + nodeW + padX );
 			maxY = Math.max( maxY, node.position.y + nodeHeight( node ) + padY );
 		} );
-		// Back links loop below their row; leave room for the curve and its arrow.
-		maxY += 40;
+		// Back links and skip lines loop below their row; leave room for the
+		// curve and its arrow.
+		maxY += 70;
+		// A detour can bow out past the last card, so the drawing keeps a
+		// margin for it instead of clipping the arc.
+		maxX += 40;
 
 		svgEl = el( 'svg', {
 			class: 'checkflow-flow__svg',
@@ -419,7 +495,8 @@
 			preserveAspectRatio: 'xMidYMin meet',
 			role: 'presentation'
 		} );
-		svgEl.style.height = Math.min( 520, Math.max( 220, maxY ) ) + 'px';
+		svgEl.style.maxWidth = maxX + 'px';
+		svgEl.style.height = Math.max( 220, maxY ) + 'px';
 
 		var defs = el( 'defs' );
 		// Fixed-size arrowheads: the default marker units scale with the stroke,
@@ -443,25 +520,28 @@
 			// before it to whatever would follow, so the false path is visible.
 			if ( node.skips ) {
 				var previous = null;
-				nodes.forEach( function ( other ) {
+				journey.list.forEach( function ( other ) {
 					if ( other.next === node.key ) {
 						previous = other;
 					}
 				} );
-				if ( ! previous && index > 0 ) {
-					previous = nodes[ index - 1 ];
+				// Only a step the journey reaches can be the one before this:
+				// an unreached step that happens to point here draws a bypass
+				// from a place no shopper ever stands.
+				if ( ! previous ) {
+					var reached = journey.list.indexOf( node );
+					if ( reached > 0 ) {
+						previous = journey.list[ reached - 1 ];
+					}
 				}
 				if ( previous && target && target !== previous && target !== node ) {
-					var skipPath = el( 'path', {
-						d: edgePath( previous, target ),
+					var skipLine = el( 'path', {
+						d: skipPath( previous, target ),
 						class: 'checkflow-flow__edge is-skip',
 						'marker-end': 'url(#checkflow-flow-arrow-branch)'
 					} );
-					skipPath.setAttribute( 'data-kind', 'skip' );
-					skips.appendChild( skipPath );
-					var skipGeo = edgeGeometry( previous, target );
-					var skipMid = edgeMidpoint( skipGeo );
-					skips.appendChild( label( skipMid.x, skipMid.y - 6, repeat( node.skipText || i18n.skip || 'Skip', 22 ), 'checkflow-flow__edge-label is-skip' ) );
+					skipLine.setAttribute( 'data-kind', 'skip' );
+					skips.appendChild( skipLine );
 				}
 			}
 
@@ -495,13 +575,16 @@
 				return;
 			}
 
-			node.branches.forEach( function ( branch ) {
-				var branchTarget = byKey( branch.redirect );
-				if ( ! branchTarget ) {
-					return;
-				}
-				var branchPath = el( 'path', {
-					d: edgePath( node, branchTarget ),
+							node.branches.forEach( function ( branch ) {
+					var branchTarget = byKey( branch.redirect );
+					if ( ! branchTarget ) {
+						return;
+					}
+					// A branch that goes where the step already goes would lie on
+					// top of the route line, so it bows out to the other side.
+					var branchGeo = branchTarget === successor( node ) ? detourGeo( node, branchTarget, 1, 40, 32 ) : edgeGeometry( node, branchTarget );
+					var branchPath = el( 'path', {
+						d: pathFrom( branchGeo ),
 					class: 'checkflow-flow__edge is-branch',
 					'marker-end': 'url(#checkflow-flow-arrow-branch)'
 				} );
@@ -510,26 +593,26 @@
 				branchPath.setAttribute( 'data-kind', 'branch' );
 				branches.appendChild( branchPath );
 
-				var branchGeo = edgeGeometry( node, branchTarget );
 				var branchMid = edgeMidpoint( branchGeo );
-				var upright    = Math.abs( branchGeo.x2 - branchGeo.x1 ) < 1;
-				var labelX     = branchMid.x + ( upright ? 8 : 0 );
-				var labelY     = branchMid.y + ( upright ? 4 : -6 );
-				var branchText = label( labelX, labelY, repeat( branch.label || i18n.branch || 'Branch', 20 ), 'checkflow-flow__edge-label' );
-				if ( upright ) {
-					branchText.style.textAnchor = 'start';
-				}
-				branches.appendChild( branchText );
 
-				// A branch that also emails or posts says so on its own line.
-				if ( branch.hook ) {
-					var hookLine = branch.method + ' ' + String( branch.hook ).replace( /^https?:\/\//i, '' ).replace( /\/$/, '' );
-					var hookText = label( labelX, labelY + 12, repeat( hookLine, 28 ), 'checkflow-flow__edge-hook' );
-					if ( upright ) {
-						hookText.style.textAnchor = 'start';
-					}
-					branches.appendChild( hookText );
-				}
+				// The link carries its number, not its label: the gap between two
+				// cards is too narrow for a sentence, and a cut-off sentence on
+				// top of a card read worse than no sentence. The card and the
+				// tooltip carry the words.
+				// A branch between two cards in one column shares the mouse line
+				// with the step's own route, so its number sits beside it.
+				var upright = Math.abs( branchGeo.x2 - branchGeo.x1 ) < 1;
+				var badge = el( 'g', {
+					class: 'checkflow-flow__branch-mark',
+					transform: 'translate(' + ( branchMid.x + ( upright ? 16 : 0 ) ) + ',' + branchMid.y + ')'
+				} );
+				badge.appendChild( el( 'circle', { r: 8 } ) );
+				badge.appendChild( label( 0, 3.5, String( branch.number || branch.index + 1 ), 'checkflow-flow__branch-num' ) );
+				var tip = el( 'title' );
+				tip.textContent = ( branch.label || i18n.branch || 'Branch' ) + ' → ' + branchTarget.title +
+					( branch.hook ? '\n' + branch.method + ' ' + branch.hook : '' );
+				badge.appendChild( tip );
+				branches.appendChild( badge );
 			} );
 		} );
 
@@ -555,7 +638,7 @@
 				'aria-label': ( node.order ? 'Step ' + node.order + ' of ' + journey.list.length + ': ' : '' ) + node.title + '. ' + route +
 					( node.conditionText ? '. Show when: ' + node.conditionText : '' ) +
 					( node.skipText ? '. Skip when: ' + node.skipText : '' ) +
-					( node.branches.length ? '. ' + fill( i18n.branchCount || 'Branches: %d', node.branches.length ) : '' )
+					( node.branchLines.length ? '. ' + node.branchLines.join( '. ' ) : '' )
 			} );
 			var height = nodeHeight( node );
 			g.appendChild( el( 'rect', { width: nodeW, height: height, rx: 10, ry: 10 } ) );
@@ -563,22 +646,25 @@
 			title.textContent = node.title + '\n' + route +
 				( node.conditionText ? '\nShow when: ' + node.conditionText : '' ) +
 				( node.skipText ? '\nSkip when: ' + node.skipText : '' ) +
-				( node.branches.length ? '\n' + fill( i18n.branchCount || 'Branches: %d', node.branches.length ) : '' );
+				( node.branchLines.length ? '\n' + node.branchLines.join( '\n' ) : '' );
 			g.appendChild( title );
-			g.appendChild( label( 16, 24, repeat( ( node.order ? node.order + ' · ' : '' ) + node.title, 26 ), 'checkflow-flow__node-title' ) );
 			var lineY = 24;
-			node.routeLines.forEach( function ( text ) {
+			node.titleLines.forEach( function ( text ) {
+				g.appendChild( label( 16, lineY, text, 'checkflow-flow__node-title' ) );
 				lineY += 20;
+			} );
+			node.routeLines.forEach( function ( text ) {
 				g.appendChild( label( 16, lineY, text, 'checkflow-flow__node-route' + ( node.orphan ? ' is-orphan' : '' ) ) );
+				lineY += 20;
 			} );
 			node.ruleLines.forEach( function ( text ) {
-				lineY += 20;
 				g.appendChild( label( 16, lineY, text, 'checkflow-flow__node-flag' ) );
-			} );
-			if ( node.branches.length ) {
 				lineY += 20;
-				g.appendChild( label( 16, lineY, fill( i18n.branchCount || 'Branches: %d', node.branches.length ), 'checkflow-flow__node-branch' ) );
-			}
+			} );
+			node.branchLines.forEach( function ( text ) {
+				g.appendChild( label( 16, lineY, text, 'checkflow-flow__node-branch' ) );
+				lineY += 20;
+			} );
 			g.appendChild( el( 'circle', { cx: nodeW, cy: height / 2, r: 7, class: 'checkflow-flow__port' } ) );
 			group.appendChild( g );
 		} );
@@ -630,7 +716,8 @@
 			messages.push( fill( i18n.orphan || '“%s” is not reached from the start step.', node.title ) );
 		} );
 		nodes.forEach( function ( node ) {
-			if ( node.next && ! byKey( node.next ) ) {
+			// An end-of-journey value is a route, not a step that went missing.
+			if ( node.next && node.next !== i18n.endRoute && ! byKey( node.next ) ) {
 				messages.push(
 					String( i18n.missingLink || '“%1$s” points at a step that no longer exists (“%2$s”).' )
 						.replace( '%1$s', node.title )
