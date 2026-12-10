@@ -1327,7 +1327,6 @@ class Checkflow_Admin {
 					?>
 					<p class="checkflow-routing__warning" data-route-warning role="status"<?php echo '' === $auto_warning ? ' hidden' : ''; ?>><?php echo esc_html( $auto_warning ); ?></p>
 				</div>
-				<p class="description"><?php esc_html_e( 'The automatic choice follows the order in the journey list, so reordering changes where it goes. Choose a step to send every shopper there instead, for example a branch destination.', 'checkflow' ); ?></p>
 			</div>
 
 			<div class="checkflow-step__sections">
