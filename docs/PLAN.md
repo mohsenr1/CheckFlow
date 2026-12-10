@@ -1198,6 +1198,21 @@ notice is right before a save, not only after it. The paragraph that used to
 sit under the routing box said the same thing, so it is gone (0.10.38) and
 the notice is the one place that explains the list-order route.
 
+## 33. 0.10.40 — a journey can end before the last step
+
+An empty “next step” meant “follow the list”, so a thank-you page in the middle
+of a funnel always sent the shopper on. The only way to end a journey was to
+be last, which forced authors to reorder steps around the routing.
+
+`Checkflow_Funnel::END_ROUTE` (`'end-here'`) is a stored `next_step` value
+that ends the journey on the spot. `configured_next_step()` looks up a real
+step first, so a step whose key happens to be that string still wins, and the
+missing-key fallback to list order is unchanged. The editor offers “End of
+journey here” in “Then go to”, `routing_state()` reports state `end` (no
+list-order notice), the flow diagram prints “End of the journey” and draws no
+line, and the panel's routing line reads “End of journey”. The harness covers
+the end value, the step before it, the normal list fallback and the last step.
+
 The journey list marks the same steps with a “List order” badge (0.10.39),
 using the `warning` field `routing_state()` returns, so a step that a reorder
 would move is visible without opening it. The badge title carries the full

@@ -12,6 +12,13 @@ defined( 'ABSPATH' ) || exit;
  */
 class Checkflow_Funnel {
 
+	/**
+	 * The `next_step` value that ends the journey on a step that is not last.
+	 * Step keys come from `sanitize_key()`, so a key can hold this string; a
+	 * step with that key wins, because the lookup runs first.
+	 */
+	const END_ROUTE = 'end-here';
+
 	/** @var int */
 	public $id = 0;
 	/** @var string */
@@ -156,6 +163,11 @@ class Checkflow_Funnel {
 			$found = $this->step( $next );
 			if ( $found ) {
 				return $found;
+			}
+			// An explicit end stops the journey here, even when a step follows
+			// in the list. Without it the list order would send the shopper on.
+			if ( self::END_ROUTE === $next ) {
+				return null;
 			}
 		}
 		$keys = array_keys( $this->steps );

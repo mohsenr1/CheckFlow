@@ -3061,6 +3061,38 @@ checkflow_settings( true );
 cf_test_assert( 'the AI settings are restored', ! Checkflow_Copy::configured() );
 
 // ---------------------------------------------------------------------------
+// Ending a journey on a step that is not last.
+// ---------------------------------------------------------------------------
+$cf_end_funnel = new Checkflow_Funnel();
+$cf_end_defs   = array(
+	'cart'     => array( 'type' => 'cart', 'next' => 'checkout' ),
+	'checkout' => array( 'type' => 'checkout', 'next' => 'thankyou' ),
+	'thankyou' => array( 'type' => 'thankyou', 'next' => Checkflow_Funnel::END_ROUTE ),
+	'blank'    => array( 'type' => 'custom', 'next' => '' ),
+	'extra'    => array( 'type' => 'custom', 'next' => '' ),
+);
+foreach ( $cf_end_defs as $cf_end_key => $cf_end_def ) {
+	$cf_end_step           = new Checkflow_Step();
+	$cf_end_step->key      = $cf_end_key;
+	$cf_end_step->type     = $cf_end_def['type'];
+	$cf_end_step->title    = $cf_end_key;
+	$cf_end_step->settings = '' === $cf_end_def['next'] ? array() : array( 'next_step' => $cf_end_def['next'] );
+	$cf_end_step->funnel   = $cf_end_funnel;
+	$cf_end_funnel->steps[ $cf_end_key ] = $cf_end_step;
+}
+
+$cf_end_after = $cf_end_funnel->configured_next_step( $cf_end_funnel->steps['thankyou'] );
+cf_test_assert( 'a step set to end the journey has no step after it', null === $cf_end_after, 'next=' . ( $cf_end_after ? $cf_end_after->key : 'null' ) );
+cf_test_assert( 'the journey ends on a step that is not last', null === $cf_end_funnel->next_step( $cf_end_funnel->steps['thankyou'] ) );
+
+$cf_end_before = $cf_end_funnel->next_step( $cf_end_funnel->steps['checkout'] );
+cf_test_eq( 'the step before it still reaches it', $cf_end_before ? $cf_end_before->key : '', 'thankyou' );
+
+$cf_end_blank = $cf_end_funnel->next_step( $cf_end_funnel->steps['blank'] );
+cf_test_eq( 'a step with no next step still follows the list', $cf_end_blank ? $cf_end_blank->key : '', 'extra' );
+cf_test_assert( 'the last step still ends the journey', null === $cf_end_funnel->next_step( $cf_end_funnel->steps['extra'] ) );
+
+// ---------------------------------------------------------------------------
 // Output.
 // ---------------------------------------------------------------------------
 $results = $GLOBALS['cf_test_results'];

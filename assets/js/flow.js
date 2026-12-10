@@ -209,6 +209,10 @@
 			return i18n.notReachedShort || 'Not reached from start';
 		}
 		if ( node.next ) {
+			// The step ends the journey by choice, not because it is last.
+			if ( i18n.endRoute && node.next === i18n.endRoute ) {
+				return i18n.end || 'End of the journey';
+			}
 			var named = byKey( node.next );
 			if ( named ) {
 				return fill( i18n.nextSet || 'Next: %s', named.title );

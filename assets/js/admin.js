@@ -965,6 +965,9 @@
 		var select = panel.querySelector( '[data-step-next]' );
 		var value = select ? String( select.value || '' ) : '';
 		if ( value ) {
+			if ( value === t( 'endRoute', 'end-here' ) ) {
+				return { state: 'end', text: t( 'routeEnd', 'End of journey' ) };
+			}
 			var target = byKey( value );
 			if ( target ) {
 				return { state: 'explicit', text: fmt( t( 'routeExplicit', 'Always goes to %1$s' ), [ panelName( target ) ] ) };
@@ -1528,7 +1531,7 @@
 			}
 
 			var next = panel.querySelector( '[data-step-next]' );
-			if ( next && String( next.value || '' ) !== '' && ! byKey( String( next.value ) ) ) {
+			if ( next && String( next.value || '' ) !== '' && String( next.value ) !== t( 'endRoute', 'end-here' ) && ! byKey( String( next.value ) ) ) {
 				errors.push( { message: fmt( t( 'missingNext', 'Step %1$d routes to “%2$s”, which is not in the journey.' ), [ position + 1, next.value ] ), panel: panel, control: next } );
 			}
 

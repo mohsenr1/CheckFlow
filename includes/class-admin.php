@@ -112,6 +112,7 @@ class Checkflow_Admin {
 					'routeEnd'       => __( 'End of journey', 'checkflow' ),
 					'routeMissing'   => __( 'Goes to missing step “%1$s”', 'checkflow' ),
 					'orderBadge'     => __( 'List order', 'checkflow' ),
+					'endRoute'       => Checkflow_Funnel::END_ROUTE,
 					'routeWarnAuto'  => __( 'Goes to “%1$s” because the journey list decides. Reordering the list changes it. Pick a step in “Then go to” to keep it fixed.', 'checkflow' ),
 					'routeWarnThanks' => __( 'This thank-you page continues to “%1$s” because “Then go to” is empty. Most funnels end here. Pick a step, or move this step to the end of the list.', 'checkflow' ),
 					'autoNext'       => __( 'Next step in order: %1$s', 'checkflow' ),
@@ -171,6 +172,7 @@ class Checkflow_Admin {
 					'skip'         => __( 'Skip', 'checkflow' ),
 					'start'        => __( 'Start', 'checkflow' ),
 					'end'          => __( 'End of the journey', 'checkflow' ),
+					'endRoute'     => Checkflow_Funnel::END_ROUTE,
 					'nextSet'      => __( 'Next: %s', 'checkflow' ),
 					'nextList'     => __( 'Next in list: %s', 'checkflow' ),
 					'backTo'       => __( 'Back to %s', 'checkflow' ),
@@ -1102,15 +1104,23 @@ class Checkflow_Admin {
 		$next = (string) $step->setting( 'next_step', '' );
 		if ( '' !== $next ) {
 			$target = $funnel ? $funnel->step( $next ) : null;
-			if ( $target ) {
+							if ( $target ) {
+					return array(
+						'state'   => 'explicit',
+						'label'   => sprintf( /* translators: %s step name */ __( 'Always goes to %s', 'checkflow' ), self::step_name( $target, $types ) ),
+						'next'    => $target,
+						'warning' => '',
+					);
+				}
+				if ( Checkflow_Funnel::END_ROUTE === $next ) {
+					return array(
+						'state'   => 'end',
+						'label'   => __( 'End of journey', 'checkflow' ),
+						'next'    => null,
+						'warning' => '',
+					);
+				}
 				return array(
-					'state'   => 'explicit',
-					'label'   => sprintf( /* translators: %s step name */ __( 'Always goes to %s', 'checkflow' ), self::step_name( $target, $types ) ),
-					'next'    => $target,
-					'warning' => '',
-				);
-			}
-			return array(
 				'state'   => 'broken',
 				'label'   => sprintf( /* translators: %s step key */ __( 'Goes to missing step “%s”', 'checkflow' ), $next ),
 				'next'    => null,
@@ -1324,9 +1334,10 @@ class Checkflow_Admin {
 								<?php endif; ?>
 								<option value="<?php echo esc_attr( $other->key ); ?>" <?php selected( $next_key, $other->key ); ?>><?php echo esc_html( self::step_name( $other, $types ) ); ?></option>
 							<?php endforeach; ?>
-							<?php if ( '' !== $next_key && ! $next_found ) : ?>
+							<?php if ( '' !== $next_key && Checkflow_Funnel::END_ROUTE !== $next_key && ! $next_found ) : ?>
 								<option value="<?php echo esc_attr( $next_key ); ?>" selected><?php echo esc_html( $next_key . ' ' . __( '(missing step)', 'checkflow' ) ); ?></option>
 							<?php endif; ?>
+							<option value="<?php echo esc_attr( Checkflow_Funnel::END_ROUTE ); ?>" <?php selected( Checkflow_Funnel::END_ROUTE, $next_key ); ?>><?php esc_html_e( 'End of journey here', 'checkflow' ); ?></option>
 						</select>
 					</label>
 					<p class="checkflow-routing__state" data-route-state aria-live="polite"></p>
