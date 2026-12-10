@@ -1268,6 +1268,24 @@ the SVG caps at that width instead of stretching, and the height is the drawing
 itself, not a 520 px cap. A phone renders the cards at their real size and the
 page scrolls, which is worth a scroll for text you can read.
 
+## 35. 0.10.54 — an end marker on the diagram
+
+A journey that stops at its last card looked like missing information: the
+route line said “End of the journey”, but the drawing itself just stopped. The
+last step the walk reaches, and any step whose route is `end-here`, now gets an
+“End” box, joined to the card by a short line with an arrowhead.
+
+The mark goes under the card, 26 px below it, centered. Under reads the same at
+every width and never widens the drawing, which on a phone would shrink the
+whole diagram. `markFree()` tests the mark against every card's box plus an
+8 px margin, and the mark moves beside the card only when something already
+sits underneath. The canvas grows to hold the mark (`maxX` and `maxY` include
+it), so the viewBox never clips it.
+
+An unreached step gets no mark: it is not where the journey ends. A step whose
+route points at a missing key gets no mark either; the note under the canvas
+already names the broken link.
+
 The skip line took its start from any step whose `next_step` pointed at the
 skipped step — including an unreached step, which drew an amber bypass from a
 place no shopper stands. It now looks only at the walked journey, and falls

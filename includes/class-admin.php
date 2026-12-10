@@ -175,6 +175,8 @@ class Checkflow_Admin {
 					'skip'         => __( 'Skip', 'checkflow' ),
 					'start'        => __( 'Start', 'checkflow' ),
 					'end'          => __( 'End of the journey', 'checkflow' ),
+					'endShort'     => __( 'End', 'checkflow' ),
+					'endHint'      => __( 'The journey ends here.', 'checkflow' ),
 					'endRoute'     => Checkflow_Funnel::END_ROUTE,
 					'nextSet'      => __( 'Next: %s', 'checkflow' ),
 					'nextList'     => __( 'Next in list: %s', 'checkflow' ),

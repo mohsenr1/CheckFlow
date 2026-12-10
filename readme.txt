@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.10.50
+Stable tag: 0.10.54
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -72,6 +72,9 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.54 =
+* New: the flow diagram marks the end of the journey with an “End” box and a short line from the last step, so the walk visibly finishes instead of stopping at the edge of a card. A step set to “End of journey here” gets the same mark.
 
 = 0.10.50 =
 * Fix: a branch is now drawn as a numbered link, and the step card says where each number goes (“Branch 1 → Thank you”). The branch sentence used to sit cut off on top of the next card.

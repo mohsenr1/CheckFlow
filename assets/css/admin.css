@@ -883,6 +883,26 @@
 
 /* A branch link carries its number; the card names the number and its
    target, because a sentence on the curve overlapped the cards. */
+/* The end of the walk: the last reached step, or one set to end here. */
+.checkflow-flow__end rect {
+	fill: #fff;
+	stroke: #475467;
+	stroke-width: 1.5;
+}
+
+.checkflow-flow__end-text {
+	font-size: 12px;
+	font-weight: 600;
+	fill: #344054;
+	text-anchor: middle;
+}
+
+.checkflow-flow__end-link {
+	fill: none;
+	stroke: #98a2b3;
+	stroke-width: 1.5;
+}
+
 .checkflow-flow__branch-mark circle {
 	fill: #fff;
 	stroke: #7a5af8;

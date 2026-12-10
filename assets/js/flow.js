@@ -187,6 +187,52 @@
 			var slot = node.orphan ? walked.length + 1 + orphans.indexOf( node ) : node.order - 1;
 			node.position = autoPosition( slot, rowH );
 		} );
+
+		// A walk that stops needs a visible stop: the card's route line alone
+		// reads like missing information. The last reached step, and a step set
+		// to end here, get an “End” mark beside or below the card.
+		nodes.forEach( function ( node ) {
+			node.endMark = null;
+			if ( node.orphan ) {
+				return;
+			}
+			var stops = node.next === i18n.endRoute || ( ! node.next && ! nodes[ node.index + 1 ] );
+			if ( ! stops ) {
+				return;
+			}
+			var markW = 76;
+			var markH = 30;
+			var right = {
+				x: node.position.x + nodeW + 30,
+				y: node.position.y + ( nodeHeight( node ) - markH ) / 2,
+				w: markW,
+				h: markH,
+				side: 'right'
+			};
+			var below = {
+				x: node.position.x + ( nodeW - markW ) / 2,
+				y: node.position.y + nodeHeight( node ) + 26,
+				w: markW,
+				h: markH,
+				side: 'below'
+			};
+			// Under the card reads the same at every width, and it never widens
+			// the drawing, which would shrink the text on a phone. Beside the
+			// card is the fallback when something already sits underneath.
+			node.endMark = markFree( below ) ? below : ( markFree( right ) ? right : below );
+		} );
+	}
+
+	// The end mark must not sit on a card, wherever the author dragged them.
+	function markFree( mark ) {
+		return ! nodes.some( function ( node ) {
+			var top = node.position.y;
+			var bottom = top + nodeHeight( node );
+			return mark.x < node.position.x + nodeW + 8 &&
+				mark.x + mark.w > node.position.x - 8 &&
+				mark.y < bottom + 8 &&
+				mark.y + mark.h > top - 8;
+		} );
 	}
 
 	// Split a line into chunks that fit a card. Long text gets a second line,
@@ -481,6 +527,10 @@
 		nodes.forEach( function ( node ) {
 			maxX = Math.max( maxX, node.position.x + nodeW + padX );
 			maxY = Math.max( maxY, node.position.y + nodeHeight( node ) + padY );
+			if ( node.endMark ) {
+				maxX = Math.max( maxX, node.endMark.x + node.endMark.w + padX );
+				maxY = Math.max( maxY, node.endMark.y + node.endMark.h + padY );
+			}
 		} );
 		// Back links and skip lines loop below their row; leave room for the
 		// curve and its arrow.
@@ -669,6 +719,41 @@
 			group.appendChild( g );
 		} );
 		svgEl.appendChild( group );
+
+		// The end mark: a short line from the card, then an “End” box, so the
+		// journey visibly finishes at a place, not at the edge of the card.
+		nodes.forEach( function ( node ) {
+			var mark = node.endMark;
+			if ( ! mark ) {
+				return;
+			}
+			var height = nodeHeight( node );
+			var start;
+			var finish;
+			if ( mark.side === 'below' ) {
+				start = { x: node.position.x + nodeW / 2, y: node.position.y + height };
+				finish = { x: mark.x + mark.w / 2, y: mark.y };
+			} else {
+				start = { x: node.position.x + nodeW, y: node.position.y + height / 2 };
+				finish = { x: mark.x, y: mark.y + mark.h / 2 };
+			}
+			svgEl.appendChild( el( 'path', {
+				d: 'M' + start.x + ',' + start.y + ' L' + finish.x + ',' + finish.y,
+				class: 'checkflow-flow__end-link',
+				'marker-end': 'url(#checkflow-flow-arrow)'
+			} ) );
+
+			var endGroup = el( 'g', {
+				class: 'checkflow-flow__end',
+				transform: 'translate(' + mark.x + ',' + mark.y + ')'
+			} );
+			var endTip = el( 'title' );
+			endTip.textContent = i18n.endHint || 'The journey ends here.';
+			endGroup.appendChild( endTip );
+			endGroup.appendChild( el( 'rect', { width: mark.w, height: mark.h, rx: 15, ry: 15 } ) );
+			endGroup.appendChild( label( mark.w / 2, 20, i18n.endShort || 'End', 'checkflow-flow__end-text' ) );
+			svgEl.appendChild( endGroup );
+		} );
 
 		// The start step gets its own mark: the walk begins there, and a step
 		// above it in the list can be one the journey never reaches.
