@@ -1009,13 +1009,14 @@
 
 		var badge = '<span class="checkflow-journeylist__badge" hidden></span>';
 		var warn = '<span class="dashicons dashicons-warning checkflow-journeylist__warn" aria-hidden="true" hidden></span>';
+		var order = '<span class="checkflow-journeylist__order" hidden></span>';
 
 		button.innerHTML =
 			'<span class="checkflow-journeylist__index"></span>' +
 			'<span class="checkflow-journeylist__text">' +
 				'<span class="checkflow-journeylist__name"></span>' +
 				'<span class="checkflow-journeylist__meta"></span>' +
-			'</span>' + badge + warn;
+			'</span>' + order + badge + warn;
 
 		item.appendChild( button );
 		return item;
@@ -1066,6 +1067,12 @@
 			var warn = item.querySelector( '.checkflow-journeylist__warn' );
 			warn.hidden = route.state !== 'broken';
 			warn.title = route.text;
+
+			// The list-order route gets a badge, so a reorder reads as one.
+			var order = item.querySelector( '.checkflow-journeylist__order' );
+			order.hidden = ! route.warning;
+			order.textContent = t( 'orderBadge', 'List order' );
+			order.title = route.warning || '';
 
 			button.classList.toggle( 'is-active', panel === active );
 			if ( panel === active ) {

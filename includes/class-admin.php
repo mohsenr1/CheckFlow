@@ -15,6 +15,9 @@ class Checkflow_Admin {
 	/** @var Checkflow_Step[] Steps of the funnel being edited. */
 	protected static $editor_steps = array();
 
+	/** @var Checkflow_Funnel|null Funnel being edited. */
+	protected static $editor_funnel = null;
+
 	/** @var array<string,array> Condition sources grouped for the picker. */
 	protected static $source_catalogue = array();
 
@@ -108,6 +111,7 @@ class Checkflow_Admin {
 					'routeAuto'      => __( 'Next in order: %1$s', 'checkflow' ),
 					'routeEnd'       => __( 'End of journey', 'checkflow' ),
 					'routeMissing'   => __( 'Goes to missing step “%1$s”', 'checkflow' ),
+					'orderBadge'     => __( 'List order', 'checkflow' ),
 					'routeWarnAuto'  => __( 'Goes to “%1$s” because the journey list decides. Reordering the list changes it. Pick a step in “Then go to” to keep it fixed.', 'checkflow' ),
 					'routeWarnThanks' => __( 'This thank-you page continues to “%1$s” because “Then go to” is empty. Most funnels end here. Pick a step, or move this step to the end of the list.', 'checkflow' ),
 					'autoNext'       => __( 'Next step in order: %1$s', 'checkflow' ),
@@ -445,6 +449,7 @@ class Checkflow_Admin {
 		$keys   = $funnel ? array_keys( $funnel->steps ) : array();
 
 		self::$editor_steps     = $steps;
+		self::$editor_funnel    = $funnel;
 		self::$source_catalogue = self::build_source_catalogue( $steps );
 
 		$settings    = $funnel ? $funnel->settings : array();
@@ -604,6 +609,8 @@ class Checkflow_Admin {
 												<?php endif; ?>
 												<?php if ( 'broken' === $route['state'] ) : ?>
 													<span class="dashicons dashicons-warning checkflow-journeylist__warn" aria-hidden="true" title="<?php echo esc_attr( $route['label'] ); ?>"></span>
+												<?php elseif ( 'auto' === $route['state'] && '' !== $route['warning'] ) : ?>
+													<span class="checkflow-journeylist__order" title="<?php echo esc_attr( $route['warning'] ); ?>"><?php esc_html_e( 'List order', 'checkflow' ); ?></span>
 												<?php endif; ?>
 											</button>
 										</li>
@@ -1086,7 +1093,10 @@ class Checkflow_Admin {
 	 * @param Checkflow_Funnel|null $funnel Funnel.
 	 * @param Checkflow_Step        $step   Step.
 	 * @param array                 $types  Type labels.
-	 * @return array{state:string,label:string,next:\?Checkflow_Step}
+	 * The `warning` field explains a route the list decides, so the step panel
+	 * and the journey list can say the same thing in the same words.
+	 *
+	 * @return array{state:string,label:string,next:\?Checkflow_Step,warning:string}
 	 */
 	protected static function routing_state( $funnel, $step, $types ) {
 		$next = (string) $step->setting( 'next_step', '' );
@@ -1094,31 +1104,46 @@ class Checkflow_Admin {
 			$target = $funnel ? $funnel->step( $next ) : null;
 			if ( $target ) {
 				return array(
-					'state' => 'explicit',
-					'label' => sprintf( /* translators: %s step name */ __( 'Always goes to %s', 'checkflow' ), self::step_name( $target, $types ) ),
-					'next'  => $target,
+					'state'   => 'explicit',
+					'label'   => sprintf( /* translators: %s step name */ __( 'Always goes to %s', 'checkflow' ), self::step_name( $target, $types ) ),
+					'next'    => $target,
+					'warning' => '',
 				);
 			}
 			return array(
-				'state' => 'broken',
-				'label' => sprintf( /* translators: %s step key */ __( 'Goes to missing step “%s”', 'checkflow' ), $next ),
-				'next'  => null,
+				'state'   => 'broken',
+				'label'   => sprintf( /* translators: %s step key */ __( 'Goes to missing step “%s”', 'checkflow' ), $next ),
+				'next'    => null,
+				'warning' => '',
 			);
 		}
 		$keys = $funnel ? array_keys( $funnel->steps ) : array();
 		$pos  = array_search( $step->key, $keys, true );
 		if ( false !== $pos && isset( $keys[ $pos + 1 ] ) ) {
-			$following = $funnel->steps[ $keys[ $pos + 1 ] ];
+			$following      = $funnel->steps[ $keys[ $pos + 1 ] ];
+			$following_name = self::step_name( $following, $types );
 			return array(
-				'state' => 'auto',
-				'label' => sprintf( /* translators: %s step name */ __( 'Next in order: %s', 'checkflow' ), self::step_name( $following, $types ) ),
-				'next'  => $following,
+				'state'   => 'auto',
+				'label'   => sprintf( /* translators: %s step name */ __( 'Next in order: %s', 'checkflow' ), $following_name ),
+				'next'    => $following,
+				'warning' => 'thankyou' === $step->type
+					? sprintf(
+						/* translators: %s step name */
+						__( 'This thank-you page continues to “%s” because “Then go to” is empty. Most funnels end here. Pick a step, or move this step to the end of the list.', 'checkflow' ),
+						$following_name
+					)
+					: sprintf(
+						/* translators: %s step name */
+						__( 'Goes to “%s” because the journey list decides. Reordering the list changes it. Pick a step in “Then go to” to keep it fixed.', 'checkflow' ),
+						$following_name
+					),
 			);
 		}
 		return array(
-			'state' => 'end',
-			'label' => __( 'End of journey', 'checkflow' ),
-			'next'  => null,
+			'state'   => 'end',
+			'label'   => __( 'End of journey', 'checkflow' ),
+			'next'    => null,
+			'warning' => '',
 		);
 	}
 
@@ -1310,19 +1335,9 @@ class Checkflow_Admin {
 					// list reorder silently changes. Say it in the panel, not only
 					// on the diagram.
 					$auto_warning = '';
-					if ( '' === $next_key && ! $last && isset( self::$editor_steps[ $position + 1 ] ) ) {
-						$following_name = self::step_name( self::$editor_steps[ $position + 1 ], $types );
-						$auto_warning   = 'thankyou' === $type
-							? sprintf(
-								/* translators: %s step name */
-								__( 'This thank-you page continues to “%s” because “Then go to” is empty. Most funnels end here. Pick a step, or move this step to the end of the list.', 'checkflow' ),
-								$following_name
-							)
-							: sprintf(
-								/* translators: %s step name */
-								__( 'Goes to “%s” because the journey list decides. Reordering the list changes it. Pick a step in “Then go to” to keep it fixed.', 'checkflow' ),
-								$following_name
-							);
+					if ( $step ) {
+						$route_state  = self::routing_state( self::$editor_funnel, $step, $types );
+						$auto_warning = (string) $route_state['warning'];
 					}
 					?>
 					<p class="checkflow-routing__warning" data-route-warning role="status"<?php echo '' === $auto_warning ? ' hidden' : ''; ?>><?php echo esc_html( $auto_warning ); ?></p>

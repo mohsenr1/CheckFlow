@@ -1198,6 +1198,11 @@ notice is right before a save, not only after it. The paragraph that used to
 sit under the routing box said the same thing, so it is gone (0.10.38) and
 the notice is the one place that explains the list-order route.
 
+The journey list marks the same steps with a “List order” badge (0.10.39),
+using the `warning` field `routing_state()` returns, so a step that a reorder
+would move is visible without opening it. The badge title carries the full
+sentence and names the step the route falls through to.
+
 A card is 216 wide instead of 200 (0.10.36), and `wrapText()` splits a route
 or a rule onto a second line at a word break, because the rule text is a
 sentence and an ellipsis hid the part that matters. The card grows by one

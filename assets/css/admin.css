@@ -1517,6 +1517,20 @@
 	height: 16px;
 }
 
+/* The step follows the list, so a reorder changes where it goes. */
+.checkflow-journeylist__order {
+	flex: 0 0 auto;
+	font-size: 10px;
+	font-weight: 700;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: #7a2e0e;
+	background: #fffaeb;
+	border-radius: 999px;
+	padding: 2px 7px;
+	cursor: help;
+}
+
 .checkflow-journey__add {
 	width: 100%;
 	justify-content: center;
