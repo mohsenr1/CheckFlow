@@ -969,6 +969,20 @@
 		} );
 	}
 
+	// The step each list-order route follows, as the saved funnel has it.
+	function listOrderRoutes() {
+		var all = panels();
+		var routes = {};
+		all.forEach( function ( panel, position ) {
+			if ( 'auto' !== routeState( panel, position, all.length ).state ) {
+				return;
+			}
+			var following = all[ position + 1 ];
+			routes[ panelKey( panel ) ] = following ? panelKey( following ) : '';
+		} );
+		return routes;
+	}
+
 	function routeState( panel, position, total ) {
 		var select = panel.querySelector( '[data-step-next]' );
 		var value = select ? String( select.value || '' ) : '';
@@ -1943,6 +1957,10 @@
 			}
 		} );
 
+		// The routes the saved funnel decides by list order. Only a change to
+		// one of them is worth a question; the normal setup keeps the notice.
+		var savedOrder = listOrderRoutes();
+
 		form.addEventListener( 'submit', function ( event ) {
 			var errors = collectErrors();
 			if ( errors.length ) {
@@ -1953,22 +1971,37 @@
 				return;
 			}
 
-			// A route the list decides can change without anyone editing the
-			// step, so the save asks once. A thank-you page that goes on to
-			// another step is the case that costs an order.
+			// Only two cases ask: a thank-you page that continues to another
+			// step, which costs an order, and a list-order route that now
+			// follows a different step than it did when the funnel loaded.
+			// A plain auto route keeps the notice and the badge, no question.
 			var loose = listOrderPanels();
-			if ( loose.length ) {
-				var thanks = loose.filter( function ( panel ) {
-					return 'thankyou' === panelType( panel );
+			var thanks = loose.filter( function ( panel ) {
+				return 'thankyou' === panelType( panel );
+			} );
+			var moved = [];
+			var now = listOrderRoutes();
+			Object.keys( now ).forEach( function ( key ) {
+				if ( savedOrder[ key ] !== now[ key ] ) {
+					moved.push( key );
+				}
+			} );
+			if ( thanks.length || moved.length ) {
+				// Name the steps whose route moved, not every auto step.
+				var named = thanks.length ? thanks : loose.filter( function ( panel ) {
+					return moved.indexOf( panelKey( panel ) ) !== -1;
 				} );
+				if ( ! named.length ) {
+					named = loose;
+				}
 				var question = thanks.length
 					? fmt( t( 'saveThanksOrder', 'The thank-you page “%1$s” goes on to the next step in the list. Most funnels end after the order. Cancel and choose “End of journey here” in “Then go to”, or save anyway.' ), [ panelName( thanks[ 0 ] ) ] )
-					: 1 === loose.length
-						? fmt( t( 'saveListOrderOne', '“%1$s” follows the journey list, so reordering the list changes where shoppers go. Save anyway?' ), [ panelName( loose[ 0 ] ) ] )
-						: fmt( t( 'saveListOrder', '%1$s follow the journey list, so reordering the list changes where shoppers go. Save anyway?' ), [ loose.slice( 0, 3 ).map( panelName ).join( ', ' ) ] );
+					: 1 === named.length
+						? fmt( t( 'saveListOrderOne', '“%1$s” follows the journey list, so reordering the list changes where shoppers go. Save anyway?' ), [ panelName( named[ 0 ] ) ] )
+						: fmt( t( 'saveListOrder', '%1$s follow the journey list, so reordering the list changes where shoppers go. Save anyway?' ), [ named.slice( 0, 3 ).map( panelName ).join( ', ' ) ] );
 				if ( ! window.confirm( question ) ) {
 					event.preventDefault();
-					selectPanel( loose[ 0 ] );
+					selectPanel( named[ 0 ] || loose[ 0 ] || panels()[ 0 ] );
 					return;
 				}
 			}

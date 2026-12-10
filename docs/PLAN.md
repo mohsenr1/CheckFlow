@@ -1268,7 +1268,7 @@ the SVG caps at that width instead of stretching, and the height is the drawing
 itself, not a 520 px cap. A phone renders the cards at their real size and the
 page scrolls, which is worth a scroll for text you can read.
 
-## 35. 0.10.54 — an end marker on the diagram
+## 35. 0.10.55 — an end marker on the diagram
 
 A journey that stops at its last card looked like missing information: the
 route line said “End of the journey”, but the drawing itself just stopped. The
@@ -1285,6 +1285,28 @@ it), so the viewBox never clips it.
 An unreached step gets no mark: it is not where the journey ends. A step whose
 route points at a missing key gets no mark either; the note under the canvas
 already names the broken link.
+
+## 36. 0.10.55 — the save question only for a real change
+
+The confirm added in 0.10.43 fired for every step that follows the list, and
+that is the normal setup, so a store was asked on every save. It now asks in
+two cases only.
+
+A thank-you page with an empty “Then go to” still asks, because it continues to
+another step and most funnels end after the order. Cancel opens that step,
+where the notice and the badge are.
+
+The other case is a list-order route that changed since the page loaded.
+`listOrderRoutes()` maps each auto step's key to the key of the step its route
+follows, and the editor keeps that map from the moment the funnel loads. The
+submit handler compares the two maps; only the keys that differ are named in
+the question, and only those steps must exist, so a new step that follows the
+last one, or a thank-you page set to end, does not raise it. A reorder that
+changes nothing (or moves a step whose own route is fixed) stays quiet; the
+notice in the panel and the “List order” badge already mark the steps.
+
+Moving a card changes the map too, because the flow writes the list order into
+the form, so a drag and a rail move are treated the same way.
 
 The skip line took its start from any step whose `next_step` pointed at the
 skipped step — including an unreached step, which drew an amber bypass from a

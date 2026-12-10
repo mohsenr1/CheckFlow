@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.10.54
+Stable tag: 0.10.55
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -73,7 +73,9 @@ Checkflow stores an anonymous visitor identifier, funnel and variant assignments
 
 == Changelog ==
 
-= 0.10.54 =
+= 0.10.55 =
+* Change: saving asks about list-order routes only when a thank-you page continues to another step, or when a step that follows the list now follows a different step than when you opened the funnel. A normal list order keeps the amber notice and the “List order” badge, with no question.
+
 * New: the flow diagram marks the end of the journey with an “End” box and a short line from the last step, so the walk visibly finishes instead of stopping at the edge of a card. A step set to “End of journey here” gets the same mark.
 
 = 0.10.50 =
