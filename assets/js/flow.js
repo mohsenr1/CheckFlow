@@ -1391,6 +1391,27 @@
 		render();
 	} );
 
+	// A finger on the canvas pans the pane, and the browser then cancels any
+	// gesture in progress. The half-made drag or link is dropped here, so no
+	// ghost line stays on the drawing and no card stays stuck under the finger.
+	document.addEventListener( 'pointercancel', function () {
+		if ( ghost && ghost.parentNode ) {
+			ghost.parentNode.removeChild( ghost );
+		}
+		ghost = null;
+		link = null;
+		if ( drag ) {
+			if ( drag.group ) {
+				drag.group.classList.remove( 'is-dragging' );
+			}
+			drag = null;
+			render();
+		}
+		if ( choice ) {
+			closeChoice();
+		}
+	} );
+
 	// The step order is the reading order of the cards: left to right along a
 	// row, then the next row down.
 	function reorderAfterDrop( node ) {

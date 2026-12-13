@@ -1496,3 +1496,23 @@ two numbers landed on the same point, so “1” and “2” hid each other.
   moves a label along its line until it clears the cards and the other labels,
   and `edgeSpot()` uses the same test.
 
+## 42. 0.10.73 — a finger drags a card, the canvas still pans
+
+`.checkflow-flow__svg` sets `touch-action: pan-x pan-y` so a phone can slide the
+drawing sideways. A card and its port inherited `auto`, and the browser takes
+the stricter of the touched element and its parents, so a finger on a card
+scrolled the pane and the browser cancelled the drag: a card could not be moved
+or relinked on a touch screen.
+
+### What changed
+
+* `.checkflow-flow__node`, `.checkflow-flow__node *` and `.checkflow-flow__port`
+  set `touch-action: none`, so a finger that starts on a card or a port drags
+  it. The canvas keeps `pan-x pan-y`, so a finger on the background still pans.
+* A `pointercancel` listener drops a half-made drag or link: it removes the
+  ghost line and re-renders, instead of leaving the card under the finger.
+
+Checked with a touch `PointerEvent`: the port drag opened the “This link would
+skip” choice, the card followed the finger, and a cancel put the card back with
+no ghost line.
+
