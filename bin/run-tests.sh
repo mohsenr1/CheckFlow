@@ -76,6 +76,13 @@ echo "Running flow text checks…"
 node "$PLUGIN_DIR/tests/flow-text.js"
 text_status=$?
 
-if [ "$harness_status" -ne 0 ] || [ "$text_status" -ne 0 ]; then
+# Card placement is checked the same way: two cards never overlap, and a saved
+# layout that no longer fits is dropped.
+echo
+echo "Running flow layout checks…"
+node "$PLUGIN_DIR/tests/flow-layout.js"
+layout_status=$?
+
+if [ "$harness_status" -ne 0 ] || [ "$text_status" -ne 0 ] || [ "$layout_status" -ne 0 ]; then
 	exit 1
 fi

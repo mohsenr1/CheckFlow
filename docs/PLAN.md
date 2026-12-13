@@ -1608,3 +1608,21 @@ corridor, so the line ran down past the second row and back up the same line.
   the 6 px margin around a card rejected every short path at its own ends.
 * A link with no clear dip, a back link, and a link into a lower row keep the
   routes they had.
+## 47. 0.10.79 — a Node check for card placement
+
+The last two layout fixes lived only in the browser. `tests/flow-layout.js`
+reads `assets/js/flow.js` and runs `autoPosition()`, `layoutClashes()` and
+`nodeHeight()` with a plain card list, the way `render()` uses them, so a
+regression fails in `bin/run-tests.sh` without a browser.
+
+* It places cards from 1 to 9 steps at 390, 600, 720, 860, 1024 and 1440 px,
+  every third card made taller than a plain card, and checks every pair for a
+  gap.
+* It replays a saved layout saved while the cards were short, then makes one
+  card taller: the layout must be seen as broken, it must be dropped, and the
+  cards must land on the journey layout (below the tall card).
+* It keeps a saved layout that still fits, and it checks the clearance rule
+  itself: one full gap is clear, one pixel less is a clash.
+
+Run against a copy of `flow.js` with the row pitch or the overlap test broken,
+the check fails (4 and 5 tests) as it should.
