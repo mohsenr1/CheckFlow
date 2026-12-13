@@ -864,7 +864,7 @@ class Checkflow_Admin {
 									<button type="button" class="button" data-flow-action="layout"><?php esc_html_e( 'Auto-arrange', 'checkflow' ); ?></button>
 									<button type="button" class="button" data-flow-action="add"><?php esc_html_e( 'Add step', 'checkflow' ); ?></button>
 									<button type="button" class="button" data-journey-nav="journey"><?php esc_html_e( 'Back to journey', 'checkflow' ); ?></button>
-									<span class="description"><?php esc_html_e( 'The boxes follow the journey from the start step, and each one says where the shopper goes next. Drag a box to move it; drag from its dot onto another step to change where it goes, or drop it on a later step to choose between linking past the steps in between and skipping one when a rule matches. Double-click a line to remove it. Keyboard: focus a box and press Enter, then Enter on the next step.', 'checkflow' ); ?></span>
+									<span class="description"><?php esc_html_e( 'The boxes follow the journey from the start step, and each one says where the shopper goes next. Drag a box to move that step in the journey list: the boxes then follow the new order, and the list decides every route that follows it. Cart stays before checkout and before thank you, so a move that would break that order is refused. Drag from the dot on a box onto another step to change where it goes, or drop it on a later step to choose between linking past the steps in between and skipping one when a rule matches. Double-click a line to remove it. Keyboard: focus a box and press Enter, then Enter on the next step.', 'checkflow' ); ?></span>
 								</div>
 							</div>
 							<div class="checkflow-flow__key">
