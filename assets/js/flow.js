@@ -1625,7 +1625,12 @@
 		}
 	} );
 
-	document.addEventListener( 'checkflow:steps-changed', render );
+	// The list can clear or rewrite the saved positions when its order changes,
+	// so the diagram reads the field again before it draws.
+	document.addEventListener( 'checkflow:steps-changed', function () {
+		layout = readLayout();
+		render();
+	} );
 	document.addEventListener( 'checkflow:flow-refresh', render );
 	document.addEventListener( 'input', function ( event ) {
 		if ( ! event.target.name || ! event.target.closest ) {

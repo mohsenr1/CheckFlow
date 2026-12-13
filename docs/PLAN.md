@@ -1516,3 +1516,21 @@ Checked with a touch `PointerEvent`: the port drag opened the “This link would
 skip” choice, the card followed the finger, and a cancel put the card back with
 no ghost line.
 
+## 43. 0.10.74 — a new order drops the saved positions
+
+A saved diagram position is keyed by the step's index. Only a card dropped on
+the diagram cleared it, so after the arrow buttons or a row drag each card kept
+a position that now belonged to another step: a card sat under an unrelated
+step, and the saved layout was written back on the next save.
+
+### What changed
+
+* `clearFlowLayout()` in the journey editor writes `{}` to the layout field,
+  and `placePanel()` calls it. Every reorder goes through `placePanel()`: the
+  arrow buttons, a row dragged in the list, and the `checkflow:move-step` event
+  the diagram sends.
+* The older HTML5 drop handler for the step list clears the field too, and so
+  does the remove button, because deleting a step renumbers the rest.
+* The diagram re-reads the field on `checkflow:steps-changed` instead of keeping
+  the layout it read at load.
+
