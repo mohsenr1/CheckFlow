@@ -1584,3 +1584,27 @@ Checked at 1440 px: the link ran down from “Email offer” to the gap, left al
 it and into “Short survey” (`M928,104 L928,168 L136,168 L136,186`), with no line
 under the drawing. At 390 px every link became a straight line into the card
 below, and the diagram still scrolled sideways.
+## 46. 0.10.79 — a link along a row stays inside the row
+
+Checked a dragged card in a two-row diagram (7 steps, one card with a two-line
+title) at 1440 px and at 390 px, with a checker that samples every edge path and
+the boxes of cards, branch numbers, labels and the end mark. No card overlapped
+another card, no line crossed a card, and no label sat on one, before or after
+six drops (a legal move into the next row, a legal move along a row, and four
+refused moves).
+
+The check did show one broken drawing: a link between two cards of one row, when
+a taller card in that row blocked the plain curve, still fell back to the route
+below the whole drawing. Its descent and its rise used the same vertical
+corridor, so the line ran down past the second row and back up the same line.
+
+### What changed
+
+* `edgePath()` tries `detourGeo( from, to, 1, 40, 32 )` for a forward link whose
+  two cards sit on one row: the line dips under the two cards it joins, inside
+  the row, and rises into the bottom of its target.
+* `curveClear( geo, ends )` and `boxFree( x, y, w, h, skip )` leave those two
+  cards out of the test. A curve starts and ends on their edges by design, so
+  the 6 px margin around a card rejected every short path at its own ends.
+* A link with no clear dip, a back link, and a link into a lower row keep the
+  routes they had.

@@ -541,6 +541,17 @@
 		if ( curveClear( geo ) ) {
 			return pathFrom( geo );
 		}
+		// A link along one row that a taller card blocks dips under the two
+		// cards it joins, inside the row, instead of travelling below the whole
+		// drawing and back up the same line.
+		if ( ! geo.back && Math.abs( to.position.y - from.position.y ) < 1 ) {
+			var dip = detourGeo( from, to, 1, 40, 32 );
+			// The two cards it joins are left out of the test: the line starts
+			// and ends on their edges by design.
+			if ( curveClear( dip, [ from, to ] ) ) {
+				return pathFrom( dip );
+			}
+		}
 		// A link into a lower row can drop into the free band between the two
 		// rows instead of running below the whole drawing.
 		var gap = gapRoute( from, to );
@@ -734,14 +745,15 @@
 		return true;
 	}
 
-	// True when the curve has no card under it, checked along its length.
-	function curveClear( geo ) {
+	// True when the curve has no card under it, checked along its length. The
+	// cards in `ends` are left out, for a curve that starts and ends on them.
+	function curveClear( geo, ends ) {
 		// Sampled closely: a wide curve can clip a card between two loose
 		// samples, and the card then hides part of the line.
 		var samples = 24;
 		for ( var i = 1; i < samples; i++ ) {
 			var point = pointOnEdge( geo, i / samples );
-			if ( ! boxFree( point.x, point.y, 14, 14 ) ) {
+			if ( ! boxFree( point.x, point.y, 14, 14, ends ) ) {
 				return false;
 			}
 		}
@@ -804,11 +816,15 @@
 		};
 	}
 
-	// True when a box around this point clears every card.
-	function boxFree( x, y, w, h ) {
+	// True when a box around this point clears every card, except the cards in
+	// `skip` (the two a curve joins).
+	function boxFree( x, y, w, h, skip ) {
 		var left = x - w / 2;
 		var top = y - h / 2;
 		return ! nodes.some( function ( node ) {
+			if ( skip && skip.indexOf( node ) >= 0 ) {
+				return false;
+			}
 			var nTop = node.position.y;
 			var nBottom = nTop + nodeHeight( node );
 			return left < node.position.x + nodeW + 6 &&

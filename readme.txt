@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.10.77
+Stable tag: 0.10.79
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -73,7 +73,8 @@ Checkflow stores an anonymous visitor identifier, funnel and variant assignments
 
 == Changelog ==
 
-= 0.10.77 =
+= 0.10.79 =
+* Fix: a link between two cards of one row that a taller card blocks now dips under those two cards inside the row, instead of running down below the whole drawing and back up the same line. A curve that starts and ends on two cards leaves those two cards out of its clearance test, so a short clear path is no longer refused for touching the cards it joins.
 * Fix: a drop that would leave a step out of the journey is refused, and the reorder notice says which step would be lost. Dropping a card in front of the start step cut the walk there, so every step after it showed as not reached; the journey list now keeps its order. The arrow buttons and a dragged row are refused the same way, and a refused drop on the diagram puts the card back.
 * Fix: a link into the next row takes the short way through the gap between the rows when that gap is clear, instead of running down under every card and around the edge of the drawing. A link with no clear line still travels under the cards.
 * Fix: the arrow buttons, a dragged row in the journey list, the diagram's own drop and a removed step now clear the saved diagram positions. Before, only a card dropped on the diagram did, so a reordered card kept a spot that belonged to another step.
