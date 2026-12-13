@@ -34,6 +34,9 @@
 	var lastDrag = 0;
 	var choice = null;
 	var labelBounds = { x: 0, y: 0 };
+	// Boxes already taken by a label or a branch number, so two of them never
+	// land on each other.
+	var labelSpots = [];
 
 	function readLayout() {
 		try {
@@ -593,7 +596,7 @@
 	// route line, so it bows out. A branch that would run behind a card between
 	// its ends travels under the row instead, so its line and its number stay
 	// visible.
-	function branchRoute( from, to ) {
+	function branchRoute( from, to, index ) {
 		var base = to === successor( from ) ? detourGeo( from, to, 1, 40, 32 ) : edgeGeometry( from, to );
 		if ( curveClear( base ) ) {
 			return { geo: base };
@@ -602,13 +605,15 @@
 		if ( curveClear( wide ) ) {
 			return { geo: wide };
 		}
-		return underRoute( from, to, 24 );
+		// A second branch from the same step takes its own line down, so the
+		// two links and their numbers sit side by side.
+		return underRoute( from, to, 24, ( index || 0 ) * 16 );
 	}
 
 	// A link that must cross the row runs straight down, along a floor below
 	// every card (not only the two it joins, so a tall card with rules does not
 	// sit on it) and up into the target's left edge. The corners are rounded.
-	function underRoute( from, to, extra ) {
+	function underRoute( from, to, extra, push ) {
 		var floor = 0;
 		nodes.forEach( function ( node ) {
 			floor = Math.max( floor, node.position.y + nodeHeight( node ) );
@@ -620,7 +625,7 @@
 		// rows a card of the lower row can sit under the source, so a descent
 		// from the card's centre would run through it; the nearest free gap
 		// beside the card is used instead.
-		var down = corridor( from.position.x + nodeW + 24, y1, floor );
+		var down = corridor( from.position.x + nodeW + 24 + ( push || 0 ), y1, floor );
 		var up = corridor( to.position.x - 24, y2, floor );
 		// Enter the target on the side the rising line is on, so the last
 		// short step into the card never crosses it.
@@ -685,15 +690,45 @@
 		for ( var i = 0; i < tries.length; i++ ) {
 			var spot = pointOnEdge( geo, tries[ i ] );
 			spot.x += dx;
-			if ( boxFree( spot.x, spot.y, w, h ) ) {
-				noteLabel( spot, w, h );
+			if ( boxFree( spot.x, spot.y, w, h ) && ! spotTaken( spot.x, spot.y, w, h ) ) {
+				noteSpot( spot, w, h );
 				return spot;
 			}
 		}
 		var mid = edgeMidpoint( geo );
 		mid.x += dx;
-		noteLabel( mid, w, h );
-		return mid;
+		return freeSpot( mid, w, h );
+	}
+
+	// A box already used by a label, or too close to one to read apart.
+	function spotTaken( x, y, w, h ) {
+		for ( var i = 0; i < labelSpots.length; i++ ) {
+			var other = labelSpots[ i ];
+			if ( Math.abs( other.x - x ) < ( other.w + w ) / 2 + 4 && Math.abs( other.y - y ) < ( other.h + h ) / 2 + 4 ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	function noteSpot( spot, w, h ) {
+		labelSpots.push( { x: spot.x, y: spot.y, w: w, h: h } );
+		noteLabel( spot, w, h );
+	}
+
+	// The first spot on or near the line that clears every card and every other
+	// label: two branches can share one line, and their numbers then stacked.
+	function freeSpot( point, w, h ) {
+		var tries = [ 0, -26, 26, -52, 52, -78, 78, -104, 104 ];
+		for ( var i = 0; i < tries.length; i++ ) {
+			var spot = { x: point.x, y: point.y + tries[ i ] };
+			if ( boxFree( spot.x, spot.y, w, h ) && ! spotTaken( spot.x, spot.y, w, h ) ) {
+				noteSpot( spot, w, h );
+				return spot;
+			}
+		}
+		noteSpot( point, w, h );
+		return point;
 	}
 
 	function pointOnEdge( geo, t ) {
@@ -769,6 +804,7 @@
 		maxX += 40;
 
 		labelBounds = { x: 0, y: 0 };
+		labelSpots = [];
 		svgEl = el( 'svg', {
 			class: 'checkflow-flow__svg',
 			preserveAspectRatio: 'xMidYMin meet',
@@ -858,7 +894,7 @@
 					if ( ! branchTarget ) {
 						return;
 					}
-					var branchRouteOut = branchRoute( node, branchTarget );
+					var branchRouteOut = branchRoute( node, branchTarget, branch.index );
 					var branchGeo = branchRouteOut.geo || null;
 					var branchPath = el( 'path', {
 						d: branchGeo ? pathFrom( branchGeo ) : branchRouteOut.d,
@@ -877,10 +913,7 @@
 				// A branch between two cards in one column shares the mouse line
 				// with the step's own route, so its number sits beside it.
 				var upright = branchGeo ? Math.abs( branchGeo.x2 - branchGeo.x1 ) < 1 : false;
-				var branchMid = branchGeo ? edgeSpot( branchGeo, upright ? 16 : 0, 20, 20 ) : branchRouteOut.mid;
-				if ( ! branchGeo ) {
-					noteLabel( branchMid, 20, 20 );
-				}
+				var branchMid = branchGeo ? edgeSpot( branchGeo, upright ? 16 : 0, 20, 20 ) : freeSpot( branchRouteOut.mid, 20, 20 );
 				var badge = el( 'g', {
 					class: 'checkflow-flow__branch-mark',
 					transform: 'translate(' + branchMid.x + ',' + branchMid.y + ')'

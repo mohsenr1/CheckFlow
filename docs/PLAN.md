@@ -1481,3 +1481,18 @@ inside the tall card: the taller card drew over it and the lower step vanished.
   layout field (so saving stores the fixed layout) and places every card with
   `autoPosition()`. A row therefore starts below the tallest card above it.
 * A layout that still fits is kept as it is.
+
+## 41. 0.10.72 — one spot per branch number
+
+At 390 px a step with two branches drew both links down the same line, and the
+two numbers landed on the same point, so “1” and “2” hid each other.
+
+### What changed
+
+* `underRoute()` takes a `push` distance, and `branchRoute()` passes
+  `16 × branch index`, so a second branch from the same step runs beside the
+  first instead of on top of it.
+* `labelSpots` records every branch number and “Back to …” label. `freeSpot()`
+  moves a label along its line until it clears the cards and the other labels,
+  and `edgeSpot()` uses the same test.
+

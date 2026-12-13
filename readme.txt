@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.10.71
+Stable tag: 0.10.72
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -73,7 +73,8 @@ Checkflow stores an anonymous visitor identifier, funnel and variant assignments
 
 == Changelog ==
 
-= 0.10.71 =
+= 0.10.72 =
+* Fix: two branches from one step no longer stack their numbers on one spot. Each branch takes its own line down beside the cards, a number is moved along its line when another label is already there, and a number never lands on a card.
 * Fix: a card saved under a taller card no longer hides inside it. A saved diagram position was kept as it was, so a card that grew taller (a rule added a line) covered the card below it; a saved layout that no longer fits is dropped and the journey layout is used, which starts every row below the tallest card above.
 * Fix: dragging a card in the flow diagram now moves that step in the journey list, so a route that follows the list moves with it. The card snaps to the journey layout instead of staying at a free spot.
 * Fix: saving asks about list-order routes only when one really changed since the funnel page opened; a drag that keeps the order, or one that the cart → checkout → thank you order blocks, asks nothing.
