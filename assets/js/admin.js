@@ -1289,10 +1289,70 @@
 		input.value = '{}';
 	}
 
+	function nextKey( panel ) {
+		var select = panel.querySelector( '[data-step-next]' );
+		return select ? String( select.value || '' ) : '';
+	}
+
+	// The steps the walk from the start step arrives at, in this order. A step
+	// with no route of its own goes to the next step in the list.
+	function reachedIn( order ) {
+		var reached = {};
+		if ( ! order.length ) {
+			return reached;
+		}
+		var keyed = {};
+		order.forEach( function ( panel ) {
+			keyed[ panelKey( panel ) ] = panel;
+		} );
+		var current = keyed[ entryKey() ] || order[ 0 ];
+		var guard = 0;
+		while ( current && guard++ < 500 ) {
+			var key = panelKey( current );
+			if ( ! key || reached[ key ] ) {
+				break;
+			}
+			reached[ key ] = true;
+			var next = nextKey( current );
+			if ( next === t( 'endRoute', 'end-here' ) ) {
+				break;
+			}
+			current = next ? keyed[ next ] || null : order[ order.indexOf( current ) + 1 ] || null;
+		}
+		return reached;
+	}
+
+	// Steps that the move would drop out of the journey.
+	function wouldOrphan( panel, target ) {
+		var all = panels();
+		var from = all.indexOf( panel );
+		if ( from < 0 ) {
+			return [];
+		}
+		var before = reachedIn( all );
+		var order = all.slice();
+		order.splice( from, 1 );
+		order.splice( target, 0, panel );
+		var after = reachedIn( order );
+		return all.filter( function ( item ) {
+			var key = panelKey( item );
+			return key && before[ key ] && ! after[ key ];
+		} );
+	}
+
 	function placePanel( panel, target ) {
 		var all = panels();
 		var from = all.indexOf( panel );
 		if ( from < 0 ) {
+			return false;
+		}
+		// A step that nothing leads to any more would show as not reached, so
+		// the list keeps its order and the notice says why.
+		var lost = wouldOrphan( panel, target );
+		if ( lost.length ) {
+			reorderNotice( lost.length > 1
+				? fmt( t( 'reorderOrphanMany', 'That move would leave %1$d steps out of the journey. Nothing would lead to them, so they would show as not reached.' ), [ lost.length ] )
+				: fmt( t( 'reorderOrphan', 'That move would leave “%1$s” out of the journey. Nothing would lead to it, so it would show as not reached.' ), [ panelName( lost[ 0 ] ) ] ) );
 			return false;
 		}
 		var order = all.slice();
@@ -1369,6 +1429,9 @@
 			return;
 		}
 		if ( ! placePanel( panel, detail.to ) ) {
+			// The drop was refused, so the diagram redraws and the card snaps
+			// back to the step it belongs to.
+			document.dispatchEvent( new CustomEvent( 'checkflow:steps-changed' ) );
 			return;
 		}
 		clearReorderNotice();

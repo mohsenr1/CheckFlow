@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.10.74
+Stable tag: 0.10.77
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -73,7 +73,9 @@ Checkflow stores an anonymous visitor identifier, funnel and variant assignments
 
 == Changelog ==
 
-= 0.10.74 =
+= 0.10.77 =
+* Fix: a drop that would leave a step out of the journey is refused, and the reorder notice says which step would be lost. Dropping a card in front of the start step cut the walk there, so every step after it showed as not reached; the journey list now keeps its order. The arrow buttons and a dragged row are refused the same way, and a refused drop on the diagram puts the card back.
+* Fix: a link into the next row takes the short way through the gap between the rows when that gap is clear, instead of running down under every card and around the edge of the drawing. A link with no clear line still travels under the cards.
 * Fix: the arrow buttons, a dragged row in the journey list, the diagram's own drop and a removed step now clear the saved diagram positions. Before, only a card dropped on the diagram did, so a reordered card kept a spot that belonged to another step.
 * Fix: a card can be dragged, and its port dragged onto another card to relink it, with a finger. The drawing allowed the pane to pan, so the browser scrolled instead of dragging; a card and its port now take the touch themselves, and the empty canvas still pans. A pan that cancels a drag drops the half-made link instead of leaving a ghost line.
 * Fix: two branches from one step no longer stack their numbers on one spot. Each branch takes its own line down beside the cards, a number is moved along its line when another label is already there, and a number never lands on a card.

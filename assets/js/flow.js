@@ -541,6 +541,12 @@
 		if ( curveClear( geo ) ) {
 			return pathFrom( geo );
 		}
+		// A link into a lower row can drop into the free band between the two
+		// rows instead of running below the whole drawing.
+		var gap = gapRoute( from, to );
+		if ( gap ) {
+			return gap;
+		}
 		return underRoute( from, to, 0 ).d;
 	}
 
@@ -638,6 +644,65 @@
 				' L' + endX + ',' + y2,
 			mid: { x: ( down + up ) / 2, y: floor }
 		};
+	}
+
+	// A link that enters a lower row drops into the free band between the two
+	// rows, runs along it and comes down on the target. That is much shorter
+	// than the route below the whole drawing, which is the only other way when
+	// the plain curve is blocked. Null when no line in the band is clear.
+	function gapRoute( from, to ) {
+		var y1 = from.position.y + nodeHeight( from );
+		var y2 = to.position.y;
+		if ( y2 - y1 < 24 ) {
+			return null;
+		}
+		// The band starts below every card of the upper row and stops above the
+		// lower row, so it never runs over a card.
+		var bandTop = y1;
+		var bandBottom = y2;
+		nodes.forEach( function ( node ) {
+			var foot = node.position.y + nodeHeight( node );
+			if ( node.position.y < y1 - 1 && foot > bandTop ) {
+				bandTop = foot;
+			}
+			if ( node.position.y > y1 && node.position.y < bandBottom ) {
+				bandBottom = node.position.y;
+			}
+		} );
+		if ( bandBottom - bandTop < 18 ) {
+			return null;
+		}
+		var startX = from.position.x + nodeW / 2;
+		var endX = to.position.x + nodeW / 2;
+		var band = [ bandBottom - 12, ( bandTop + bandBottom ) / 2, bandTop + 12 ];
+		// The check keeps clear of the two cards it joins: a sample right at
+		// their edges reads their own margin as a block.
+		var inset = 22;
+		for ( var i = 0; i < band.length; i++ ) {
+			var y = band[ i ];
+			if ( ! horizontalFree( y, startX, endX ) ||
+				! verticalFree( startX, y1 + inset, y ) ||
+				! verticalFree( endX, y, y2 - inset ) ) {
+				continue;
+			}
+			return 'M' + startX + ',' + y1 +
+				' L' + startX + ',' + y +
+				' L' + endX + ',' + y +
+				' L' + endX + ',' + ( y2 - 6 );
+		}
+		return null;
+	}
+
+	// True when the whole horizontal run at `y` clears every card.
+	function horizontalFree( y, x1, x2 ) {
+		var from = Math.min( x1, x2 );
+		var to = Math.max( x1, x2 );
+		for ( var x = from; x <= to; x += 16 ) {
+			if ( ! boxFree( x, y, 18, 18 ) ) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	// The vertical line nearest `preferred` that no card sits on, checked the

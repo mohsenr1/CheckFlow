@@ -1534,3 +1534,53 @@ step, and the saved layout was written back on the next save.
 * The diagram re-reads the field on `checkflow:steps-changed` instead of keeping
   the layout it read at load.
 
+## 44. 0.10.75 — a drop that cuts a step from the journey is refused
+
+A card dropped in front of the start step took every step after it out of the
+walk, and the diagram then flagged them as not reached. The list order decides
+the routes that follow it, so the drop had no other result.
+
+### What changed
+
+* `reachedIn( order )` walks the same chain the diagram draws, from the entry
+  step: a step with a route of its own goes there, a step with none goes to the
+  next step in the list, and an end value stops the walk.
+* `wouldOrphan( panel, target )` compares that walk before and after the move
+  and returns the steps the move would drop out. A step that was already
+  unreached is not counted, so a funnel that already holds one can still be
+  reordered.
+* `placePanel()` refuses such a move, keeps the list as it was and shows the
+  existing reorder notice: it names the lost step, or says how many steps would
+  be lost. Every reorder path uses it, so the arrow buttons and a dragged row
+  are refused too.
+* The `checkflow:move-step` listener asks the diagram to redraw after a refused
+  drop, so the card snaps back to its step instead of staying where it landed.
+
+Checked on the test site with two funnels: dragging a custom step in front of
+the start step showed “That move would leave 2 steps out of the journey …”, the
+order stayed as it was and the summary showed no unreached step; a drop that
+would lose one step named it (“Thank you”).
+
+## 45. 0.10.77 — a link into the next row takes the short way
+
+A funnel with a tall card (a two-line title) in the first row pushed the link
+from “Email offer” to “Short survey” onto the fallback route, which runs down
+beside the cards, along the floor below the whole drawing and up the far side:
+the line wrapped around the drawing edge for one short hop into the next row.
+
+### What changed
+
+* `gapRoute( from, to )` drops out of the source into the free band between the
+  two rows, runs along it and comes down into the top of the target. The band
+  starts below every card of the upper row and stops above the lower row.
+* Three lines in the band are tried, from just above the target up to halfway;
+  `horizontalFree()` and `verticalFree()` check the run and both legs, with a
+  22 px inset so the two cards it joins do not read as blocks.
+* `edgePath()` uses the gap line when the plain curve is blocked, and keeps
+  `underRoute()` as the last fallback. A link that the gap cannot clear is
+  unchanged.
+
+Checked at 1440 px: the link ran down from “Email offer” to the gap, left along
+it and into “Short survey” (`M928,104 L928,168 L136,168 L136,186`), with no line
+under the drawing. At 390 px every link became a straight line into the card
+below, and the diagram still scrolled sideways.
