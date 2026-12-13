@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.10.66
+Stable tag: 0.10.67
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -73,7 +73,7 @@ Checkflow stores an anonymous visitor identifier, funnel and variant assignments
 
 == Changelog ==
 
-= 0.10.66 =
+= 0.10.67 =
 * Fix: the flow diagram wraps every rule and branch label inside its card again. A show rule and a skip rule both print, a word longer than the card (an email address) breaks at the edge instead of running over the next card, and a branch name no longer stops at the card border. A rule may use up to 14 lines, a branch name up to 6, and the step title and route 4 and 3, so long text no longer ends in an ellipsis.
 * Fix: a “Back to …” label or a branch number is placed on a free part of its link, so it does not sit on a card. A skip or branch link that would run behind a card travels under the row, below every card, and rises to the target's left edge.
 * Fix: at desktop width the flow diagram keeps four cards on one row, so the journey reads left to right instead of dropping the fourth card to a second row.

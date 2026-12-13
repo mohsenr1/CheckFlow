@@ -902,12 +902,12 @@
 		var boxW = Math.max( maxX, labelBounds.x + padX );
 		var boxH = Math.max( maxY, labelBounds.y + padY );
 		svgEl.setAttribute( 'viewBox', '0 0 ' + boxW + ' ' + boxH );
-		// The drawing is not shrunk to fit a phone: at 390 px that took 13 px
-		// card text down to about 6 px. A drawing that is wider than the pane
-		// keeps its size and the pane scrolls sideways instead.
-		var paneW = flow.clientWidth || boxW;
+		// The drawing keeps its natural size at every width: shrinking it to a
+		// phone pane took 13 px card text down to about 4 px. A pane narrower
+		// than the drawing scrolls sideways; a wider pane centres it.
 		svgEl.style.maxWidth = 'none';
-		svgEl.style.width = boxW <= paneW + 24 ? '100%' : boxW + 'px';
+		svgEl.style.marginInline = 'auto';
+		svgEl.style.width = boxW + 'px';
 		svgEl.style.height = Math.max( 220, boxH ) + 'px';
 
 		flow.appendChild( svgEl );

@@ -1411,7 +1411,7 @@ is a bug, not a result.
    Count `DISTINCT session_id`, never rows, and cap a displayed percentage at
    100. If a number can exceed 100%, fix the unit, not the display.
 
-## 39. 0.10.66 — rule and branch labels wrap inside the card
+## 39. 0.10.67 — rule and branch labels wrap inside the card
 
 Reported on a funnel with four steps, one show rule, one skip rule and one
 branch: the branch name ran over the next card, a skip rule that held an email
