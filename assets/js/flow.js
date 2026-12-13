@@ -33,6 +33,7 @@
 	var link = null;
 	var lastDrag = 0;
 	var choice = null;
+	var labelBounds = { x: 0, y: 0 };
 
 	function readLayout() {
 		try {
@@ -149,24 +150,36 @@
 			} );
 		} );
 
-		// Cards wrap their title, route and rule text when the sentence is
-		// longer than the card, so the words stay readable instead of ending
-		// in an ellipsis. The card grows by one line for each extra line.
+		// Cards wrap their title, route, rule and branch text when the sentence
+		// is longer than the card, so the words stay readable instead of ending
+		// in an ellipsis or running over the next card. The card grows by one
+		// line for each extra line.
 		nodes.forEach( function ( node ) {
 			// The card is 216 wide, so 26 title characters, 32 route characters
 			// and 34 rule characters sit inside it at the sizes the CSS sets. A
-			// rule wraps over as many lines as it needs (up to five) rather than
-			// ending in an ellipsis.
-			node.titleLines = wrapText( ( node.order ? node.order + ' · ' : '' ) + node.title, 26, 2 );
-			node.routeLines = wrapText( routeText( node ), 32, 2 );
+			// rule wraps over as many lines as it needs rather than ending in an
+			// ellipsis, and every rule gets its own line group.
+			node.titleLines = wrapText( ( node.order ? node.order + ' · ' : '' ) + node.title, 26, 4 );
+			node.routeLines = wrapText( routeText( node ), 32, 3 );
 			node.ruleLines = [];
-			if ( node.skipText || node.conditionText ) {
-				node.ruleLines = wrapText( ( node.skipText ? '\u293c ' : '\u25c6 ' ) + ( node.skipText || node.conditionText ), 34, 5 );
-				if ( node.rules > 1 ) {
-					node.ruleLines[ node.ruleLines.length - 1 ] += ' +' + ( node.rules - 1 );
-				}
+			var shown = 0;
+			if ( node.conditionText ) {
+				node.ruleLines = node.ruleLines.concat( wrapText( '\u25c6 ' + node.conditionText, 34, 14 ) );
+				shown++;
 			}
-			node.branchLines = node.branches.map( branchText );
+			if ( node.skipText ) {
+				node.ruleLines = node.ruleLines.concat( wrapText( '\u293c ' + node.skipText, 34, 14 ) );
+				shown++;
+			}
+			// A rule whose words could not be read still counts, so the card
+			// says how many rules it holds rather than hiding them.
+			if ( node.rules > shown ) {
+				node.ruleLines.push( '+' + ( node.rules - shown ) );
+			}
+			node.branchLines = [];
+			node.branches.forEach( function ( branch ) {
+				node.branchLines = node.branchLines.concat( wrapText( branchText( branch ), 34, 6 ) );
+			} );
 			node.height = 24 + ( node.titleLines.length + node.routeLines.length + node.ruleLines.length + node.branchLines.length ) * 20 + 10;
 		} );
 
@@ -235,13 +248,24 @@
 		} );
 	}
 
-	// Split a line into chunks that fit a card. Long text gets a second line,
-	// and anything past that is cut with an ellipsis as a last resort.
+	// Split a line into chunks that fit a card. A word longer than the card
+	// (an email address, a URL) is broken at the edge instead of running over
+	// the next card, and text past the line limit ends with an ellipsis.
 	function wrapText( text, max, room ) {
-		var words = String( text ).split( ' ' );
+		var words = String( text ).split( /\s+/ ).filter( Boolean );
+		var pieces = [];
+		words.forEach( function ( word ) {
+			while ( word.length > max ) {
+				pieces.push( word.slice( 0, max ) );
+				word = word.slice( max );
+			}
+			if ( word ) {
+				pieces.push( word );
+			}
+		} );
 		var lines = [];
 		var line = '';
-		words.forEach( function ( word ) {
+		pieces.forEach( function ( word ) {
 			var next = line ? line + ' ' + word : word;
 			if ( next.length > max && line ) {
 				lines.push( line );
@@ -324,6 +348,12 @@
 		// around it, so only one gutter comes off the width. Subtracting two
 		// dropped a column that still fitted and pushed the last card down.
 		var perRow = Math.max( 1, Math.floor( ( width - padX ) / ( nodeW + gapX ) ) );
+		// A desktop pane keeps four cards on one row: the journey reads left to
+		// right, and a fourth card dropped to a second row split the walk. On a
+		// narrower pane the drawing scales to the pane, as it already did.
+		if ( width >= 860 ) {
+			perRow = Math.max( perRow, Math.min( 4, nodes.length ) );
+		}
 		return {
 			x: padX + ( index % perRow ) * ( nodeW + gapX ),
 			y: padY + Math.floor( index / perRow ) * ( ( rowH || nodeH ) + gapY )
@@ -491,8 +521,112 @@
 		};
 	}
 
+	// A skip bypass bows out below the row, and under the tallest card rather
+	// than the two it joins, so it does not cross a card in between.
 	function skipPath( from, to ) {
-		return pathFrom( detourGeo( from, to, 1, 56, 44 ) );
+		var geo = detourGeo( from, to, 1, 56, 44 );
+		if ( Math.abs( from.position.x - to.position.x ) < 1 || curveClear( geo ) ) {
+			return pathFrom( geo );
+		}
+		return underRoute( from, to, 0 ).d;
+	}
+
+	// A branch that goes where the step already goes would lie on top of the
+	// route line, so it bows out. A branch that would run behind a card between
+	// its ends travels under the row instead, so its line and its number stay
+	// visible.
+	function branchRoute( from, to ) {
+		var base = to === successor( from ) ? detourGeo( from, to, 1, 40, 32 ) : edgeGeometry( from, to );
+		if ( curveClear( base ) ) {
+			return { geo: base };
+		}
+		var wide = detourGeo( from, to, 1, 96, 40 );
+		if ( curveClear( wide ) ) {
+			return { geo: wide };
+		}
+		return underRoute( from, to, 24 );
+	}
+
+	// A link that must cross the row runs straight down, along a floor below
+	// every card (not only the two it joins, so a tall card with rules does not
+	// sit on it) and up into the target's left edge. The corners are rounded.
+	function underRoute( from, to, extra ) {
+		var floor = 0;
+		nodes.forEach( function ( node ) {
+			floor = Math.max( floor, node.position.y + nodeHeight( node ) );
+		} );
+		floor += 44 + ( extra || 0 );
+		var x1 = from.position.x + nodeW / 2;
+		var y1 = from.position.y + nodeHeight( from );
+		var x2 = to.position.x;
+		var y2 = to.position.y + nodeHeight( to ) / 2;
+		var r = 16;
+		return {
+			d: 'M' + x1 + ',' + y1 +
+				' L' + x1 + ',' + ( floor - r ) +
+				' Q' + x1 + ',' + floor + ' ' + ( x1 + r ) + ',' + floor +
+				' L' + ( x2 - 24 ) + ',' + floor +
+				' Q' + ( x2 - 24 ) + ',' + y2 + ' ' + ( x2 - 4 ) + ',' + y2,
+			mid: { x: ( x1 + x2 ) / 2, y: floor }
+		};
+	}
+
+	// True when the curve has no card under it, checked along its length.
+	function curveClear( geo ) {
+		var steps = [ 0.15, 0.3, 0.45, 0.6, 0.75, 0.9 ];
+		for ( var i = 0; i < steps.length; i++ ) {
+			var point = pointOnEdge( geo, steps[ i ] );
+			if ( ! boxFree( point.x, point.y, 18, 18 ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	// A point on the curve where a small label is clear of every card, so a
+	// branch number or a “Back to” line never lands on a box.
+	function edgeSpot( geo, dx, w, h ) {
+		var tries = [ 0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.18, 0.82 ];
+		for ( var i = 0; i < tries.length; i++ ) {
+			var spot = pointOnEdge( geo, tries[ i ] );
+			spot.x += dx;
+			if ( boxFree( spot.x, spot.y, w, h ) ) {
+				noteLabel( spot, w, h );
+				return spot;
+			}
+		}
+		var mid = edgeMidpoint( geo );
+		mid.x += dx;
+		noteLabel( mid, w, h );
+		return mid;
+	}
+
+	function pointOnEdge( geo, t ) {
+		var mt = 1 - t;
+		return {
+			x: mt * mt * mt * geo.x1 + 3 * mt * mt * t * geo.c1x + 3 * mt * t * t * geo.c2x + t * t * t * geo.x2,
+			y: mt * mt * mt * geo.y1 + 3 * mt * mt * t * geo.c1y + 3 * mt * t * t * geo.c2y + t * t * t * geo.y2
+		};
+	}
+
+	// True when a box around this point clears every card.
+	function boxFree( x, y, w, h ) {
+		var left = x - w / 2;
+		var top = y - h / 2;
+		return ! nodes.some( function ( node ) {
+			var nTop = node.position.y;
+			var nBottom = nTop + nodeHeight( node );
+			return left < node.position.x + nodeW + 6 &&
+				left + w > node.position.x - 6 &&
+			top < nBottom + 6 &&
+				top + h > nTop - 6;
+		} );
+	}
+
+	// Labels can sit past the last card; the drawing grows to hold them.
+	function noteLabel( spot, w, h ) {
+		labelBounds.x = Math.max( labelBounds.x, spot.x + w / 2 + 8 );
+		labelBounds.y = Math.max( labelBounds.y, spot.y + h / 2 + 8 );
 	}
 
 	// Midpoint of the curve, so a branch label sits on its own link instead of
@@ -539,14 +673,12 @@
 		// margin for it instead of clipping the arc.
 		maxX += 40;
 
+		labelBounds = { x: 0, y: 0 };
 		svgEl = el( 'svg', {
 			class: 'checkflow-flow__svg',
-			viewBox: '0 0 ' + maxX + ' ' + maxY,
 			preserveAspectRatio: 'xMidYMin meet',
 			role: 'presentation'
 		} );
-		svgEl.style.maxWidth = maxX + 'px';
-		svgEl.style.height = Math.max( 220, maxY ) + 'px';
 
 		var defs = el( 'defs' );
 		// Fixed-size arrowheads: the default marker units scale with the stroke,
@@ -614,9 +746,10 @@
 				// A line that runs back under the row would otherwise only say
 				// “these two are connected”; the label says which way it goes.
 				if ( geo.back ) {
-					var mid = edgeMidpoint( geo );
+					var backText = fill( i18n.backTo || 'Back to %s', target.title );
+					var spot = edgeSpot( geo, 0, Math.max( 40, backText.length * 6 ), 16 );
 					( node.next ? edges : implicit ).appendChild(
-						label( mid.x, mid.y + 14, fill( i18n.backTo || 'Back to %s', target.title ), 'checkflow-flow__edge-label is-back' )
+						label( spot.x, spot.y + 14, backText, 'checkflow-flow__edge-label is-back' )
 					);
 				}
 			}
@@ -630,11 +763,10 @@
 					if ( ! branchTarget ) {
 						return;
 					}
-					// A branch that goes where the step already goes would lie on
-					// top of the route line, so it bows out to the other side.
-					var branchGeo = branchTarget === successor( node ) ? detourGeo( node, branchTarget, 1, 40, 32 ) : edgeGeometry( node, branchTarget );
+					var branchRouteOut = branchRoute( node, branchTarget );
+					var branchGeo = branchRouteOut.geo || null;
 					var branchPath = el( 'path', {
-						d: pathFrom( branchGeo ),
+						d: branchGeo ? pathFrom( branchGeo ) : branchRouteOut.d,
 					class: 'checkflow-flow__edge is-branch',
 					'marker-end': 'url(#checkflow-flow-arrow-branch)'
 				} );
@@ -643,18 +775,20 @@
 				branchPath.setAttribute( 'data-kind', 'branch' );
 				branches.appendChild( branchPath );
 
-				var branchMid = edgeMidpoint( branchGeo );
-
 				// The link carries its number, not its label: the gap between two
 				// cards is too narrow for a sentence, and a cut-off sentence on
 				// top of a card read worse than no sentence. The card and the
 				// tooltip carry the words.
 				// A branch between two cards in one column shares the mouse line
 				// with the step's own route, so its number sits beside it.
-				var upright = Math.abs( branchGeo.x2 - branchGeo.x1 ) < 1;
+				var upright = branchGeo ? Math.abs( branchGeo.x2 - branchGeo.x1 ) < 1 : false;
+				var branchMid = branchGeo ? edgeSpot( branchGeo, upright ? 16 : 0, 20, 20 ) : branchRouteOut.mid;
+				if ( ! branchGeo ) {
+					noteLabel( branchMid, 20, 20 );
+				}
 				var badge = el( 'g', {
 					class: 'checkflow-flow__branch-mark',
-					transform: 'translate(' + ( branchMid.x + ( upright ? 16 : 0 ) ) + ',' + branchMid.y + ')'
+					transform: 'translate(' + branchMid.x + ',' + branchMid.y + ')'
 				} );
 				badge.appendChild( el( 'circle', { r: 8 } ) );
 				badge.appendChild( label( 0, 3.5, String( branch.number || branch.index + 1 ), 'checkflow-flow__branch-num' ) );
@@ -762,6 +896,19 @@
 				label( journey.start.position.x + 4, Math.max( 12, journey.start.position.y - 8 ), i18n.start || 'Start', 'checkflow-flow__entry-label' )
 			);
 		}
+
+		// Labels drawn beside a link can reach past the last card, so the box
+		// is sized once everything is placed.
+		var boxW = Math.max( maxX, labelBounds.x + padX );
+		var boxH = Math.max( maxY, labelBounds.y + padY );
+		svgEl.setAttribute( 'viewBox', '0 0 ' + boxW + ' ' + boxH );
+		// The drawing is not shrunk to fit a phone: at 390 px that took 13 px
+		// card text down to about 6 px. A drawing that is wider than the pane
+		// keeps its size and the pane scrolls sideways instead.
+		var paneW = flow.clientWidth || boxW;
+		svgEl.style.maxWidth = 'none';
+		svgEl.style.width = boxW <= paneW + 24 ? '100%' : boxW + 'px';
+		svgEl.style.height = Math.max( 220, boxH ) + 'px';
 
 		flow.appendChild( svgEl );
 		renderKey();

@@ -4,7 +4,7 @@ Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.10.55
+Stable tag: 0.10.66
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -72,6 +72,23 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.66 =
+* Fix: the flow diagram wraps every rule and branch label inside its card again. A show rule and a skip rule both print, a word longer than the card (an email address) breaks at the edge instead of running over the next card, and a branch name no longer stops at the card border. A rule may use up to 14 lines, a branch name up to 6, and the step title and route 4 and 3, so long text no longer ends in an ellipsis.
+* Fix: a “Back to …” label or a branch number is placed on a free part of its link, so it does not sit on a card. A skip or branch link that would run behind a card travels under the row, below every card, and rises to the target's left edge.
+* Fix: at desktop width the flow diagram keeps four cards on one row, so the journey reads left to right instead of dropping the fourth card to a second row.
+* Fix: on a phone the flow diagram is no longer shrunk to fit the screen (13 px card text became about 6 px). It keeps its size and the canvas scrolls sideways; a finger can pan it.
+
+= 0.10.57 =
+* Fix: conversion rates could pass 100%. A rate now divides the sessions that bought by the sessions that viewed, not order rows by sessions, so a visitor with two orders counts once. The overall, per-source, per-step and per-variant figures and the A/B confidence use the same count.
+
+= 0.10.56 =
+* Change: the Funnels list names the status (Live / Draft / Archived), shows the first four steps plus “+N more steps”, and moves Edit, Statistics and Delete into the row actions instead of a Delete column.
+* Change: Statistics labels the revenue column, prints the step type as a readable name, and explains Confidence and Chance to be best only when a step actually runs an A/B test.
+* Change: “Repair revenue” moved into a collapsed Maintenance section with a confirmation, so it no longer sits beside the period filter.
+* New: an empty Statistics period shows what to do next — widen the period, open the funnel, or run health checks — instead of a page of zeroed tables.
+* New: Health counts the checks and lists problems first; Settings has a jump bar to its four sections; the funnel editor explains each General field in one line and folds the long email-strategy text behind “How generated addresses work”.
+* Fix: the archived status pill had no style and rendered as an unstyled pill.
 
 = 0.10.55 =
 * Change: saving asks about list-order routes only when a thank-you page continues to another step, or when a step that follows the list now follows a different step than when you opened the funnel. A normal list order keeps the amber notice and the “List order” badge, with no question.

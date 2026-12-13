@@ -349,7 +349,6 @@ class Checkflow_Admin {
 							<th><?php esc_html_e( 'Status', 'checkflow' ); ?></th>
 							<th><?php esc_html_e( 'Priority', 'checkflow' ); ?></th>
 							<th><?php esc_html_e( 'Preview', 'checkflow' ); ?></th>
-							<th></th>
 						</tr>
 					</thead>
 					<tbody>
@@ -357,20 +356,36 @@ class Checkflow_Admin {
 						<tr>
 							<td>
 								<strong><a href="<?php echo esc_url( checkflow_admin_url( array( 'view' => 'edit', 'id' => $funnel->id ) ) ); ?>"><?php echo esc_html( $funnel->name ); ?></a></strong>
-								<div class="row-actions"><span class="checkflow-mono">/<?php echo esc_html( $funnel->slug ); ?></span></div>
+								<div class="row-actions visible">
+									<span class="edit"><a href="<?php echo esc_url( checkflow_admin_url( array( 'view' => 'edit', 'id' => $funnel->id ) ) ); ?>"><?php esc_html_e( 'Edit', 'checkflow' ); ?></a> | </span>
+									<span class="stats"><a href="<?php echo esc_url( checkflow_admin_url( array( 'page' => 'checkflow-stats', 'funnel_id' => $funnel->id ) ) ); ?>"><?php esc_html_e( 'Statistics', 'checkflow' ); ?></a> | </span>
+									<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="checkflow-inline-form" onsubmit="return confirm(CheckflowAdmin.confirmDelete);">
+										<?php wp_nonce_field( 'checkflow_delete_funnel_' . $funnel->id ); ?>
+										<input type="hidden" name="action" value="checkflow_delete_funnel">
+										<input type="hidden" name="id" value="<?php echo esc_attr( (string) $funnel->id ); ?>">
+										<button class="button-link checkflow-danger" type="submit"><?php esc_html_e( 'Delete', 'checkflow' ); ?></button>
+									</form>
+									<span class="checkflow-mono checkflow-rowslug">/<?php echo esc_html( $funnel->slug ); ?></span>
+								</div>
 							</td>
-							<td><?php echo esc_html( implode( ' → ', array_map( function ( $step ) { return $step->title ? $step->title : $step->key; }, array_values( $funnel->steps ) ) ) ); ?></td>
-							<td><span class="checkflow-pill checkflow-pill--<?php echo esc_attr( $funnel->status ); ?>"><?php echo esc_html( $funnel->status ); ?></span></td>
+							<?php
+							$step_labels = array_map(
+								function ( $step ) {
+									return $step->title ? $step->title : $step->key;
+								},
+								array_values( $funnel->steps )
+							);
+							$step_extra  = max( 0, count( $step_labels ) - 4 );
+							?>
+							<td>
+								<?php echo esc_html( implode( ' → ', array_slice( $step_labels, 0, 4 ) ) ); ?>
+								<?php if ( $step_extra ) : ?>
+									<span class="checkflow-mono"><?php echo esc_html( sprintf( /* translators: %d: number of steps not shown. */ _n( '+%d more step', '+%d more steps', $step_extra, 'checkflow' ), $step_extra ) ); ?></span>
+								<?php endif; ?>
+							</td>
+							<td><span class="checkflow-pill checkflow-pill--<?php echo esc_attr( $funnel->status ); ?>"><?php echo esc_html( self::status_label( $funnel->status ) ); ?></span></td>
 							<td><?php echo esc_html( (string) $funnel->priority ); ?></td>
 							<td><a class="button button-small" target="_blank" rel="noopener" href="<?php echo esc_url( $funnel->url() ); ?>"><?php esc_html_e( 'Open', 'checkflow' ); ?></a></td>
-							<td>
-								<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="checkflow-inline-form" onsubmit="return confirm(CheckflowAdmin.confirmDelete);">
-									<?php wp_nonce_field( 'checkflow_delete_funnel_' . $funnel->id ); ?>
-									<input type="hidden" name="action" value="checkflow_delete_funnel">
-									<input type="hidden" name="id" value="<?php echo esc_attr( (string) $funnel->id ); ?>">
-									<button class="button-link checkflow-danger" type="submit"><?php esc_html_e( 'Delete', 'checkflow' ); ?></button>
-								</form>
-							</td>
 						</tr>
 					<?php endforeach; ?>
 					</tbody>
@@ -433,6 +448,43 @@ class Checkflow_Admin {
 			}
 		}
 		return implode( ' → ', $out );
+	}
+
+	/**
+	 * Readable label for a funnel status.
+	 *
+	 * The stored value stays the machine key; only the interface says "Live"
+	 * so the list, the editor and the pickers never disagree on wording.
+	 *
+	 * @param string $status Stored status.
+	 * @return string
+	 */
+	protected static function status_label( $status ) {
+		$labels = array(
+			'active'   => __( 'Live', 'checkflow' ),
+			'draft'    => __( 'Draft', 'checkflow' ),
+			'archived' => __( 'Archived', 'checkflow' ),
+		);
+		return isset( $labels[ $status ] ) ? $labels[ $status ] : $status;
+	}
+
+	/**
+	 * Pill class for a health status.
+	 *
+	 * Health talks in pass/warn/fail while the pill colours are named after
+	 * funnel statuses. The mapping lives here so the table and the summary
+	 * above it can never drift apart.
+	 *
+	 * @param string $status Health status.
+	 * @return string
+	 */
+	protected static function health_pill_class( $status ) {
+		$map = array(
+			'pass' => 'active',
+			'warn' => 'draft',
+			'fail' => 'archived',
+		);
+		return isset( $map[ $status ] ) ? $map[ $status ] : 'draft';
 	}
 
 	/**
@@ -503,7 +555,7 @@ class Checkflow_Admin {
 					<div class="checkflow-journey__identity">
 						<h1 class="checkflow-journey__name" data-funnel-name><?php echo esc_html( $funnel && $funnel->name ? $funnel->name : __( 'New funnel', 'checkflow' ) ); ?></h1>
 						<div class="checkflow-journey__statusline">
-							<span class="checkflow-pill checkflow-pill--<?php echo esc_attr( $funnel ? $funnel->status : 'draft' ); ?>"><?php echo esc_html( $funnel ? ucfirst( $funnel->status ) : __( 'Draft', 'checkflow' ) ); ?></span>
+							<span class="checkflow-pill checkflow-pill--<?php echo esc_attr( $funnel ? $funnel->status : 'draft' ); ?>"><?php echo esc_html( self::status_label( $funnel ? $funnel->status : 'draft' ) ); ?></span>
 							<?php if ( $takeover ) : ?>
 								<span class="checkflow-pill checkflow-pill--override"><span class="dashicons dashicons-yes-alt" aria-hidden="true"></span> <?php esc_html_e( 'Controls WooCommerce checkout', 'checkflow' ); ?></span>
 							<?php elseif ( $has_checkout_step ) : ?>
@@ -675,25 +727,27 @@ class Checkflow_Admin {
 								</label>
 								<label><?php esc_html_e( 'Slug', 'checkflow' ); ?>
 									<input type="text" name="slug" value="<?php echo esc_attr( $funnel ? $funnel->slug : '' ); ?>" placeholder="main">
+									<span class="checkflow-hint"><?php esc_html_e( 'The web address of this funnel.', 'checkflow' ); ?></span>
 								</label>
 								<label><?php esc_html_e( 'Status', 'checkflow' ); ?>
 									<select name="status">
 										<?php foreach ( array( 'active', 'draft', 'archived' ) as $status ) : ?>
-											<option value="<?php echo esc_attr( $status ); ?>" <?php selected( $funnel ? $funnel->status : 'active', $status ); ?>><?php echo esc_html( $status ); ?></option>
+											<option value="<?php echo esc_attr( $status ); ?>" <?php selected( $funnel ? $funnel->status : 'active', $status ); ?>><?php echo esc_html( self::status_label( $status ) ); ?></option>
 										<?php endforeach; ?>
 									</select>
+									<span class="checkflow-hint"><?php esc_html_e( 'Only Live funnels are served to shoppers.', 'checkflow' ); ?></span>
 								</label>
 								<label><?php esc_html_e( 'Priority', 'checkflow' ); ?>
 									<input type="number" name="priority" value="<?php echo esc_attr( (string) ( $funnel ? $funnel->priority : 10 ) ); ?>">
+									<span class="checkflow-hint"><?php esc_html_e( 'When funnels compete, the lowest number wins.', 'checkflow' ); ?></span>
 								</label>
 								<label><?php esc_html_e( 'Customers start at', 'checkflow' ); ?>
 									<?php echo self::step_select( 'entry_step', $entry, __( '— First step in the list —', 'checkflow' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+									<span class="checkflow-hint"><?php esc_html_e( 'The first screen a shopper sees.', 'checkflow' ); ?></span>
 								</label>
 							</div>
 							<?php if ( $has_checkout_step ) : ?>
-								<p class="description"><?php esc_html_e( 'The slug is the address of the funnel (/slug/). When several active funnels are live, the lowest priority number wins the checkout takeover.', 'checkflow' ); ?></p>
-							<?php else : ?>
-								<p class="description"><?php esc_html_e( 'The slug is the address of the funnel (/slug/).', 'checkflow' ); ?></p>
+								<p class="description"><?php esc_html_e( 'Priority also decides which funnel replaces the WooCommerce checkout when several are live.', 'checkflow' ); ?></p>
 							<?php endif; ?>
 							<label class="checkflow-switch"><input type="hidden" name="settings[progress]" value="0"><input type="checkbox" name="settings[progress]" value="1" <?php checked( $funnel ? $funnel->setting( 'progress', 1 ) : 1 ); ?>><span></span><?php esc_html_e( 'Show the journey progress bar', 'checkflow' ); ?></label>
 						</div>
@@ -768,9 +822,13 @@ class Checkflow_Admin {
 								<p class="checkflow-guidance">
 									<span class="dashicons dashicons-info-outline" aria-hidden="true"></span>
 									<span>
-										<?php esc_html_e( 'The Checkout step’s own email field settings run first. This policy only fills in an address when the checkout submitted none: it uses the phone number, or “guest” plus random digits, followed by the guest email domain in Checkflow → Settings. Order emails and account mail then go to that generated address, so the shopper never receives them. If you hide the email field on the checkout step but keep “Ask for an email address” here, no address is generated and WooCommerce rejects the order for a missing email.', 'checkflow' ); ?>
+										<?php esc_html_e( 'This policy only fills in an email address when the checkout step did not collect one.', 'checkflow' ); ?>
 									</span>
 								</p>
+								<details class="checkflow-more">
+									<summary><?php esc_html_e( 'How generated addresses work', 'checkflow' ); ?></summary>
+									<p class="description"><?php esc_html_e( 'The Checkout step’s own email field settings run first. A generated address uses the phone number, or “guest” plus random digits, followed by the guest email domain in Checkflow → Settings. Order and account emails go to that address, so the shopper never receives them. If you hide the email field on the checkout step but keep “Ask for an email address” here, no address is generated and WooCommerce rejects the order for a missing email.', 'checkflow' ); ?></p>
+								</details>
 							<?php endif; ?>
 							<?php if ( $is_login_wall ) : ?>
 								<p class="description"><?php esc_html_e( 'Right now shoppers must sign in first, so the journey starts at the sign-in screen.', 'checkflow' ); ?></p>
@@ -2854,17 +2912,32 @@ class Checkflow_Admin {
 				<button class="button"><?php esc_html_e( 'Apply', 'checkflow' ); ?></button>
 			</form>
 
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="checkflow-filters">
-				<?php wp_nonce_field( 'checkflow_repair_revenue' ); ?>
-				<input type="hidden" name="action" value="checkflow_repair_revenue">
-				<input type="hidden" name="funnel_id" value="<?php echo esc_attr( (string) $funnel_id ); ?>">
-				<button class="button"><span class="dashicons dashicons-update" aria-hidden="true"></span> <?php esc_html_e( 'Repair revenue', 'checkflow' ); ?></button>
-				<span class="description"><?php esc_html_e( 'Re-syncs recorded revenue with refunds, cancellations and current order totals for every tracked order.', 'checkflow' ); ?></span>
-			</form>
+			<details class="checkflow-maintenance">
+				<summary><?php esc_html_e( 'Maintenance', 'checkflow' ); ?></summary>
+				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="checkflow-maintenance__form">
+					<?php wp_nonce_field( 'checkflow_repair_revenue' ); ?>
+					<input type="hidden" name="action" value="checkflow_repair_revenue">
+					<input type="hidden" name="funnel_id" value="<?php echo esc_attr( (string) $funnel_id ); ?>">
+					<button class="button" onclick="return confirm('<?php echo esc_js( __( 'Re-sync recorded revenue for every tracked order? This can take a moment on a large store.', 'checkflow' ) ); ?>');"><span class="dashicons dashicons-update" aria-hidden="true"></span> <?php esc_html_e( 'Repair revenue', 'checkflow' ); ?></button>
+					<span class="description"><?php esc_html_e( 'Re-syncs recorded revenue with refunds, cancellations and current order totals for every tracked order. Use it only when the numbers below look wrong.', 'checkflow' ); ?></span>
+				</form>
+			</details>
 
 			<?php if ( ! $funnel ) : ?>
 				<p><?php esc_html_e( 'Create a funnel first.', 'checkflow' ); ?></p>
 			<?php else : ?>
+				<?php
+				$has_events = false;
+				$has_ab     = false;
+				foreach ( $steps as $scan_row ) {
+					if ( (int) $scan_row['views'] > 0 || (int) $scan_row['orders'] > 0 ) {
+						$has_events = true;
+					}
+					if ( count( $scan_row['step']->variants() ) > 1 ) {
+						$has_ab = true;
+					}
+				}
+				?>
 				<div class="checkflow-kpis">
 					<div class="checkflow-kpi"><span class="dashicons dashicons-visibility" aria-hidden="true"></span><strong><?php echo esc_html( number_format_i18n( $totals['visitors'] ) ); ?></strong><small><?php esc_html_e( 'Visitors', 'checkflow' ); ?></small></div>
 					<div class="checkflow-kpi"><span class="dashicons dashicons-cart" aria-hidden="true"></span><strong><?php echo esc_html( number_format_i18n( $totals['orders'] ) ); ?></strong><small><?php esc_html_e( 'Orders', 'checkflow' ); ?></small></div>
@@ -2873,16 +2946,39 @@ class Checkflow_Admin {
 					<div class="checkflow-kpi"><span class="dashicons dashicons-plus-alt" aria-hidden="true"></span><strong><?php echo esc_html( number_format_i18n( $totals['offers'] ) ); ?></strong><small><?php esc_html_e( 'Offers accepted', 'checkflow' ); ?></small></div>
 				</div>
 
+				<?php if ( ! $has_events ) : ?>
+					<div class="checkflow-empty">
+						<span class="dashicons dashicons-chart-area" aria-hidden="true"></span>
+						<div>
+							<strong><?php esc_html_e( 'Nothing recorded in this period yet', 'checkflow' ); ?></strong>
+							<p class="description"><?php esc_html_e( 'Views and orders appear here as soon as shoppers reach a step of this funnel. If it has been live for longer than the selected period, widen the period. If it should be taking traffic now, check Health for unpublished step pages, a cached checkout, or a funnel that is still a draft.', 'checkflow' ); ?></p>
+							<p class="checkflow-empty__actions">
+								<a class="button" href="<?php echo esc_url( checkflow_admin_url( array( 'page' => 'checkflow-stats', 'funnel_id' => $funnel->id, 'days' => 365 ) ) ); ?>"><?php esc_html_e( 'Widen to last year', 'checkflow' ); ?></a>
+								<a class="button" href="<?php echo esc_url( checkflow_admin_url( array( 'view' => 'edit', 'id' => $funnel->id ) ) ); ?>"><?php esc_html_e( 'Open the funnel', 'checkflow' ); ?></a>
+								<a class="button" href="<?php echo esc_url( checkflow_admin_url( array( 'page' => 'checkflow-health' ) ) ); ?>"><?php esc_html_e( 'Run health checks', 'checkflow' ); ?></a>
+							</p>
+						</div>
+					</div>
+				<?php endif; ?>
+
+				<?php if ( $has_events && $has_ab ) : ?>
+					<p class="description checkflow-legend"><?php esc_html_e( 'Confidence is how sure the numbers are that a variant really differs from the control; chance to be best is how likely it is to win the test. Neither reads meaningfully below about 100 views per variant, so compare CVR and uplift first.', 'checkflow' ); ?></p>
+				<?php endif; ?>
+
+				<?php if ( $has_events ) : ?>
 				<?php foreach ( $steps as $row ) : ?>
 					<?php
 					$step      = $row['step'];
 					$variants  = $step->variants();
 					$control   = null;
-					$best_p    = 1.0;
 					foreach ( $variants as $variant ) {
 						$views = isset( $row['variants'][ $variant->id ] ) ? $row['variants'][ $variant->id ]['views'] : 0;
 						if ( null === $control ) {
-							$control = array( 'orders' => isset( $row['variants'][ $variant->id ] ) ? $row['variants'][ $variant->id ]['orders'] : 0, 'views' => $views );
+							$control = array(
+								'orders' => isset( $row['variants'][ $variant->id ] ) ? $row['variants'][ $variant->id ]['orders'] : 0,
+								'buyers' => isset( $row['variants'][ $variant->id ] ) ? $row['variants'][ $variant->id ]['buyers'] : 0,
+								'views'  => $views,
+							);
 						}
 					}
 					$max_views = 0;
@@ -2929,7 +3025,7 @@ class Checkflow_Admin {
 					<div class="checkflow-card">
 						<div class="checkflow-step__head">
 							<strong><?php echo esc_html( $step->title ? $step->title : $step->key ); ?></strong>
-							<span class="checkflow-pill"><?php echo esc_html( $step->type ); ?></span>
+							<span class="checkflow-pill"><?php $step_types = self::step_types(); echo esc_html( isset( $step_types[ $step->type ] ) ? $step_types[ $step->type ] : $step->type ); ?></span>
 							<?php if ( '' !== $auto_label ) : ?>
 								<span class="checkflow-pill <?php echo esc_attr( $winner ? 'checkflow-pill--override' : 'checkflow-pill--muted' ); ?>" title="<?php echo esc_attr__( 'Visitors with no stored variant go to the winning variant once every variant has 100 views, at least 7 days have passed, and one is 99% likely to be best after guarding for repeated looks. Returning visitors keep the variant they saw, and preview links still open any variant.', 'checkflow' ); ?>"><?php echo esc_html( $auto_label ); ?></span>
 							<?php endif; ?>
@@ -2948,19 +3044,21 @@ class Checkflow_Admin {
 									<th><?php esc_html_e( 'Uplift', 'checkflow' ); ?></th>
 									<th><?php esc_html_e( 'Confidence', 'checkflow' ); ?></th>
 									<th><?php esc_html_e( 'Chance to be best', 'checkflow' ); ?></th>
-									<th></th>
+									<th><?php esc_html_e( 'Revenue', 'checkflow' ); ?></th>
 								</tr>
 							</thead>
 							<tbody>
 							<?php
 							foreach ( $variants as $variant ) :
-								$v           = isset( $row['variants'][ $variant->id ] ) ? $row['variants'][ $variant->id ] : array( 'views' => 0, 'orders' => 0, 'revenue' => 0 );
+								$v           = isset( $row['variants'][ $variant->id ] ) ? $row['variants'][ $variant->id ] : array( 'views' => 0, 'orders' => 0, 'buyers' => 0, 'revenue' => 0 );
 								$views       = (int) $v['views'];
 								$orders      = (int) $v['orders'];
-								$cvr         = $views > 0 ? ( $orders / $views ) * 100 : 0;
-								$control_cvr = $control && $control['views'] > 0 ? ( $control['orders'] / $control['views'] ) * 100 : null;
+								$buyers      = (int) $v['buyers'];
+								// CVR is buying sessions over viewing sessions, so it cannot pass 100%.
+								$cvr         = $views > 0 ? min( 100, ( $buyers / $views ) * 100 ) : 0;
+								$control_cvr = $control && $control['views'] > 0 ? min( 100, ( $control['buyers'] / $control['views'] ) * 100 ) : null;
 								$uplift      = null !== $control_cvr && $control_cvr > 0 ? ( ( $cvr - $control_cvr ) / $control_cvr ) * 100 : null;
-								$p           = $control ? Checkflow_Stats::p_value( (int) $control['orders'], (int) $control['views'], $orders, $views ) : 1.0;
+								$p           = $control ? Checkflow_Stats::p_value( (int) $control['buyers'], (int) $control['views'], $buyers, $views ) : 1.0;
 								?>
 								<tr>
 									<td>
@@ -2995,6 +3093,7 @@ class Checkflow_Admin {
 						</table>
 					</div>
 				<?php endforeach; ?>
+				<?php endif; ?>
 
 				<?php $sources = Checkflow_Stats::sources( $funnel_id, $days ); ?>
 				<?php if ( $sources ) : ?>
@@ -3047,12 +3146,19 @@ class Checkflow_Admin {
 		?>
 		<div class="wrap checkflow-admin">
 			<h1 class="checkflow-title"><span class="dashicons dashicons-admin-generic" aria-hidden="true"></span> <?php esc_html_e( 'Checkflow settings', 'checkflow' ); ?></h1>
+			<p class="description"><?php esc_html_e( 'Every section is optional. Set up only what your funnels use; a funnel never needs the rest.', 'checkflow' ); ?></p>
+			<nav class="checkflow-jump" aria-label="<?php esc_attr_e( 'Settings sections', 'checkflow' ); ?>">
+				<a href="#checkflow-set-signin"><?php esc_html_e( 'Sign-in & SMS', 'checkflow' ); ?></a>
+				<a href="#checkflow-set-recovery"><?php esc_html_e( 'Cart recovery', 'checkflow' ); ?></a>
+				<a href="#checkflow-set-content"><?php esc_html_e( 'Invoices, segments & templates', 'checkflow' ); ?></a>
+				<a href="#checkflow-set-data"><?php esc_html_e( 'Data', 'checkflow' ); ?></a>
+			</nav>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="checkflow-editor">
 				<?php wp_nonce_field( 'checkflow_save_settings' ); ?>
 				<input type="hidden" name="action" value="checkflow_save_settings">
 
 				<div class="checkflow-card">
-					<h2><span class="dashicons dashicons-smartphone" aria-hidden="true"></span> <?php esc_html_e( 'SMS gateway (phone codes)', 'checkflow' ); ?></h2>
+					<h2 id="checkflow-set-signin"><span class="dashicons dashicons-smartphone" aria-hidden="true"></span> <?php esc_html_e( 'SMS gateway (phone codes)', 'checkflow' ); ?></h2>
 					<div class="checkflow-grid">
 						<label><?php esc_html_e( 'Gateway', 'checkflow' ); ?>
 							<select name="settings[sms_gateway]">
@@ -3129,7 +3235,7 @@ class Checkflow_Admin {
 				</div>
 
 				<div class="checkflow-card">
-					<h2><span class="dashicons dashicons-undo" aria-hidden="true"></span> <?php esc_html_e( 'Abandoned checkout recovery', 'checkflow' ); ?></h2>
+					<h2 id="checkflow-set-recovery"><span class="dashicons dashicons-undo" aria-hidden="true"></span> <?php esc_html_e( 'Abandoned checkout recovery', 'checkflow' ); ?></h2>
 					<label class="checkflow-switch"><input type="checkbox" name="settings[recovery_enabled]" value="1" <?php checked( ! empty( $settings['recovery_enabled'] ) ); ?>><span></span><?php esc_html_e( 'Capture checkout carts and send one reminder', 'checkflow' ); ?></label>
 					<div class="checkflow-grid">
 						<label><?php esc_html_e( 'Send after (minutes)', 'checkflow' ); ?>
@@ -3162,7 +3268,7 @@ class Checkflow_Admin {
 				</div>
 
 				<div class="checkflow-card">
-					<h2><span class="dashicons dashicons-media-text" aria-hidden="true"></span> <?php esc_html_e( 'Invoice designer', 'checkflow' ); ?></h2>
+					<h2 id="checkflow-set-content"><span class="dashicons dashicons-media-text" aria-hidden="true"></span> <?php esc_html_e( 'Invoice designer', 'checkflow' ); ?></h2>
 					<p class="description"><?php esc_html_e( 'Place [checkflow_invoice] on a thank-you or order-received step. The shortcode renders this design with the order it belongs to, plus a download / print button; [checkflow_invoice_button] adds only the button.', 'checkflow' ); ?></p>
 					<div class="checkflow-grid">
 						<label><?php esc_html_e( 'Invoice heading', 'checkflow' ); ?>
@@ -3190,9 +3296,9 @@ class Checkflow_Admin {
 					<p class="description"><?php esc_html_e( 'A named rule set saved once for the whole store and reused in any funnel: a step’s Conditions or skip rules, a coupon rule, an offer, a bump or a branch. Pick “Audience segments · Name” as the rule source. A segment keeps its id when you rename it, and a deleted segment matches no one. The same segment is offered in every funnel’s rule picker.', 'checkflow' ); ?></p>
 					<?php $missing_segment_refs = Checkflow_Segments::missing_references(); ?>
 					<?php if ( $missing_segment_refs ) : ?>
-						<div class="notice notice-warning inline" style="margin: 12px 0;">
+						<div class="notice notice-warning inline checkflow-notice-inline">
 							<p><strong><?php esc_html_e( 'Rules naming a missing segment', 'checkflow' ); ?></strong> <?php esc_html_e( 'These “is not” rules name a segment that no longer exists and now match everyone:', 'checkflow' ); ?></p>
-							<ul style="margin-left: 1.5em; list-style: disc;">
+							<ul class="checkflow-list">
 								<?php foreach ( $missing_segment_refs as $missing_segment_ref ) : ?>
 									<li><?php echo esc_html( $missing_segment_ref ); ?></li>
 								<?php endforeach; ?>
@@ -3272,7 +3378,7 @@ class Checkflow_Admin {
 				</div>
 
 				<div class="checkflow-card">
-					<h2><span class="dashicons dashicons-database" aria-hidden="true"></span> <?php esc_html_e( 'Data', 'checkflow' ); ?></h2>
+					<h2 id="checkflow-set-data"><span class="dashicons dashicons-database" aria-hidden="true"></span> <?php esc_html_e( 'Data', 'checkflow' ); ?></h2>
 					<div class="checkflow-grid">
 						<label><?php esc_html_e( 'Guest email domain', 'checkflow' ); ?>
 							<input type="text" name="settings[guest_email_domain]" value="<?php echo esc_attr( $settings['guest_email_domain'] ); ?>">
@@ -4539,6 +4645,15 @@ class Checkflow_Admin {
 		}
 		self::notice();
 		$checks = Checkflow_Health::checks();
+		$buckets = array(
+			'fail' => array(),
+			'warn' => array(),
+			'pass' => array(),
+		);
+		foreach ( $checks as $check ) {
+			$buckets[ isset( $buckets[ $check['status'] ] ) ? $check['status'] : 'warn' ][] = $check;
+		}
+		$checks = array_merge( $buckets['fail'], $buckets['warn'], $buckets['pass'] );
 		$maps   = Checkflow_Health::field_maps();
 		$failed_lead_emails = Checkflow_Branches::failed_emails();
 		$failed_lead_drops  = Checkflow_Branches::failed_email_drops();
@@ -4553,13 +4668,19 @@ class Checkflow_Admin {
 			<h1 class="checkflow-title"><span class="dashicons dashicons-heart" aria-hidden="true"></span> <?php esc_html_e( 'Checkflow health', 'checkflow' ); ?></h1>
 			<p class="description"><?php esc_html_e( 'What Checkflow can see about this store right now. Start here when a funnel does not behave the way the editor says it should.', 'checkflow' ); ?></p>
 
+			<p class="checkflow-health-summary">
+				<span class="checkflow-pill checkflow-pill--<?php echo esc_attr( self::health_pill_class( 'fail' ) ); ?>"><?php echo esc_html( sprintf( /* translators: %d number of checks */ _n( '%d problem', '%d problems', count( $buckets['fail'] ), 'checkflow' ), count( $buckets['fail'] ) ) ); ?></span>
+				<span class="checkflow-pill checkflow-pill--<?php echo esc_attr( self::health_pill_class( 'warn' ) ); ?>"><?php echo esc_html( sprintf( /* translators: %d number of checks */ _n( '%d to check', '%d to check', count( $buckets['warn'] ), 'checkflow' ), count( $buckets['warn'] ) ) ); ?></span>
+				<span class="checkflow-pill checkflow-pill--<?php echo esc_attr( self::health_pill_class( 'pass' ) ); ?>"><?php echo esc_html( sprintf( /* translators: %d number of checks */ _n( '%d OK', '%d OK', count( $buckets['pass'] ), 'checkflow' ), count( $buckets['pass'] ) ) ); ?></span>
+			</p>
+
 			<table class="widefat striped checkflow-table">
 				<thead><tr><th><?php esc_html_e( 'Check', 'checkflow' ); ?></th><th><?php esc_html_e( 'Status', 'checkflow' ); ?></th><th><?php esc_html_e( 'Detail', 'checkflow' ); ?></th></tr></thead>
 				<tbody>
 					<?php foreach ( $checks as $check ) : ?>
 						<tr>
 							<td><strong><?php echo esc_html( $check['label'] ); ?></strong></td>
-							<td><span class="checkflow-pill checkflow-pill--<?php echo esc_attr( 'pass' === $check['status'] ? 'active' : ( 'fail' === $check['status'] ? 'archived' : 'draft' ) ); ?>"><?php echo esc_html( isset( $labels[ $check['status'] ] ) ? $labels[ $check['status'] ] : $check['status'] ); ?></span></td>
+							<td><span class="checkflow-pill checkflow-pill--<?php echo esc_attr( self::health_pill_class( $check['status'] ) ); ?>"><?php echo esc_html( isset( $labels[ $check['status'] ] ) ? $labels[ $check['status'] ] : $check['status'] ); ?></span></td>
 							<td><?php echo esc_html( $check['detail'] ); ?><?php if ( ! empty( $check['fix'] ) ) : ?><br><em><?php echo esc_html( $check['fix'] ); ?></em><?php endif; ?></td>
 						</tr>
 					<?php endforeach; ?>

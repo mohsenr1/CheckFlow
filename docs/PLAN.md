@@ -1323,3 +1323,128 @@ the rule grow.
 The last item was a false alarm: a step whose route is `end-here` printed “End
 of the journey” on the card and, in the notes, “points at a step that no longer
 exists (“end-here”)”. The note now skips the end value.
+
+## 37. 0.10.56 — UX audit of the list, editor, settings, health and statistics
+
+An audit of the admin screens as a product manager and UX designer. The goal
+was that every screen answers three questions at a glance: where am I, what
+state is it in, and what can I do next. No behaviour of the runtime changed;
+this release is admin markup, copy and CSS only.
+
+### Findings and decisions
+
+* **Funnels list.** The step chain printed every step and pushed the row to
+  several lines. It now shows the first four steps and “+N more steps”. Status
+  reads Live / Draft / Archived (the stored keys stay `active` / `draft` /
+  `archived`). Delete moved from its own column into the row actions next to
+  Edit and Statistics, and keeps the confirm. The slug sits on its own line.
+* **Funnel editor.** The header pill said “Active” while the list said “Live”;
+  both now use `Checkflow_Admin::status_label()`. Each General field has a
+  one-line `.checkflow-hint`. The long email-strategy paragraph became one
+  sentence plus a `<details class="checkflow-more">` that keeps the full text.
+  The two Save buttons are deliberate: the header is not sticky, so the lower
+  one saves a long form without scrolling back.
+* **Settings.** A one-line intro says every section is optional, and a
+  `.checkflow-jump` bar links to the four sections (`checkflow-set-signin`,
+  `-recovery`, `-content`, `-data`). Secrets (`sms_api_key`, `sms_secret`,
+  `jwt_secret`, `ai_api_key`) are still shown and saved as posted; masking them
+  needs `save_settings()` to keep the old value when the field is posted
+  empty, so it is a follow-up and not done yet.
+* **Health.** A summary line (problems / to check / OK) sits above the table.
+  The pill colour for a health status comes from
+  `Checkflow_Admin::health_pill_class()`, so the table and the summary cannot
+  drift.
+* **Statistics.** Maintenance actions live in a collapsed “Maintenance”
+  section away from the filter. With no events the per-step tables are not
+  printed and the empty state offers “Widen to last year”, “Open the funnel”
+  (the editor, not the list) and “Run health checks”.
+
+### Rules for the next change
+
+1. One sentence of help per control; longer text goes in a `<details>`.
+2. Show a human label, store a machine key. Use `status_label()`; do not
+   `ucfirst()` a stored value.
+3. Prefer a choice (select, switch) to free text.
+4. Every list and report needs an empty state with a next action.
+5. Maintenance and destructive actions are not placed beside filters; a
+   destructive action asks for confirmation.
+6. No inline styles for static styling. CSS uses logical properties
+   (`margin-inline-start`) so RTL works; only a computed value that changes per
+   row, like a bar width, stays inline.
+7. Every string goes through `__()` with a translators comment where it has a
+   placeholder. Do not edit the `.pot` by hand; `bin/make-pot.php` builds it.
+8. Record a UX change here and in `readme.txt`, and bump the version.
+
+## 38. 0.10.57 — conversion is counted per session, never per order row
+
+Found while checking the Statistics screen: a variant showed 4 views and 7
+orders and printed 175.00%. Conversion divided order rows by distinct viewing
+sessions, so a visitor with two orders counted twice. A rate that can pass 100%
+is a bug, not a result.
+
+### What changed
+
+* `Checkflow_Stats::totals()`, `sources()`, `steps()` and `variants()` now also
+  return `buyers`: `COUNT(DISTINCT session_id)` over `order_created` events.
+  `orders` is still the number of order rows and is still what revenue and the
+  orders column use.
+* Conversion is `min( 100, buyers / visitors * 100 )` in `totals()` and
+  `sources()`. The per-variant figures in `screen_stats` and the control
+  baseline use buyers in the same way.
+* `variant_report()` accepts `buyers` and falls back to `orders` when a caller
+  does not pass it. `probability_to_be_best()` and `p_value()` are fed buyers, so
+  Confidence and Chance to be best no longer count a repeat buyer twice.
+
+### Known follow-ups, not fixed here
+
+* The checkout step can show far more views than its variants add up to (68
+  against 9 on the test site). Most `view` events carry no `variant_id`, so
+  per-variant traffic is under-reported and per-variant rates are measured on
+  a smaller base than the step. Find where `view` is recorded and attach the
+  assigned variant.
+* `save_settings()` stores secrets as posted: an empty field wipes the saved
+  value and keys are echoed into the inputs (see §37).
+
+### Rule for the next change
+
+9. A rate is sessions that did the thing divided by sessions that could have.
+   Count `DISTINCT session_id`, never rows, and cap a displayed percentage at
+   100. If a number can exceed 100%, fix the unit, not the display.
+
+## 39. 0.10.66 — rule and branch labels wrap inside the card
+
+Reported on a funnel with four steps, one show rule, one skip rule and one
+branch: the branch name ran over the next card, a skip rule that held an email
+address ran past the card edge, the show rule was not printed at all, and a
+label could land on a card.
+
+### What changed
+
+* `readModel()` prints both rule summaries, show rule first then skip rule,
+  each wrapped on its own. Before, the card showed `skipText || conditionText`,
+  so a step with both rules lost the show rule and said “+1”.
+* `wrapText()` breaks a word that is longer than the card (an email address, a
+  URL) at the card edge instead of letting it run over the next card.
+* Branch names wrap at 34 characters over up to six lines, so “Branch 1 →”
+  and its target stay inside the card.
+* Each rule may use up to 14 lines before an ellipsis, because a rule built
+  from a long checkout value is longer than a card. The title may use four
+  lines and the route three, so a long step name no longer ends in “…”.
+* `edgeSpot()` puts a branch number and a “Back to …” label on a point of the
+  curve that clears every card, and the viewBox grows to hold that label.
+* A branch link that would run behind a card between its ends travels under
+  the row (`branchRoute()`), so the line and its number stay visible.
+* `underRoute()` runs a bypass straight down, along a floor below every card
+  (a tall card with rules would otherwise sit on the line) and up into the
+  target's left edge. The skip bypass uses it too.
+* `autoPosition()` keeps four cards on one row when the canvas is at least
+  860 px wide, so a four-step journey reads left to right at desktop width.
+* The drawing sets its own width in pixels instead of `max-width`, so a pane
+  narrower than the drawing scrolls sideways rather than shrinking the text to
+  6 px on a phone. `.checkflow-flow__svg` allows touch panning for that.
+
+### Rule for the next change
+
+10. Text drawn on the diagram is measured against the card and the other
+    cards, not against the canvas. If a label can be longer than its box,
+    wrap it and keep the box clear.

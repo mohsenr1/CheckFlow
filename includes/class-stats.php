@@ -105,6 +105,7 @@ class Checkflow_Stats {
 		$totals = array(
 			'visitors' => 0,
 			'orders'   => 0,
+			'buyers'   => 0,
 			'revenue'  => 0.0,
 			'offers'   => 0,
 		);
@@ -114,13 +115,17 @@ class Checkflow_Stats {
 			}
 			if ( 'order_created' === $row->event ) {
 				$totals['orders']  = (int) $row->hits;
+				$totals['buyers']  = (int) $row->visitors;
 				$totals['revenue'] = (float) $row->revenue;
 			}
 			if ( 'offer_accepted' === $row->event ) {
 				$totals['offers'] = (int) $row->hits;
 			}
 		}
-		$totals['conversion'] = $totals['visitors'] > 0 ? ( $totals['orders'] / $totals['visitors'] ) * 100 : 0;
+		// Conversion is the share of visitors who bought, so count buying
+		// sessions, not orders: one session with two orders must not push it
+		// past 100%.
+		$totals['conversion'] = $totals['visitors'] > 0 ? min( 100, ( $totals['buyers'] / $totals['visitors'] ) * 100 ) : 0;
 		$totals['aov']        = $totals['orders'] > 0 ? $totals['revenue'] / $totals['orders'] : 0;
 
 		return $totals;
@@ -155,6 +160,7 @@ class Checkflow_Stats {
 					'step'     => $step,
 					'views'    => 0,
 					'orders'   => 0,
+					'buyers'   => 0,
 					'revenue'  => 0.0,
 					'offers'   => 0,
 					'variants' => array(),
@@ -172,6 +178,7 @@ class Checkflow_Stats {
 				$report[ $step_id ]['variants'][ $variant_id ] = array(
 					'views'   => 0,
 					'orders'  => 0,
+					'buyers'  => 0,
 					'revenue' => 0.0,
 				);
 			}
@@ -181,8 +188,10 @@ class Checkflow_Stats {
 			}
 			if ( 'order_created' === $row->event ) {
 				$report[ $step_id ]['orders'] += (int) $row->hits;
+				$report[ $step_id ]['buyers'] += (int) $row->visitors;
 				$report[ $step_id ]['revenue'] += (float) $row->revenue;
 				$report[ $step_id ]['variants'][ $variant_id ]['orders'] += (int) $row->hits;
+				$report[ $step_id ]['variants'][ $variant_id ]['buyers'] += (int) $row->visitors;
 				$report[ $step_id ]['variants'][ $variant_id ]['revenue'] += (float) $row->revenue;
 			}
 			if ( 'offer_accepted' === $row->event ) {
@@ -212,6 +221,7 @@ class Checkflow_Stats {
 			$wpdb->prepare(
 				"SELECT source,
 					COUNT(DISTINCT CASE WHEN event IN ('view','visited') THEN session_id END) AS visitors,
+					COUNT(DISTINCT CASE WHEN event = 'order_created' THEN session_id END) AS buyers,
 					SUM(CASE WHEN event = 'order_created' THEN 1 ELSE 0 END) AS orders,
 					SUM(CASE WHEN event = 'order_created' THEN value ELSE 0 END) AS revenue
 				 FROM {$table} WHERE funnel_id = %d AND created_at >= %s GROUP BY source ORDER BY revenue DESC, visitors DESC", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
@@ -224,12 +234,13 @@ class Checkflow_Stats {
 		foreach ( (array) $rows as $row ) {
 			$visitors = (int) $row->visitors;
 			$orders   = (int) $row->orders;
+			$buyers   = (int) $row->buyers;
 			$report[] = array(
 				'source'   => (string) $row->source,
 				'visitors' => $visitors,
 				'orders'   => $orders,
 				'revenue'  => (float) $row->revenue,
-				'cvr'      => $visitors > 0 ? ( $orders / $visitors ) * 100 : 0,
+				'cvr'      => $visitors > 0 ? min( 100, ( $buyers / $visitors ) * 100 ) : 0,
 			);
 		}
 
@@ -351,7 +362,7 @@ class Checkflow_Stats {
 
 		$counts = array();
 		foreach ( (array) $step->variants() as $variant ) {
-			$counts[ $variant->id ] = array( 'views' => 0, 'orders' => 0 );
+			$counts[ $variant->id ] = array( 'views' => 0, 'orders' => 0, 'buyers' => 0 );
 		}
 
 		if ( $step->id && ! empty( $counts ) ) {
@@ -360,6 +371,7 @@ class Checkflow_Stats {
 				$wpdb->prepare(
 					"SELECT variant_id,
 						COUNT(DISTINCT CASE WHEN event = 'view' THEN session_id END) AS views,
+						COUNT(DISTINCT CASE WHEN event = 'order_created' THEN session_id END) AS buyers,
 						SUM(CASE WHEN event = 'order_created' THEN 1 ELSE 0 END) AS orders
 					 FROM {$table} WHERE funnel_id = %d AND step_id = %d AND created_at >= %s GROUP BY variant_id", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 					(int) $step->funnel_id,
@@ -372,6 +384,7 @@ class Checkflow_Stats {
 				if ( isset( $counts[ $id ] ) ) {
 					$counts[ $id ]['views']  = (int) $row->views;
 					$counts[ $id ]['orders'] = (int) $row->orders;
+					$counts[ $id ]['buyers'] = (int) $row->buyers;
 				}
 			}
 		}
@@ -399,10 +412,13 @@ class Checkflow_Stats {
 			$counts_row = isset( $counts[ $variant->id ] ) ? (array) $counts[ $variant->id ] : array();
 			$views      = isset( $counts_row['views'] ) ? max( 0, (int) $counts_row['views'] ) : 0;
 			$orders     = isset( $counts_row['orders'] ) ? max( 0, (int) $counts_row['orders'] ) : 0;
+			// Conversions are buying sessions; callers without them fall back to orders.
+			$buyers     = isset( $counts_row['buyers'] ) ? max( 0, (int) $counts_row['buyers'] ) : $orders;
 			$report[ $variant->id ] = array(
 				'variant' => $variant,
 				'views'   => $views,
 				'orders'  => $orders,
+				'buyers'  => $buyers,
 				'chance'  => 0.0,
 				'enough'  => $views >= self::AUTOSTOP_VIEWS,
 				'leader'  => false,
@@ -424,7 +440,7 @@ class Checkflow_Stats {
 				if ( $other_id === $id ) {
 					continue;
 				}
-				$chance *= self::probability_to_be_best( $other['orders'], $other['views'], $row['orders'], $row['views'] );
+				$chance *= self::probability_to_be_best( $other['buyers'], $other['views'], $row['buyers'], $row['views'] );
 			}
 			$report[ $id ]['chance'] = $chance;
 		}

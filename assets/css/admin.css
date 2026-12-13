@@ -379,12 +379,65 @@
 }
 
 .checkflow-stat {
-	margin-left: auto;
+	margin-inline-start: auto;
 	font-size: 13px;
 	color: #475467;
 	background: #f8fafc;
 	padding: 4px 10px;
 	border-radius: 6px;
+}
+
+.checkflow-maintenance {
+	margin: 8px 0 16px;
+	color: #475467;
+}
+
+.checkflow-maintenance > summary {
+	cursor: pointer;
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.checkflow-maintenance__form {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px;
+	margin-top: 10px;
+}
+
+.checkflow-legend {
+	max-width: 760px;
+	margin: 0 0 14px;
+}
+
+.checkflow-empty__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: 12px 0 0;
+}
+
+.checkflow-health-summary {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+	margin: 14px 0;
+}
+
+.checkflow-pill--archived {
+	background: #fef3f2;
+	color: #b42318;
+}
+
+.checkflow-notice-inline {
+	margin-block: 12px;
+}
+
+.checkflow-list {
+	margin-inline-start: 1.5em;
+	list-style: disc;
 }
 
 .checkflow-bar {
@@ -429,6 +482,48 @@
 
 .checkflow-inline-form {
 	display: inline;
+}
+
+.checkflow-rowslug {
+	display: block;
+	margin-block-start: 2px;
+	color: #646970;
+}
+
+.checkflow-hint {
+	display: block;
+	font-size: 12px;
+	font-weight: 400;
+	color: #667085;
+}
+
+.checkflow-more {
+	margin-block: 8px;
+}
+
+.checkflow-more > summary {
+	cursor: pointer;
+	color: #0b5cff;
+	font-size: 12px;
+}
+
+.checkflow-jump {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-block: 12px;
+}
+
+.checkflow-jump a {
+	padding: 4px 12px;
+	border: 1px solid #d0d5dd;
+	border-radius: 999px;
+	background: #fff;
+	text-decoration: none;
+}
+
+.checkflow-card h2[id] {
+	scroll-margin-block-start: 48px;
 }
 
 .checkflow-danger {
@@ -681,7 +776,9 @@
 .checkflow-flow__svg {
 	display: block;
 	width: 100%;
-	touch-action: none;
+	/* The pane scrolls sideways when the drawing is wider than the phone, so
+	   a finger may pan it. A card is still dragged with the mouse. */
+	touch-action: pan-x pan-y;
 }
 
 .checkflow-flow__edge {
