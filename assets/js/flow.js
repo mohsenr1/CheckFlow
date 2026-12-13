@@ -1245,15 +1245,44 @@
 			return;
 		}
 		var position = drag.position || drag.start;
-		layout[ drag.node.id ] = {
+		var dropped = drag.node;
+		dropped.position = {
 			x: Math.round( position.x ),
 			y: Math.round( position.y )
 		};
+		// The canvas is the journey, so a drop places the card in the step order
+		// rather than at a free spot; the drawing lays itself out from the order
+		// and the list decides every route that follows the card.
+		layout = {};
 		writeLayout();
 		drag = null;
 		lastDrag = Date.now();
+		if ( reorderAfterDrop( dropped ) ) {
+			return;
+		}
 		render();
 	} );
+
+	// The step order is the reading order of the cards: left to right along a
+	// row, then the next row down.
+	function reorderAfterDrop( node ) {
+		var order = nodes.slice().sort( function ( a, b ) {
+			var rowA = Math.round( a.position.y / 60 );
+			var rowB = Math.round( b.position.y / 60 );
+			if ( rowA !== rowB ) {
+				return rowA - rowB;
+			}
+			return a.position.x - b.position.x;
+		} );
+		var target = order.indexOf( node );
+		if ( target < 0 || target === node.index ) {
+			return false;
+		}
+		document.dispatchEvent( new CustomEvent( 'checkflow:move-step', {
+			detail: { from: node.id, to: target }
+		} ) );
+		return true;
+	}
 
 	flow.addEventListener( 'dblclick', function ( event ) {
 		var edge = event.target.closest ? event.target.closest( '.checkflow-flow__edge' ) : null;

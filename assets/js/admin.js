@@ -1334,6 +1334,29 @@
 		}, 30 );
 	}
 
+	// A card dropped past another card in the flow diagram asks for its step to
+	// move in the list. The list order decides every route that follows it.
+	document.addEventListener( 'checkflow:move-step', function ( event ) {
+		var detail = event.detail || {};
+		var panel = panelByIndex( String( detail.from ) );
+		if ( ! panel || 'number' !== typeof detail.to ) {
+			return;
+		}
+		if ( panels().indexOf( panel ) === detail.to ) {
+			return;
+		}
+		if ( ! orderAllowed( panel, detail.to ) ) {
+			blockedMove( panel );
+			document.dispatchEvent( new CustomEvent( 'checkflow:steps-changed' ) );
+			return;
+		}
+		if ( ! placePanel( panel, detail.to ) ) {
+			return;
+		}
+		clearReorderNotice();
+		document.dispatchEvent( new CustomEvent( 'checkflow:steps-changed' ) );
+	} );
+
 	function referencesTo( panel ) {
 		var key = panelKey( panel );
 		var routed = [];

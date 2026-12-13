@@ -1411,7 +1411,7 @@ is a bug, not a result.
    Count `DISTINCT session_id`, never rows, and cap a displayed percentage at
    100. If a number can exceed 100%, fix the unit, not the display.
 
-## 39. 0.10.67 — rule and branch labels wrap inside the card
+## 39. 0.10.69 — rule and branch labels wrap inside the card
 
 Reported on a funnel with four steps, one show rule, one skip rule and one
 branch: the branch name ran over the next card, a skip rule that held an email
@@ -1442,6 +1442,15 @@ label could land on a card.
 * The drawing sets its own width in pixels instead of `max-width`, so a pane
   narrower than the drawing scrolls sideways rather than shrinking the text to
   6 px on a phone. `.checkflow-flow__svg` allows touch panning for that.
+* Dragging a card used to store a free position and change no step. A drop now
+  reads the card's place in the reading order, drops the stored positions and
+  asks the editor to move the step (`checkflow:move-step` → `placePanel()`),
+  so a route that follows the list moves with the step. A blocked move keeps
+  the cart → checkout → thank you order and shows the reorder notice.
+* The save question compares `listOrderRoutes()` at submit with the map taken
+  when the page opened, so only a list-order route that really changed asks.
+  A drop that keeps the order, or one that only moved an explicit route's
+  step, saves without a question.
 
 ### Rule for the next change
 
