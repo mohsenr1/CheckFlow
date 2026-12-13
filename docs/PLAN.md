@@ -1411,7 +1411,7 @@ is a bug, not a result.
    Count `DISTINCT session_id`, never rows, and cap a displayed percentage at
    100. If a number can exceed 100%, fix the unit, not the display.
 
-## 39. 0.10.69 — rule and branch labels wrap inside the card
+## 39. 0.10.70 — rule and branch labels wrap inside the card
 
 Reported on a funnel with four steps, one show rule, one skip rule and one
 branch: the branch name ran over the next card, a skip rule that held an email
@@ -1437,6 +1437,15 @@ label could land on a card.
 * `underRoute()` runs a bypass straight down, along a floor below every card
   (a tall card with rules would otherwise sit on the line) and up into the
   target's left edge. The skip bypass uses it too.
+* A forward link to a card in the next row points left (a row starts at the left
+  edge) and must not be taken for a back link: it runs down into the top of its
+  target, and a link whose curve is not clear (a tall card with rules sits under
+  it) travels under every card instead.
+* `curveClear()` samples 24 points, so a wide curve that clips a card between two
+  loose samples is caught.
+* `underRoute()` picks a free vertical corridor beside the source and beside the
+  target, so its descent does not cut a card of the next row, and enters the
+  target on the side the line comes from.
 * `autoPosition()` keeps four cards on one row when the canvas is at least
   860 px wide, so a four-step journey reads left to right at desktop width.
 * The drawing sets its own width in pixels instead of `max-width`, so a pane

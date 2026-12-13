@@ -424,6 +424,26 @@
 			};
 		}
 
+		// A link to the next card of a lower row points left, because a row
+		// starts at the left edge. It is a forward link, not a back link: it
+		// runs straight down into the top of its target.
+		if ( dx < 0 && Math.abs( dy ) >= ( fh + th ) / 2 ) {
+			var lower = dy > 0;
+			var ya = lower ? from.position.y + fh : from.position.y;
+			var yb = lower ? to.position.y : to.position.y + th;
+			var downBend = Math.max( 24, Math.abs( yb - ya ) / 2 );
+			return {
+				x1: fcx,
+				y1: ya,
+				c1x: fcx,
+				c1y: lower ? ya + downBend : ya - downBend,
+				c2x: tcx,
+				c2y: lower ? yb - downBend : yb + downBend,
+				x2: tcx,
+				y2: yb
+			};
+		}
+
 		// A link that points back along the same row would cut through every
 		// card in between, so it loops underneath the row instead. It leaves
 		// from the port dot on the right edge, not the bottom edge, so the
@@ -480,7 +500,14 @@
 	}
 
 	function edgePath( from, to ) {
-		return pathFrom( edgeGeometry( from, to ) );
+		var geo = edgeGeometry( from, to );
+		// A link into another row can pass over a tall card in the row it
+		// leaves. When its curve is not clear, it runs under every card
+		// instead of behind one.
+		if ( curveClear( geo ) ) {
+			return pathFrom( geo );
+		}
+		return underRoute( from, to, 0 ).d;
 	}
 
 	// A link that must stay clear of the cards between its ends bows around
@@ -556,27 +583,64 @@
 			floor = Math.max( floor, node.position.y + nodeHeight( node ) );
 		} );
 		floor += 44 + ( extra || 0 );
-		var x1 = from.position.x + nodeW / 2;
 		var y1 = from.position.y + nodeHeight( from );
-		var x2 = to.position.x;
 		var y2 = to.position.y + nodeHeight( to ) / 2;
-		var r = 16;
+		// Down and up must use a corridor with no card in it. Between two
+		// rows a card of the lower row can sit under the source, so a descent
+		// from the card's centre would run through it; the nearest free gap
+		// beside the card is used instead.
+		var down = corridor( from.position.x + nodeW + 24, y1, floor );
+		var up = corridor( to.position.x - 24, y2, floor );
+		// Enter the target on the side the rising line is on, so the last
+		// short step into the card never crosses it.
+		var endX = up > to.position.x + nodeW ? to.position.x + nodeW + 4 : to.position.x - 4;
 		return {
-			d: 'M' + x1 + ',' + y1 +
-				' L' + x1 + ',' + ( floor - r ) +
-				' Q' + x1 + ',' + floor + ' ' + ( x1 + r ) + ',' + floor +
-				' L' + ( x2 - 24 ) + ',' + floor +
-				' Q' + ( x2 - 24 ) + ',' + y2 + ' ' + ( x2 - 4 ) + ',' + y2,
-			mid: { x: ( x1 + x2 ) / 2, y: floor }
+			d: 'M' + down + ',' + y1 +
+				' L' + down + ',' + floor +
+				' L' + up + ',' + floor +
+				' L' + up + ',' + y2 +
+				' L' + endX + ',' + y2,
+			mid: { x: ( down + up ) / 2, y: floor }
 		};
+	}
+
+	// The vertical line nearest `preferred` that no card sits on, checked the
+	// whole way from `top` to `bottom`.
+	function corridor( preferred, top, bottom ) {
+		var tries = [ preferred ];
+		nodes.forEach( function ( node ) {
+			tries.push( node.position.x - 24 );
+			tries.push( node.position.x + nodeW + 24 );
+		} );
+		tries.sort( function ( a, b ) {
+			return Math.abs( a - preferred ) - Math.abs( b - preferred );
+		} );
+		for ( var i = 0; i < tries.length; i++ ) {
+			var x = tries[ i ];
+			if ( x >= 8 && verticalFree( x, Math.min( top, bottom ), Math.max( top, bottom ) ) ) {
+				return x;
+			}
+		}
+		return preferred;
+	}
+
+	function verticalFree( x, top, bottom ) {
+		for ( var y = top; y <= bottom; y += 16 ) {
+			if ( ! boxFree( x, y, 18, 18 ) ) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	// True when the curve has no card under it, checked along its length.
 	function curveClear( geo ) {
-		var steps = [ 0.15, 0.3, 0.45, 0.6, 0.75, 0.9 ];
-		for ( var i = 0; i < steps.length; i++ ) {
-			var point = pointOnEdge( geo, steps[ i ] );
-			if ( ! boxFree( point.x, point.y, 18, 18 ) ) {
+		// Sampled closely: a wide curve can clip a card between two loose
+		// samples, and the card then hides part of the line.
+		var samples = 24;
+		for ( var i = 1; i < samples; i++ ) {
+			var point = pointOnEdge( geo, i / samples );
+			if ( ! boxFree( point.x, point.y, 14, 14 ) ) {
 				return false;
 			}
 		}
