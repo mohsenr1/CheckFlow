@@ -201,6 +201,21 @@
 			node.position = autoPosition( slot, rowH );
 		} );
 
+		// A saved layout was written for the card heights of its day: a rule
+		// added later makes a card taller, and a card saved under it then sits
+		// inside it. A layout that no longer fits is dropped, and the journey
+		// layout is used, which starts every row below the tallest card above.
+		if ( layoutClashes() ) {
+			layout = {};
+			if ( layoutInput ) {
+				layoutInput.value = '{}';
+			}
+			nodes.forEach( function ( node ) {
+				var slot = node.orphan ? walked.length + 1 + orphans.indexOf( node ) : node.order - 1;
+				node.position = autoPosition( slot, rowH );
+			} );
+		}
+
 		// A walk that stops needs a visible stop: the card's route line alone
 		// reads like missing information. The last reached step, and a step set
 		// to end here, get an “End” mark beside or below the card.
@@ -340,6 +355,22 @@
 		var op = operator && operator.options[ operator.selectedIndex ] ? operator.options[ operator.selectedIndex ].textContent : '';
 		var val = input ? input.value : '';
 		return 'If ' + label + ' ' + op + ( val ? ' ' + val : '' );
+	}
+
+	// True when two cards overlap, or sit closer than one gap apart.
+	function layoutClashes() {
+		for ( var i = 0; i < nodes.length; i++ ) {
+			for ( var j = i + 1; j < nodes.length; j++ ) {
+				var a = nodes[ i ];
+				var b = nodes[ j ];
+				var apartX = a.position.x + nodeW + gapX <= b.position.x || b.position.x + nodeW + gapX <= a.position.x;
+				var apartY = a.position.y + nodeHeight( a ) + gapY <= b.position.y || b.position.y + nodeHeight( b ) + gapY <= a.position.y;
+				if ( ! apartX && ! apartY ) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	function autoPosition( index, rowH ) {

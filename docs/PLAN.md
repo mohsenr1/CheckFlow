@@ -1466,3 +1466,18 @@ label could land on a card.
 10. Text drawn on the diagram is measured against the card and the other
     cards, not against the canvas. If a label can be longer than its box,
     wrap it and keep the box clear.
+
+## 40. 0.10.71 — a saved layout is dropped when it no longer fits
+
+A card that holds rules is taller than a plain card. Saved positions were used
+as they were, so a layout saved while that card was short left the card under it
+inside the tall card: the taller card drew over it and the lower step vanished.
+
+### What changed
+
+* `layoutClashes()` compares every pair of placed cards, using the real height
+  of each card, and asks for one `gapY` of air between them.
+* When the saved layout fails that test, `render()` drops it, writes `{}` to the
+  layout field (so saving stores the fixed layout) and places every card with
+  `autoPosition()`. A row therefore starts below the tallest card above it.
+* A layout that still fits is kept as it is.
