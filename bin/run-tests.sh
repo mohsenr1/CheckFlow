@@ -3,7 +3,8 @@
 #
 # The PHP CLI on this machine cannot bootstrap WordPress (no mysqli), so the
 # harness runs inside a normal HTTP request through a temporary, token-gated
-# mu-plugin. The plugin is removed when the script exits.
+# mu-plugin. The plugin is removed when the script exits. The flow diagram's
+# text wrapping is checked by tests/flow-text.js in the same run.
 #
 # Usage: bin/run-tests.sh [site-url]
 set -uo pipefail
@@ -66,3 +67,15 @@ for ( const result of data.results ) {
 console.log( `\n${ data.passed } passed, ${ data.failed } failed` );
 process.exit( data.ok ? 0 : 1 );
 NODE
+harness_status=$?
+
+# The flow diagram's text wrapping runs in the browser, so it is checked in
+# Node from the source of assets/js/flow.js.
+echo
+echo "Running flow text checks…"
+node "$PLUGIN_DIR/tests/flow-text.js"
+text_status=$?
+
+if [ "$harness_status" -ne 0 ] || [ "$text_status" -ne 0 ]; then
+	exit 1
+fi
