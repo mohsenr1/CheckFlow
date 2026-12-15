@@ -2255,3 +2255,69 @@ between cards 1 and 2, left of the arc, clear and easy to read.
 
 At 1440 px nothing moved: pane 1175 px, drawing 1110 px, no scroll, number at
 400,186.5.
+
+## 68. 0.10.103 — the link choice stays inside the pane
+
+At 375 px the choice box wrapped the long title, but it was placed at a fixed
+offset below the drop point with no check on the pane edge. A drop on the last
+step put the box 46 px past the bottom of the pane, which added a vertical
+scroll bar; the bar took 15 px of width, and the 290 px drawing then got a
+horizontal scroll bar too. `offerChoice()` also used `rect.width - 280` for its
+right limit while the box can be 306 px wide (padding and border), and it
+ignored the pane's own scroll offset.
+
+### What changed
+
+* `offerChoice()` appends the box first, so its real size is known, then sets
+  `left` inside `flow.clientWidth` with an 8 px margin. A box near the right
+  edge shrinks to the room it has instead of passing it.
+* `top` goes below the pointer when it fits inside the visible pane
+  (`scrollTop` to `scrollTop + clientHeight`). When it does not, the box opens
+  above the pointer, and its top is clamped so the whole box stays visible.
+* Both positions add `flow.scrollLeft` and `flow.scrollTop`, so a pan on a
+  phone no longer shifts the box away from the pointer.
+
+### Checked
+
+Funnel 1986 at 375 px, flow tab open, choice opened by dropping the step 1 dot
+on step 3 and then on step 4 (the skipped step is the long checkout title):
+
+* The title wraps: the “Skip …” button is 256 px wide and 116 px tall, its
+  scroll width is 254 px, and the box scroll width is 280 px in a 282 px box.
+  Nothing runs past the box.
+* Both drops keep the box inside the pane: 282 × 242 px at left 42, the first
+  at top 504 and the second flipped above the pointer at top 420.
+* The pane stays at 290 px wide and 806 px high with scroll width 290 and
+  scroll height 806: no scroll bar in either direction.
+
+At 1440 px, dropping the step 1 dot on step 4: the box is 306 px wide, sits at
+left 1052 to 1358 inside the 1175 px pane and 480 to 676 inside its 264 px
+height, and the pane does not scroll.
+
+## 69. 0.10.104 — the choice box keeps a margin on both sides
+
+`.checkflow-flow__choice` is a content-box with 12 px padding and a 1 px
+border, and its `max-width: 280px` limited only the content. Its outer width
+could reach 306 px, and in a phone pane shrink-to-fit made it fill all the room
+left of its 8 px left offset. The right edge sat on the pane edge with a 0 px
+gap.
+
+### What changed
+
+* `.checkflow-flow__choice` uses `max-width: min( 280px, calc( 100% - 42px ) )`.
+  The 42 px is its own 26 px of padding and border plus 8 px of margin on each
+  side. On a wide pane the `min()` picks 280 px, so the desktop box is the same
+  306 px as before; in a phone pane it picks 248 px of content, a 274 px box.
+
+### Checked
+
+Funnel 1986 at 375 px, drops on step 3 and step 4: the box is 274 × 242 px
+with 8 px on the left and 8 px on the right (pane 290 px wide). The buttons
+are 248 px wide with scroll width 246, the title wraps to two lines and the
+“Skip …” button to three, so nothing runs past the box. The pane stays 290 ×
+806 px with scroll 290 × 806 px: no scroll.
+
+At 1440 px, drops 1 → 3, 1 → 4 and 2 → 4: the boxes are 306 px wide (196, 196
+and 178 px tall), inside the 1175 × 264 px pane with right margins of 169, 23
+and 23 px and the top clamped to 8 px. Parts do not overflow and the pane
+scroll size is 1175 × 264, so no scroll.

@@ -1497,10 +1497,24 @@
 			}
 		} );
 
-		var rect = flow.getBoundingClientRect();
-		box.style.left = Math.max( 8, Math.min( rect.width - 280, point.clientX - rect.left ) ) + 'px';
-		box.style.top = Math.max( 8, point.clientY - rect.top + 12 ) + 'px';
 		flow.appendChild( box );
+		// Place the box after it is in the page, so its real size is known. It
+		// stays inside the visible part of the pane: a box placed past the
+		// bottom edge made a phone pane scroll down, and the scroll bar then
+		// took width from the drawing and made it scroll sideways too. A box
+		// near the right edge shrinks to the room it has instead of passing it.
+		var rect = flow.getBoundingClientRect();
+		var x = point.clientX - rect.left - flow.clientLeft + flow.scrollLeft;
+		var y = point.clientY - rect.top - flow.clientTop + flow.scrollTop;
+		var viewTop = flow.scrollTop;
+		var viewBottom = viewTop + flow.clientHeight;
+		box.style.left = Math.max( 8, Math.min( x, flow.clientWidth - box.offsetWidth - 8 ) ) + 'px';
+		var boxH = box.offsetHeight;
+		var top = y + 12;
+		if ( top + boxH > viewBottom - 8 ) {
+			top = y - boxH - 12;
+		}
+		box.style.top = Math.max( viewTop + 8, Math.min( top, viewBottom - boxH - 8 ) ) + 'px';
 		box.focusId = restore || null;
 		choice = box;
 		if ( direct.focus ) {
