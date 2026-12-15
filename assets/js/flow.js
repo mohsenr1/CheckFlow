@@ -44,6 +44,11 @@
 	// The canvas leaves this much after a label: the 8 px noteLabel() adds and
 	// the 12 px the box keeps past it. A label never reaches past the sheet.
 	var LABEL_EDGE = 20;
+	// A branch number is a circle of this radius. Its place is tested with
+	// BADGE_PAD px of clear space around the circle, so the number does not
+	// sit on a card edge or a port dot.
+	var BADGE_R = 8;
+	var BADGE_PAD = 4;
 
 	var nodes = [];
 	var journey = { list: [], orphans: [], start: null };
@@ -1135,12 +1140,13 @@
 				// A branch between two cards in one column shares the mouse line
 				// with the step's own route, so its number sits beside it.
 				var upright = branchGeo ? Math.abs( branchGeo.x2 - branchGeo.x1 ) < 1 : false;
-				var branchMid = branchGeo ? edgeSpot( branchGeo, upright ? 16 : 0, 20, 20 ) : freeSpot( branchRun.mid, 20, 20 );
+				var badgeSide = ( BADGE_R + BADGE_PAD ) * 2;
+				var branchMid = branchGeo ? edgeSpot( branchGeo, upright ? 16 : 0, badgeSide, badgeSide ) : freeSpot( branchRun.mid, badgeSide, badgeSide );
 				var badge = el( 'g', {
 					class: 'checkflow-flow__branch-mark',
 					transform: 'translate(' + branchMid.x + ',' + branchMid.y + ')'
 				} );
-				badge.appendChild( el( 'circle', { r: 8 } ) );
+				badge.appendChild( el( 'circle', { r: BADGE_R } ) );
 				badge.appendChild( label( 0, 3.5, String( branch.number || branch.index + 1 ), 'checkflow-flow__branch-num' ) );
 				var tip = el( 'title' );
 				tip.textContent = ( branch.label || i18n.branch || 'Branch' ) + ' → ' + branchTarget.title +

@@ -2226,3 +2226,32 @@ offer”, which skips step 2 with the long title: the “Skip …” button is n
 280 px wide and 78 px tall (it was 499 px wide on one line), its scroll width
 is 278 px, and the box is 306 px wide with scroll width 304 px. Nothing runs
 past the box. The phone width was not re-checked for this popup.
+
+## 67. 0.10.102 — a branch number keeps clear of its card
+
+At 375 px on funnel 1986 the branch bows right again, and the number was
+clamped to 260,264. That point passed the card check, but the check measures
+the card box, not its stroke: the card edge ends at 251 and so does the port
+dot, while the number's circle (r 8) started at 252. The number sat 1 px from
+card 2's port dot and read as part of the card.
+
+### What changed
+
+* `BADGE_R` (8) and `BADGE_PAD` (4) size the branch number and the clear space
+  its place must have. The spot is tested with a box of
+  `( BADGE_R + BADGE_PAD ) * 2` = 24 px, 4 px larger than the circle on every
+  side, so a place that touches a card or a port dot is refused.
+* `edgeSpot()` and `freeSpot()` then refuse the middle of the arc and pick the
+  gap between cards 1 and 2.
+
+### Checked
+
+Funnel 1986 at 375 px: pane 290 px, drawing 290 px, pane scroll 290 px, so the
+pane still does not scroll. The branch is still `M244,97 C294.67,97 294.67,431
+250,431`. The number now sits at 258,186.6: 15.6 px from the nearest card,
+12.2 px from the arc and 68.6 px from the nearest port dot (before: 1 px from
+the port dot at 260,264). I looked at the diagram: the number sits in the gap
+between cards 1 and 2, left of the arc, clear and easy to read.
+
+At 1440 px nothing moved: pane 1175 px, drawing 1110 px, no scroll, number at
+400,186.5.

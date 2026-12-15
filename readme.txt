@@ -3,7 +3,7 @@ Contributors: virtualwave
 Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
-Stable tag: 0.10.101
+Stable tag: 0.10.102
 Requires PHP: 7.4
 License: GPLv2 or later
 
@@ -72,6 +72,9 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.102 =
+* Fix: a branch number on a narrow pane no longer sits against the card edge and its port dot. It is placed with a few px of clear space around it.
 
 = 0.10.101 =
 * Fix: the link choice box in the flow diagram now wraps a long step title inside its buttons instead of running past the box.
