@@ -1,91 +1,33 @@
 /**
  * Flow diagram layout checks.
  *
- * Two cards must never overlap, and a saved layout that no longer fits (a card
- * grew taller after a rule was added, so the card below now sits inside it)
- * must be dropped and replaced by the journey layout.
+ * The diagram has one layout: the journey order. These checks place 1 to 9
+ * cards at every width from a phone to a desktop pane and require that two
+ * cards never overlap, that no card gets a negative position, and that a
+ * taller card pushes the next row down.
  *
  * The functions live in assets/js/flow.js, which needs a DOM. This file reads
- * its source and runs `autoPosition()`, `layoutClashes()` and `nodeHeight()`
- * with a plain node list, the same way `render()` uses them.
+ * its source and runs `autoPosition()` and `nodeHeight()` with a plain node
+ * list, the same way `render()` uses them.
  *
  * Run it with `node tests/flow-layout.js`, or as part of `bin/run-tests.sh`.
  */
 
 'use strict';
 
-const fs = require( 'fs' );
-const path = require( 'path' );
+// The reader that finds a function in flow.js is shared with the other flow
+// checks, so one rule serves all three.
+const flowSource = require( './flow-source' );
 
-// CHECKFLOW_FLOW points the check at another copy, so a broken copy can be
-// tried without touching the real file.
-const SOURCE = process.env.CHECKFLOW_FLOW || path.join( __dirname, '..', 'assets', 'js', 'flow.js' );
-
-/**
- * Return the source of a named function, from its `function` keyword to the
- * brace that closes it.
- *
- * @param {string} source Full file text.
- * @param {string} name   Function name.
- * @return {string} Function source.
- */
-function functionSource( source, name ) {
-	const start = source.indexOf( 'function ' + name + '(' );
-	if ( start < 0 ) {
-		throw new Error( 'function ' + name + '() not found in flow.js' );
-	}
-	let depth = 0;
-	let quote = '';
-	for ( let i = source.indexOf( '{', start ); i < source.length; i++ ) {
-		const ch = source[ i ];
-		if ( quote ) {
-			if ( ch === '\\' ) {
-				i++;
-			} else if ( ch === quote ) {
-				quote = '';
-			}
-			continue;
-		}
-		if ( ch === '"' || ch === "'" ) {
-			quote = ch;
-		} else if ( ch === '{' ) {
-			depth++;
-		} else if ( ch === '}' ) {
-			depth--;
-			if ( depth === 0 ) {
-				return source.slice( start, i + 1 );
-			}
-		}
-	}
-	throw new Error( 'function ' + name + '() has no closing brace' );
-}
-
-const source = fs.readFileSync( SOURCE, 'utf8' );
-
-/**
- * Read a number constant from flow.js, so the check follows the drawing when a
- * size changes instead of holding its own copy.
- *
- * @param {string} name Constant name.
- * @return {number} Its value.
- */
-function constantValue( name ) {
-	const match = new RegExp( 'var\\s+' + name + '\\s*=\\s*([0-9]+)' ).exec( source );
-	if ( ! match ) {
-		throw new Error( 'constant ' + name + ' not found in flow.js' );
-	}
-	return Number( match[ 1 ] );
-}
-
-const nodeW = constantValue( 'nodeW' );
-const nodeH = constantValue( 'nodeH' );
-const gapX = constantValue( 'gapX' );
-const gapY = constantValue( 'gapY' );
-const padX = constantValue( 'padX' );
-const padY = constantValue( 'padY' );
+const nodeW = flowSource.constantValue( 'nodeW' );
+const nodeH = flowSource.constantValue( 'nodeH' );
+const gapX = flowSource.constantValue( 'gapX' );
+const gapY = flowSource.constantValue( 'gapY' );
+const padX = flowSource.constantValue( 'padX' );
+const padY = flowSource.constantValue( 'padY' );
 
 /* eslint-disable no-new-func */
-// The extracted functions close over the real names, so they are handed in.
+// The extracted function closes over the real names, so they are handed in.
 const build = new Function(
 	'nodes',
 	'flow',
@@ -97,14 +39,13 @@ const build = new Function(
 	'padY',
 	'nodeHeight',
 	'return {' +
-		'layoutClashes: (' + functionSource( source, 'layoutClashes' ) + '),' +
-		'autoPosition: (' + functionSource( source, 'autoPosition' ) + ')' +
+		'autoPosition: (' + flowSource.functionSource( 'autoPosition' ) + ')' +
 	'};'
 );
 /* eslint-enable no-new-func */
 
 /**
- * A fresh drawing state: the cards, the canvas and the two functions.
+ * A fresh drawing state: the cards, the canvas and the layout function.
  *
  * @param {number}   width   Canvas width in px.
  * @param {number[]} heights Card heights, in journey order.
@@ -116,32 +57,10 @@ function drawing( width, heights ) {
 	const nodeHeight = ( node ) => node.height || nodeH;
 	const api = build( nodes, flow, nodeW, nodeH, gapX, gapY, padX, padY, nodeHeight );
 	const rowH = heights.reduce( ( tall, height ) => Math.max( tall, height ), nodeH );
+	nodes.forEach( ( node, slot ) => {
+		node.position = api.autoPosition( slot, rowH );
+	} );
 	return { nodes, api, rowH };
-}
-
-/**
- * Place every card the way `render()` does: a saved position is used as it is,
- * and when the saved layout no longer fits it is dropped and the journey
- * layout is used.
- *
- * @param {Object} state  Drawing state.
- * @param {Object} layout Saved positions by index.
- * @return {boolean} True when the saved layout was dropped.
- */
-function place( state, layout ) {
-	state.nodes.forEach( ( node, index ) => {
-		const saved = layout && layout[ index ];
-		node.position = saved && 'number' === typeof saved.x
-			? { x: saved.x, y: saved.y }
-			: state.api.autoPosition( index, state.rowH );
-	} );
-	if ( ! state.api.layoutClashes() ) {
-		return false;
-	}
-	state.nodes.forEach( ( node, index ) => {
-		node.position = state.api.autoPosition( index, state.rowH );
-	} );
-	return true;
 }
 
 const results = [];
@@ -158,7 +77,8 @@ function check( label, ok, detail ) {
 }
 
 /**
- * Two cards that touch, or sit closer than one gap apart, are reported.
+ * Name the first pair of cards that touches, or sits closer than one gap
+ * apart.
  *
  * @param {Object} state Drawing state.
  * @return {string} '' when every pair is clear.
@@ -191,10 +111,9 @@ WIDTHS.forEach( ( width ) => {
 			heights.push( 0 === i % 3 ? 114 : nodeH );
 		}
 		const state = drawing( width, heights );
-		const dropped = place( state, null );
 		const overlap = describeOverlap( state );
-		if ( dropped || overlap || state.api.layoutClashes() ) {
-			worst = worst || ( 'width=' + width + ' cards=' + count + ' ' + ( overlap || 'clash reported' ) );
+		if ( overlap ) {
+			worst = worst || ( 'width=' + width + ' cards=' + count + ' ' + overlap );
 		}
 		state.nodes.forEach( ( node ) => {
 			if ( node.position.x < 0 || node.position.y < 0 ) {
@@ -211,7 +130,6 @@ check(
 
 // A row pitches by its tallest card, so the next row starts below it.
 const tallRow = drawing( 1024, [ 74, 134, 74, 74, 74 ] );
-place( tallRow, null );
 check(
 	'a taller card pushes the next row down',
 	tallRow.nodes[ 4 ].position.y === padY + 134 + gapY,
@@ -223,72 +141,21 @@ check(
 	describeOverlap( tallRow )
 );
 
-// A card that grew after a rule was added: the saved position below it now
-// sits inside the taller card. The saved layout must be dropped.
-const grown = [
-	{ x: padX, y: padY },
-	{ x: padX + nodeW + gapX, y: padY },
-	{ x: padX, y: padY + nodeH + gapY },
-	{ x: padX + nodeW + gapX, y: padY + nodeH + gapY },
-	{ x: padX, y: padY + 2 * ( nodeH + gapY ) },
-];
-const grewState = drawing( 600, [ 140, 74, 74, 74, 74 ] );
-grewState.nodes.forEach( ( node, index ) => {
-	node.position = { x: grown[ index ].x, y: grown[ index ].y };
-} );
-const savedClashes = grewState.api.layoutClashes();
+// At desktop width the journey reads left to right: four cards on one row.
+const desktop = drawing( 1440, [ nodeH, nodeH, nodeH, nodeH, nodeH ] );
 check(
-	'a saved layout with a card inside a taller card is seen as broken',
-	savedClashes,
-	'layoutClashes() said the grown layout still fits'
-);
-const droppedGrown = place( grewState, grown );
-check(
-	'a saved layout that no longer fits is dropped',
-	droppedGrown && ! grewState.api.layoutClashes() && '' === describeOverlap( grewState ),
-	'dropped=' + droppedGrown + ' clash=' + grewState.api.layoutClashes() + ' ' + describeOverlap( grewState )
-);
-check(
-	'the dropped layout is replaced by the journey layout',
-	grewState.nodes[ 2 ].position.y === padY + 140 + gapY && grewState.nodes[ 2 ].position.x === padX,
-	'card 2 at ' + JSON.stringify( grewState.nodes[ 2 ].position )
+	'a desktop pane keeps four cards on one row',
+	desktop.nodes[ 3 ].position.y === padY &&
+		desktop.nodes[ 3 ].position.x === padX + 3 * ( nodeW + gapX ),
+	'card 4 at ' + JSON.stringify( desktop.nodes[ 3 ].position )
 );
 
-// The same saved layout still fits when no card grew: it must be kept.
-const fitsState = drawing( 600, [ nodeH, nodeH, nodeH, nodeH, nodeH ] );
-const droppedFits = place( fitsState, grown );
+// On a phone the cards stack, so the drawing is read down the pane.
+const phone = drawing( 390, [ nodeH, nodeH, nodeH ] );
 check(
-	'a saved layout that still fits is kept as it is',
-	! droppedFits &&
-		fitsState.nodes[ 2 ].position.y === grown[ 2 ].y &&
-		fitsState.nodes[ 0 ].position.x === grown[ 0 ].x,
-	'dropped=' + droppedFits + ' card 2 at ' + JSON.stringify( fitsState.nodes[ 2 ].position )
-);
-
-// The clearance test needs one gap between two cards, and no less.
-const exact = drawing( 1440, [ nodeH, nodeH ] );
-exact.nodes[ 0 ].position = { x: padX, y: padY };
-exact.nodes[ 1 ].position = { x: padX + nodeW + gapX, y: padY };
-check(
-	'two cards one gap apart do not clash',
-	! exact.api.layoutClashes(),
-	'clash reported for cards a full gap apart'
-);
-exact.nodes[ 1 ].position = { x: padX + nodeW + gapX - 1, y: padY };
-check(
-	'two cards one pixel nearer than a gap clash',
-	exact.api.layoutClashes(),
-	'clash missed for cards one pixel too near'
-);
-
-// A card stacked on another one is a clash even when the row is wide.
-const stacked = drawing( 1440, [ nodeH, nodeH ] );
-stacked.nodes[ 0 ].position = { x: padX, y: padY };
-stacked.nodes[ 1 ].position = { x: padX, y: padY + nodeH - 1 };
-check(
-	'a card placed on top of another card clashes',
-	stacked.api.layoutClashes(),
-	'clash missed for two cards in the same spot'
+	'a phone pane places one card per row',
+	phone.nodes[ 1 ].position.x === padX && phone.nodes[ 1 ].position.y === padY + nodeH + gapY,
+	'card 2 at ' + JSON.stringify( phone.nodes[ 1 ].position )
 );
 
 let failed = 0;

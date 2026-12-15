@@ -198,6 +198,19 @@ class Checkflow_Admin {
 					'choiceNext'  => __( 'Make it the next step', 'checkflow' ),
 					'choiceSkip'  => __( 'Skip “%s” when a rule matches', 'checkflow' ),
 					'skipAdded'   => __( 'Skip rule added. Choose when it applies, then save the funnel.', 'checkflow' ),
+					'srTitle'      => __( 'How the steps connect', 'checkflow' ),
+					/* translators: 1: the step number, 2: the step title. */
+					'srStep'       => __( 'Step %1$s “%2$s”', 'checkflow' ),
+					/* translators: 1: step name, 2: step name. */
+					'srGoesTo'     => __( '%1$s goes to %2$s.', 'checkflow' ),
+					/* translators: 1: step name, 2: step name. */
+					'srFollows'    => __( '%1$s is followed by %2$s.', 'checkflow' ),
+					/* translators: 1: step name, 2: step name. */
+					'srBack'       => __( '%1$s goes back to %2$s.', 'checkflow' ),
+					/* translators: 1: branch number, 2: step name, 3: step name. */
+					'srBranch'     => __( 'Branch %1$s: %2$s goes to %3$s.', 'checkflow' ),
+					/* translators: 1: step name, 2: step name. */
+					'srSkip'       => __( '%1$s skips to %2$s when its skip rule matches.', 'checkflow' ),
 				),
 			)
 		);
@@ -512,9 +525,7 @@ class Checkflow_Admin {
 		self::$editor_funnel    = $funnel;
 		self::$source_catalogue = self::build_source_catalogue( $steps );
 
-		$settings    = $funnel ? $funnel->settings : array();
-		$flow_layout = $funnel && ! empty( $settings['flow_layout'] ) && is_array( $settings['flow_layout'] ) ? $settings['flow_layout'] : array();
-		$entry       = $funnel ? (string) $funnel->setting( 'entry_step', '' ) : '';
+		$entry = $funnel ? (string) $funnel->setting( 'entry_step', '' ) : '';
 		$start       = $funnel ? $funnel->entry_step() : null;
 		$types       = self::step_types();
 
@@ -549,7 +560,6 @@ class Checkflow_Admin {
 				<?php wp_nonce_field( 'checkflow_save_funnel' ); ?>
 				<input type="hidden" name="action" value="checkflow_save_funnel">
 				<input type="hidden" name="funnel_id" value="<?php echo esc_attr( (string) ( $funnel ? $funnel->id : 0 ) ); ?>">
-				<input type="hidden" name="flow_layout" id="checkflow-flow-layout" value="<?php echo esc_attr( (string) wp_json_encode( (object) $flow_layout ) ); ?>">
 
 				<header class="checkflow-journey__header">
 					<div class="checkflow-journey__identity">
@@ -878,6 +888,7 @@ class Checkflow_Admin {
 								</ul>
 							</div>
 							<div class="checkflow-flow" id="checkflow-flow" tabindex="0" role="application" aria-label="<?php esc_attr_e( 'Funnel flow diagram', 'checkflow' ); ?>"></div>
+							<p class="description checkflow-flow__touchhint"><?php esc_html_e( 'On a touch screen: drag a card to move it, and pan the diagram with one finger on the empty background.', 'checkflow' ); ?></p>
 							<p class="checkflow-flow__status" id="checkflow-flow-status" aria-live="polite"></p>
 							<div class="checkflow-flow__notes" data-flow-notes role="status" aria-live="polite" hidden></div>
 						</div>
@@ -3480,10 +3491,6 @@ class Checkflow_Admin {
 			? sanitize_key( wp_unslash( $_POST['entry_step'] ) )
 			: ( isset( $settings['entry_step'] ) ? (string) $settings['entry_step'] : '' );
 
-		$settings['flow_layout'] = isset( $_POST['flow_layout'] )
-			? self::parse_flow_layout( wp_unslash( $_POST['flow_layout'] ) ) // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-			: ( isset( $settings['flow_layout'] ) && is_array( $settings['flow_layout'] ) ? $settings['flow_layout'] : array() );
-
 		$auth['mode'] = isset( $_POST['auth']['mode'] )
 			? sanitize_key( wp_unslash( $_POST['auth']['mode'] ) )
 			: ( isset( $auth['mode'] ) ? (string) $auth['mode'] : 'guest' );
@@ -4284,41 +4291,6 @@ class Checkflow_Admin {
 		}
 
 		return self::dedupe_entries( array_merge( $out, $clean ) );
-	}
-
-	/**
-	 * Parse the diagram node positions.
-	 *
-	 * @param string $raw JSON string.
-	 * @return array
-	 */
-	protected static function parse_flow_layout( $raw ) {
-		if ( ! is_string( $raw ) || '' === trim( $raw ) ) {
-			return array();
-		}
-		$decoded = json_decode( $raw, true );
-		if ( ! is_array( $decoded ) ) {
-			return array();
-		}
-		$out   = array();
-		$count = 0;
-		foreach ( $decoded as $key => $pos ) {
-			if ( ! is_array( $pos ) || ! isset( $pos['x'], $pos['y'] ) ) {
-				continue;
-			}
-			$key = substr( preg_replace( '/[^A-Za-z0-9_\-]/', '', (string) $key ), 0, 32 );
-			if ( '' === $key ) {
-				continue;
-			}
-			$out[ $key ] = array(
-				'x' => max( 0, min( 4000, (int) $pos['x'] ) ),
-				'y' => max( 0, min( 4000, (int) $pos['y'] ) ),
-			);
-			if ( ++$count >= 120 ) {
-				break;
-			}
-		}
-		return $out;
 	}
 
 	/**

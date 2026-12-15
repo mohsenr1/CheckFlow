@@ -10,8 +10,7 @@
 	'use strict';
 
 	var flow = document.getElementById( 'checkflow-flow' );
-	var layoutInput = document.getElementById( 'checkflow-flow-layout' );
-	if ( ! flow || ! layoutInput ) {
+	if ( ! flow ) {
 		return;
 	}
 
@@ -19,12 +18,33 @@
 	var i18n = ( window.CheckflowFlow && CheckflowFlow.i18n ) || {};
 	var nodeW = 216;
 	var nodeH = 88;
-			var gapX = 48;
+	var gapX = 48;
 	var gapY = 48;
 	var padX = 28;
 	var padY = 30;
+	// A link keeps this much space from a card: no line starts on a card it
+	// does not belong to, and no card hides part of a line. Every link test
+	// below uses this one number.
+	var CLEARANCE = 14;
+	// The arrowhead stops this far outside the card it points at.
+	var ARROW_GAP = 6;
+	// A branch number or a label sits this far from a card, so the text stays
+	// readable. This is a label rule, not a link rule.
+	var LABEL_GAP = 6;
+	// The room a bow out of a column needs past the card: the number sits
+	// 16 px beside the arc in its own 20 px box, and the label margins add
+	// 20 px, so 46 px holds the arc and the number. The sheet ends the same
+	// distance past the last card.
+	var BOW_ROOM = 46;
+	// A bow is a cubic whose two control points sit `out` px past the card;
+	// at its widest point it reaches 3/4 of that distance.
+	var BOW_SPREAD = 0.75;
+	// A line keeps this far from the sheet edge, so the edge does not cut it.
+	var EDGE_GAP = 8;
+	// The canvas leaves this much after a label: the 8 px noteLabel() adds and
+	// the 12 px the box keeps past it. A label never reaches past the sheet.
+	var LABEL_EDGE = 20;
 
-	var layout = readLayout();
 	var nodes = [];
 	var journey = { list: [], orphans: [], start: null };
 	var ghost = null;
@@ -34,22 +54,11 @@
 	var lastDrag = 0;
 	var choice = null;
 	var labelBounds = { x: 0, y: 0 };
+	// The right edge of the sheet, so a label can stay inside it.
+	var sheetRight = 0;
 	// Boxes already taken by a label or a branch number, so two of them never
 	// land on each other.
 	var labelSpots = [];
-
-	function readLayout() {
-		try {
-			var parsed = JSON.parse( layoutInput.value || '{}' );
-			return parsed && 'object' === typeof parsed && ! Array.isArray( parsed ) ? parsed : {};
-		} catch ( error ) {
-			return {};
-		}
-	}
-
-	function writeLayout() {
-		layoutInput.value = JSON.stringify( layout );
-	}
 
 	function cards() {
 		return Array.prototype.slice.call( document.querySelectorAll( '#checkflow-steps > .checkflow-step' ) );
@@ -137,9 +146,12 @@
 
 		walked.forEach( function ( node, index ) {
 			node.order = index + 1;
+			node.slot = index;
 		} );
-		orphans.forEach( function ( node ) {
+		// Orphans go after the last step, with one empty slot between.
+		orphans.forEach( function ( node, index ) {
 			node.orphan = true;
+			node.slot = walked.length + 1 + index;
 		} );
 		journey = { list: walked, orphans: orphans, start: start };
 
@@ -193,31 +205,10 @@
 			rowH = Math.max( rowH, nodeHeight( node ) );
 		} );
 
-		nodes.forEach( function ( node ) {
-			var stored = layout[ node.id ];
-			if ( stored && 'number' === typeof stored.x ) {
-				node.position = { x: stored.x, y: stored.y };
-				return;
-			}
-			// Orphans go after the last step, with one empty slot between.
-			var slot = node.orphan ? walked.length + 1 + orphans.indexOf( node ) : node.order - 1;
-			node.position = autoPosition( slot, rowH );
-		} );
-
-		// A saved layout was written for the card heights of its day: a rule
-		// added later makes a card taller, and a card saved under it then sits
-		// inside it. A layout that no longer fits is dropped, and the journey
-		// layout is used, which starts every row below the tallest card above.
-		if ( layoutClashes() ) {
-			layout = {};
-			if ( layoutInput ) {
-				layoutInput.value = '{}';
-			}
-			nodes.forEach( function ( node ) {
-				var slot = node.orphan ? walked.length + 1 + orphans.indexOf( node ) : node.order - 1;
-				node.position = autoPosition( slot, rowH );
-			} );
-		}
+		// The diagram has one layout: the journey order. A card position stored
+		// by an older version is never used, so every funnel opens the same way
+		// and no card stays spread far from the step it belongs to.
+		placeCards( nodes, rowH );
 
 		// A walk that stops needs a visible stop: the card's route line alone
 		// reads like missing information. The last reached step, and a step set
@@ -315,6 +306,23 @@
 		return String( pattern ).replace( '%s', value ).replace( '%d', value );
 	}
 
+	// Fill numbered placeholders (%1$s, %2$s) for a sentence.
+	function say( pattern, values ) {
+		var text = String( pattern );
+		values.forEach( function ( value, index ) {
+			text = text.replace( '%' + ( index + 1 ) + '$s', value );
+		} );
+		return text;
+	}
+
+	// A step as a screen reader hears it: the number and title its card is
+	// announced with.
+	function spokenStep( node ) {
+		return String( i18n.srStep || 'Step %1$s “%2$s”' )
+			.replace( '%1$s', String( node.order || node.slot + 1 ) )
+			.replace( '%2$s', node.title );
+	}
+
 	// Where a step sends the shopper, in plain words.
 	function routeText( node ) {
 		if ( node.orphan ) {
@@ -360,24 +368,16 @@
 		return 'If ' + label + ' ' + op + ( val ? ' ' + val : '' );
 	}
 
-	// True when two cards overlap, or sit closer than one gap apart.
-	function layoutClashes() {
-		for ( var i = 0; i < nodes.length; i++ ) {
-			for ( var j = i + 1; j < nodes.length; j++ ) {
-				var a = nodes[ i ];
-				var b = nodes[ j ];
-				var apartX = a.position.x + nodeW + gapX <= b.position.x || b.position.x + nodeW + gapX <= a.position.x;
-				var apartY = a.position.y + nodeHeight( a ) + gapY <= b.position.y || b.position.y + nodeHeight( b ) + gapY <= a.position.y;
-				if ( ! apartX && ! apartY ) {
-					return true;
-				}
-			}
-		}
-		return false;
+	// Place every card in its journey slot: left to right along a row, then the
+	// next row down.
+	function placeCards( all, rowH ) {
+		all.forEach( function ( node ) {
+			node.position = autoPosition( node.slot, rowH );
+		} );
 	}
 
 	function autoPosition( index, rowH ) {
-		var width = flow.clientWidth || 900;
+		var width = flow.clientWidth;
 		// `padX` is the left and right gutter inside the canvas, not a box
 		// around it, so only one gutter comes off the width. Subtracting two
 		// dropped a column that still fitted and pushed the last card down.
@@ -523,8 +523,8 @@
 			return { x: geo.x2, y: geo.y2 };
 		}
 		return {
-			x: geo.x2 - ( dx / length ) * 6,
-			y: geo.y2 - ( dy / length ) * 6
+			x: geo.x2 - ( dx / length ) * ARROW_GAP,
+			y: geo.y2 - ( dy / length ) * ARROW_GAP
 		};
 	}
 
@@ -533,52 +533,85 @@
 		return 'M' + geo.x1 + ',' + geo.y1 + ' C' + geo.c1x + ',' + geo.c1y + ' ' + geo.c2x + ',' + geo.c2y + ' ' + end.x + ',' + end.y;
 	}
 
+	// The plain curve is the link unless another card sits on it. The two cards
+	// it joins never block it: the line starts and ends on their edges by
+	// design. A blocked link stays as short as it can, in this order: a dip
+	// under the two cards of one row, a line under the cards between them, the
+	// free band between two rows, and only then the way under the whole drawing.
+	//
+	// The caller needs more than the path text: the `is-back` class and the
+	// “Back to …” label belong to the line that was drawn. A fallback can take a
+	// shape the plain curve never had, so the plain curve is not a place to put
+	// a label. `geo` is the curve that was drawn, or null for a line that runs
+	// down and along; `mid` is a point on the drawn line either way; and `back`
+	// says the target sits behind the source.
 	function edgePath( from, to ) {
 		var geo = edgeGeometry( from, to );
-		// A link into another row can pass over a tall card in the row it
-		// leaves. When its curve is not clear, it runs under every card
-		// instead of behind one.
-		if ( curveClear( geo ) ) {
-			return pathFrom( geo );
+		// The shape changes with the pane width: one row bows under the cards,
+		// while a phone stacks the cards and the same link is a straight rise.
+		// The direction does not change, so it comes from the step order. A
+		// merchant who hears or reads “Back to …” must get it at every width.
+		var back = geo.back || ( from.order && to.order && to.order < from.order );
+		if ( curveClear( geo, from, to ) ) {
+			return drawnCurve( geo, back );
 		}
-		// A link along one row that a taller card blocks dips under the two
-		// cards it joins, inside the row, instead of travelling below the whole
-		// drawing and back up the same line.
-		if ( ! geo.back && Math.abs( to.position.y - from.position.y ) < 1 ) {
-			var dip = detourGeo( from, to, 1, 40, 32 );
-			// The two cards it joins are left out of the test: the line starts
-			// and ends on their edges by design.
-			if ( curveClear( dip, [ from, to ] ) ) {
-				return pathFrom( dip );
+		var sameRow = ! geo.back && Math.abs( to.position.y - from.position.y ) < 1;
+		if ( sameRow ) {
+			var dip = detourGeo( from, to, 40, 32 );
+			if ( curveClear( dip, from, to ) ) {
+				return drawnCurve( dip, back );
+			}
+			var short = shortUnderRoute( from, to );
+			if ( short ) {
+				return drawnLine( short, back );
 			}
 		}
-		// A link into a lower row can drop into the free band between the two
-		// rows instead of running below the whole drawing.
 		var gap = gapRoute( from, to );
 		if ( gap ) {
-			return gap;
+			return drawnLine( gap, back );
 		}
-		return underRoute( from, to, 0 ).d;
+		return drawnLine( underRoute( from, to, 0 ), back );
+	}
+
+	// Every link returns this shape: its path, the curve it drew (null for a
+	// line that runs down and along), a point on that line for a label, and
+	// whether it goes back. `edgePath()`, `skipPath()` and `branchRoute()` all
+	// use these two builders, so a caller never has to ask which shape it got.
+	function drawnCurve( geo, back ) {
+		return {
+			d: pathFrom( geo ),
+			geo: geo,
+			mid: edgeMidpoint( geo ),
+			back: Boolean( back )
+		};
+	}
+
+	function drawnLine( route, back ) {
+		return {
+			d: route.d,
+			geo: null,
+			mid: route.mid,
+			back: Boolean( back )
+		};
 	}
 
 	// A link that must stay clear of the cards between its ends bows around
-	// them: out of the side (+1 right, -1 left) when the cards sit in a
-	// column, under the row when they sit side by side.
-	function detourGeo( from, to, side, out, drop ) {
+	// them: out of the right side when the cards sit in a column, under them
+	// when they sit side by side.
+	function detourGeo( from, to, out, drop ) {
 		var fh = nodeHeight( from );
 		var th = nodeHeight( to );
-		var dx = ( to.position.x + nodeW / 2 ) - ( from.position.x + nodeW / 2 );
-		if ( Math.abs( dx ) < 1 ) {
+		if ( Math.abs( to.position.x - from.position.x ) < 1 ) {
 			var y1 = from.position.y + fh / 2;
 			var y2 = to.position.y + th / 2;
-			var px = side > 0 ? from.position.x + nodeW : from.position.x;
-			var qx = side > 0 ? to.position.x + nodeW : to.position.x;
+			var px = from.position.x + nodeW;
+			var qx = to.position.x + nodeW;
 			return {
 				x1: px,
 				y1: y1,
-				c1x: px + side * out,
+				c1x: px + out,
 				c1y: y1,
-				c2x: qx + side * out,
+				c2x: qx + out,
 				c2y: y2,
 				x2: qx,
 				y2: y2
@@ -600,54 +633,74 @@
 	}
 
 	// A skip bypass bows out below the row, and under the tallest card rather
-	// than the two it joins, so it does not cross a card in between.
-	function skipPath( from, to ) {
-		var geo = detourGeo( from, to, 1, 56, 44 );
-		if ( Math.abs( from.position.x - to.position.x ) < 1 || curveClear( geo ) ) {
-			return pathFrom( geo );
+	// than the two it joins, so it does not cross a card in between. A bow out
+	// of a column stops at the canvas edge, as a branch does: a bypass wider
+	// than the pane made a phone scroll sideways.
+	function skipPath( from, to, limit ) {
+		var column = Math.abs( from.position.x - to.position.x ) < 1;
+		var geo = detourGeo( from, to, column ? Math.min( 56, bowRoom( from, limit ) ) : 56, 44 );
+		if ( curveClear( geo, from, to ) ) {
+			return drawnCurve( geo );
 		}
-		return underRoute( from, to, 0 ).d;
+		var short = shortUnderRoute( from, to );
+		if ( short ) {
+			return drawnLine( short );
+		}
+		return drawnLine( underRoute( from, to, 0 ) );
+	}
+
+	// The widest bow a card may draw to the right inside the room the sheet
+	// leaves past it, less EDGE_GAP so the arc stays off the edge. A branch
+	// number does not need room here: noteSpot() keeps it inside the sheet.
+	function bowRoom( from, limit ) {
+		if ( ! limit ) {
+			return Infinity;
+		}
+		return Math.max( 16, ( limit - ( from.position.x + nodeW ) - EDGE_GAP ) / BOW_SPREAD );
 	}
 
 	// A branch that goes where the step already goes would lie on top of the
 	// route line, so it bows out. A branch that would run behind a card between
 	// its ends travels under the row instead, so its line and its number stay
 	// visible.
-	function branchRoute( from, to, index ) {
-		var base = to === successor( from ) ? detourGeo( from, to, 1, 40, 32 ) : edgeGeometry( from, to );
-		if ( curveClear( base ) ) {
-			return { geo: base };
+	function branchRoute( from, to, index, limit ) {
+		// A bow out of a column stays inside the room the sheet leaves, so the
+		// pane never scrolls sideways. A branch number that would pass the edge
+		// is moved left instead (see noteSpot).
+		var most = Math.abs( to.position.x - from.position.x ) < 1 ? bowRoom( from, limit ) : Infinity;
+		var base = to === successor( from ) ? detourGeo( from, to, Math.min( 40, most ), 32 ) : edgeGeometry( from, to );
+		if ( curveClear( base, from, to ) ) {
+			return drawnCurve( base );
 		}
-		var wide = detourGeo( from, to, 1, 96, 40 );
-		if ( curveClear( wide ) ) {
-			return { geo: wide };
+		var wide = detourGeo( from, to, Math.min( 96, most ), 40 );
+		if ( curveClear( wide, from, to ) ) {
+			return drawnCurve( wide );
 		}
 		// A second branch from the same step takes its own line down, so the
 		// two links and their numbers sit side by side.
-		return underRoute( from, to, 24, ( index || 0 ) * 16 );
+		var short = shortUnderRoute( from, to );
+		if ( short ) {
+			return drawnLine( short );
+		}
+		return drawnLine( underRoute( from, to, 24, ( index || 0 ) * 16 ) );
 	}
 
-	// A link that must cross the row runs straight down, along a floor below
-	// every card (not only the two it joins, so a tall card with rules does not
-	// sit on it) and up into the target's left edge. The corners are rounded.
-	function underRoute( from, to, extra, push ) {
-		var floor = 0;
-		nodes.forEach( function ( node ) {
-			floor = Math.max( floor, node.position.y + nodeHeight( node ) );
-		} );
-		floor += 44 + ( extra || 0 );
+	// A link that must cross a row runs straight down to a floor, along it and up
+	// into the target. The descent and the rise use a corridor with no card in
+	// it: between two rows a card of the lower row can sit under the source, so
+	// the nearest free gap beside the card is used instead. The last short step
+	// enters the target on the side the rise is on, so it never crosses it.
+	function underPath( from, to, floor, push ) {
 		var y1 = from.position.y + nodeHeight( from );
 		var y2 = to.position.y + nodeHeight( to ) / 2;
-		// Down and up must use a corridor with no card in it. Between two
-		// rows a card of the lower row can sit under the source, so a descent
-		// from the card's centre would run through it; the nearest free gap
-		// beside the card is used instead.
 		var down = corridor( from.position.x + nodeW + 24 + ( push || 0 ), y1, floor );
 		var up = corridor( to.position.x - 24, y2, floor );
-		// Enter the target on the side the rising line is on, so the last
-		// short step into the card never crosses it.
 		var endX = up > to.position.x + nodeW ? to.position.x + nodeW + 4 : to.position.x - 4;
 		return {
+			down: down,
+			up: up,
+			y1: y1,
+			y2: y2,
 			d: 'M' + down + ',' + y1 +
 				' L' + down + ',' + floor +
 				' L' + up + ',' + floor +
@@ -655,6 +708,39 @@
 				' L' + endX + ',' + y2,
 			mid: { x: ( down + up ) / 2, y: floor }
 		};
+	}
+
+	// The route under every card, below even a tall card with rules.
+	function underRoute( from, to, extra, push ) {
+		var floor = 0;
+		nodes.forEach( function ( node ) {
+			floor = Math.max( floor, node.position.y + nodeHeight( node ) );
+		} );
+		return underPath( from, to, floor + 44 + ( extra || 0 ), push );
+	}
+
+	// A same-row link blocked by a taller card between its ends runs under just
+	// those cards, not under the whole drawing. The floor is the tallest card
+	// between the two ends, plus a small drop, so the line stays short. Null when
+	// a part of that route is not clear, so the caller can go lower.
+	function shortUnderRoute( from, to ) {
+		var floor = from.position.y + nodeHeight( from );
+		nodes.forEach( function ( node ) {
+			if ( node.position.x + nodeW < from.position.x || node.position.x > to.position.x + nodeW ) {
+				return;
+			}
+			floor = Math.max( floor, node.position.y + nodeHeight( node ) );
+		} );
+		floor += 32;
+		var route = underPath( from, to, floor, 0 );
+		// The last short step into the target touches that card by design, so it
+		// is not tested.
+		if ( ! lineFree( route.down, route.y1, route.down, floor ) ||
+			! lineFree( route.down, floor, route.up, floor ) ||
+			! lineFree( route.up, floor, route.up, route.y2 ) ) {
+			return null;
+		}
+		return route;
 	}
 
 	// A link that enters a lower row drops into the free band between the two
@@ -686,34 +772,24 @@
 		var startX = from.position.x + nodeW / 2;
 		var endX = to.position.x + nodeW / 2;
 		var band = [ bandBottom - 12, ( bandTop + bandBottom ) / 2, bandTop + 12 ];
-		// The check keeps clear of the two cards it joins: a sample right at
-		// their edges reads their own margin as a block.
-		var inset = 22;
+		// The band keeps clear of the two cards it joins by leaving them out of
+		// the test, so the run can start and stop on their edges.
 		for ( var i = 0; i < band.length; i++ ) {
 			var y = band[ i ];
-			if ( ! horizontalFree( y, startX, endX ) ||
-				! verticalFree( startX, y1 + inset, y ) ||
-				! verticalFree( endX, y, y2 - inset ) ) {
+			if ( ! lineFree( startX, y1, startX, y, from, to ) ||
+				! lineFree( startX, y, endX, y, from, to ) ||
+				! lineFree( endX, y, endX, y2, from, to ) ) {
 				continue;
 			}
-			return 'M' + startX + ',' + y1 +
-				' L' + startX + ',' + y +
-				' L' + endX + ',' + y +
-				' L' + endX + ',' + ( y2 - 6 );
+			return {
+				d: 'M' + startX + ',' + y1 +
+					' L' + startX + ',' + y +
+					' L' + endX + ',' + y +
+					' L' + endX + ',' + ( y2 - ARROW_GAP ),
+				mid: { x: ( startX + endX ) / 2, y: y }
+			};
 		}
 		return null;
-	}
-
-	// True when the whole horizontal run at `y` clears every card.
-	function horizontalFree( y, x1, x2 ) {
-		var from = Math.min( x1, x2 );
-		var to = Math.max( x1, x2 );
-		for ( var x = from; x <= to; x += 16 ) {
-			if ( ! boxFree( x, y, 18, 18 ) ) {
-				return false;
-			}
-		}
-		return true;
 	}
 
 	// The vertical line nearest `preferred` that no card sits on, checked the
@@ -729,31 +805,50 @@
 		} );
 		for ( var i = 0; i < tries.length; i++ ) {
 			var x = tries[ i ];
-			if ( x >= 8 && verticalFree( x, Math.min( top, bottom ), Math.max( top, bottom ) ) ) {
+			if ( x >= 8 && lineFree( x, top, x, bottom ) ) {
 				return x;
 			}
 		}
 		return preferred;
 	}
 
-	function verticalFree( x, top, bottom ) {
-		for ( var y = top; y <= bottom; y += 16 ) {
-			if ( ! boxFree( x, y, 18, 18 ) ) {
+	// True when this point of a link keeps its distance from every card. The
+	// two cards a link joins are handed in and left out: the line starts and
+	// ends on their edges by design.
+	function pointClear( x, y, from, to ) {
+		return ! nodes.some( function ( node ) {
+			if ( node === from || node === to ) {
+				return false;
+			}
+			return x > node.position.x - CLEARANCE &&
+				x < node.position.x + nodeW + CLEARANCE &&
+				y > node.position.y - CLEARANCE &&
+				y < node.position.y + nodeHeight( node ) + CLEARANCE;
+		} );
+	}
+
+	// True when the straight line between two points keeps its distance from
+	// every card. A horizontal run and a vertical run are the same test.
+	function lineFree( x1, y1, x2, y2, from, to ) {
+		var steps = Math.max( 1, Math.ceil( Math.sqrt( ( x2 - x1 ) * ( x2 - x1 ) + ( y2 - y1 ) * ( y2 - y1 ) ) / CLEARANCE ) );
+		for ( var i = 0; i <= steps; i++ ) {
+			var t = i / steps;
+			if ( ! pointClear( x1 + ( x2 - x1 ) * t, y1 + ( y2 - y1 ) * t, from, to ) ) {
 				return false;
 			}
 		}
 		return true;
 	}
 
-	// True when the curve has no card under it, checked along its length. The
-	// cards in `ends` are left out, for a curve that starts and ends on them.
-	function curveClear( geo, ends ) {
+	// True when the curve keeps its distance from every card, checked along its
+	// length. The two cards it joins are always left out.
+	function curveClear( geo, from, to ) {
 		// Sampled closely: a wide curve can clip a card between two loose
 		// samples, and the card then hides part of the line.
 		var samples = 24;
 		for ( var i = 1; i < samples; i++ ) {
 			var point = pointOnEdge( geo, i / samples );
-			if ( ! boxFree( point.x, point.y, 14, 14, ends ) ) {
+			if ( ! pointClear( point.x, point.y, from, to ) ) {
 				return false;
 			}
 		}
@@ -761,20 +856,33 @@
 	}
 
 	// A point on the curve where a small label is clear of every card, so a
-	// branch number or a “Back to” line never lands on a box.
+	// branch number or a “Back to” line never lands on a box. A spot past the
+	// right edge is moved in first, and the moved spot is tested like any
+	// other.
 	function edgeSpot( geo, dx, w, h ) {
 		var tries = [ 0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.18, 0.82 ];
 		for ( var i = 0; i < tries.length; i++ ) {
 			var spot = pointOnEdge( geo, tries[ i ] );
-			spot.x += dx;
-			if ( boxFree( spot.x, spot.y, w, h ) && ! spotTaken( spot.x, spot.y, w, h ) ) {
-				noteSpot( spot, w, h );
-				return spot;
+			spot.x = fitX( spot.x + dx, w );
+			if ( spotFree( spot.x, spot.y, w, h ) ) {
+				return noteSpot( spot, w, h );
 			}
 		}
 		var mid = edgeMidpoint( geo );
-		mid.x += dx;
-		return freeSpot( mid, w, h );
+		return freeSpot( { x: mid.x + dx, y: mid.y }, w, h );
+	}
+
+	// The rightmost spot a label of width w may take: its margins stay inside
+	// the sheet, so a label near the right edge never widens the drawing past
+	// the pane.
+	function fitX( x, w ) {
+		return sheetRight ? Math.min( x, sheetRight - w / 2 - LABEL_EDGE ) : x;
+	}
+
+	// True when a label of this size at this place clears every card and every
+	// label already placed.
+	function spotFree( x, y, w, h ) {
+		return labelFree( x, y, w, h ) && ! spotTaken( x, y, w, h );
 	}
 
 	// A box already used by a label, or too close to one to read apart.
@@ -788,24 +896,31 @@
 		return false;
 	}
 
+	// Record a label's place, and hand the spot back to its caller.
 	function noteSpot( spot, w, h ) {
 		labelSpots.push( { x: spot.x, y: spot.y, w: w, h: h } );
 		noteLabel( spot, w, h );
+		return spot;
 	}
 
 	// The first spot on or near the line that clears every card and every other
 	// label: two branches can share one line, and their numbers then stacked.
+	// A spot moved in from the right edge is tested like any other, and the
+	// search steps left as well as up and down, so a label that cannot stay on
+	// its line still finds a clear place.
 	function freeSpot( point, w, h ) {
-		var tries = [ 0, -26, 26, -52, 52, -78, 78, -104, 104 ];
-		for ( var i = 0; i < tries.length; i++ ) {
-			var spot = { x: point.x, y: point.y + tries[ i ] };
-			if ( boxFree( spot.x, spot.y, w, h ) && ! spotTaken( spot.x, spot.y, w, h ) ) {
-				noteSpot( spot, w, h );
-				return spot;
+		var across = [ 0, -26, -52, -78, -104 ];
+		var along = [ 0, -26, 26, -52, 52, -78, 78, -104, 104 ];
+		var fitted = fitX( point.x, w );
+		for ( var i = 0; i < across.length; i++ ) {
+			for ( var j = 0; j < along.length; j++ ) {
+				var spot = { x: fitted + across[ i ], y: point.y + along[ j ] };
+				if ( spotFree( spot.x, spot.y, w, h ) ) {
+					return noteSpot( spot, w, h );
+				}
 			}
 		}
-		noteSpot( point, w, h );
-		return point;
+		return noteSpot( { x: fitted, y: point.y }, w, h );
 	}
 
 	function pointOnEdge( geo, t ) {
@@ -816,21 +931,17 @@
 		};
 	}
 
-	// True when a box around this point clears every card, except the cards in
-	// `skip` (the two a curve joins).
-	function boxFree( x, y, w, h, skip ) {
+	// True when a label of this size at this point clears every card.
+	function labelFree( x, y, w, h ) {
 		var left = x - w / 2;
 		var top = y - h / 2;
 		return ! nodes.some( function ( node ) {
-			if ( skip && skip.indexOf( node ) >= 0 ) {
-				return false;
-			}
 			var nTop = node.position.y;
 			var nBottom = nTop + nodeHeight( node );
-			return left < node.position.x + nodeW + 6 &&
-				left + w > node.position.x - 6 &&
-			top < nBottom + 6 &&
-				top + h > nTop - 6;
+			return left < node.position.x + nodeW + LABEL_GAP &&
+				left + w > node.position.x - LABEL_GAP &&
+				top < nBottom + LABEL_GAP &&
+				top + h > nTop - LABEL_GAP;
 		} );
 	}
 
@@ -851,6 +962,12 @@
 
 	function render() {
 		closeChoice();
+		// A closed flow tab has no width. A guess here would start the drawing
+		// wider than the pane, so the drawing waits: the tab asks for a
+		// refresh when it opens, and that render measures the real width.
+		if ( ! flow.clientWidth ) {
+			return;
+		}
 		readModel();
 		flow.innerHTML = '';
 		svgEl = null;
@@ -867,22 +984,28 @@
 		// The drawing is as big as its cards, not a fixed sheet: a wider
 		// viewBox than the cards need made a phone scale the whole diagram
 		// down, and 13 px text became 6 px. The canvas scrolls instead.
-		var maxX = padX + nodeW + padX;
+		// The sheet is as wide as its cards plus one room value: the gutter,
+		// then the space a bow out of the last card may use. A narrower pane
+		// stops the sheet at its edge, so the pane never scrolls, but the sheet
+		// keeps the width of one card even on a very narrow phone.
+		var cardRight = padX + nodeW;
 		var maxY = padY + nodeH + padY;
 		nodes.forEach( function ( node ) {
-			maxX = Math.max( maxX, node.position.x + nodeW + padX );
+			cardRight = Math.max( cardRight, node.position.x + nodeW );
 			maxY = Math.max( maxY, node.position.y + nodeHeight( node ) + padY );
 			if ( node.endMark ) {
-				maxX = Math.max( maxX, node.endMark.x + node.endMark.w + padX );
+				cardRight = Math.max( cardRight, node.endMark.x + node.endMark.w );
 				maxY = Math.max( maxY, node.endMark.y + node.endMark.h + padY );
 			}
 		} );
 		// Back links and skip lines loop below their row; leave room for the
 		// curve and its arrow.
 		maxY += 70;
-		// A detour can bow out past the last card, so the drawing keeps a
-		// margin for it instead of clipping the arc.
-		maxX += 40;
+		var maxX = cardRight + padX + BOW_ROOM;
+		if ( flow.clientWidth ) {
+			maxX = Math.max( cardRight + padX, Math.min( maxX, flow.clientWidth ) );
+		}
+		sheetRight = maxX;
 
 		labelBounds = { x: 0, y: 0 };
 		labelSpots = [];
@@ -905,6 +1028,11 @@
 		var implicit = el( 'g', { class: 'checkflow-flow__edges checkflow-flow__edges--implicit' } );
 
 		var skips = el( 'g', { class: 'checkflow-flow__edges checkflow-flow__edges--skip' } );
+
+		// The same connections in words. The drawing is a picture to a screen
+		// reader: its lines, branch numbers and back labels are not read, so the
+		// journey is listed after it.
+		var connections = [];
 
 		nodes.forEach( function ( node, index ) {
 			// An unreached step draws nothing leaving it: that link never runs.
@@ -930,20 +1058,24 @@
 				}
 				if ( previous && target && target !== previous && target !== node ) {
 					var skipLine = el( 'path', {
-						d: skipPath( previous, target ),
+						d: skipPath( previous, target, maxX ).d,
 						class: 'checkflow-flow__edge is-skip',
 						'marker-end': 'url(#checkflow-flow-arrow-branch)'
 					} );
 					skipLine.setAttribute( 'data-kind', 'skip' );
 					skips.appendChild( skipLine );
+					connections.push( say( i18n.srSkip || '%1$s skips to %2$s when its skip rule matches.', [
+						spokenStep( previous ),
+						spokenStep( target )
+					] ) );
 				}
 			}
 
 			if ( target && target !== node ) {
-				var geo = edgeGeometry( node, target );
+				var drawn = edgePath( node, target );
 				var path = el( 'path', {
-					d: edgePath( node, target ),
-					class: 'checkflow-flow__edge' + ( node.next ? '' : ' is-implicit' ) + ( geo.back ? ' is-back' : '' ),
+					d: drawn.d,
+					class: 'checkflow-flow__edge' + ( node.next ? '' : ' is-implicit' ) + ( drawn.back ? ' is-back' : '' ),
 					'marker-end': 'url(#checkflow-flow-arrow)'
 				} );
 				if ( node.next ) {
@@ -955,11 +1087,20 @@
 					implicit.appendChild( path );
 				}
 
+				// A back link and a link to the step after it in the list read the
+				// same in the drawing, so the spoken line says which one it is.
+				var linkText = drawn.back ? i18n.srBack || '%1$s goes back to %2$s.' :
+					( node.next ? i18n.srGoesTo || '%1$s goes to %2$s.' : i18n.srFollows || '%1$s is followed by %2$s.' );
+				connections.push( say( linkText, [ spokenStep( node ), spokenStep( target ) ] ) );
+
 				// A line that runs back under the row would otherwise only say
 				// “these two are connected”; the label says which way it goes.
-				if ( geo.back ) {
+				if ( drawn.back ) {
 					var backText = fill( i18n.backTo || 'Back to %s', target.title );
-					var spot = edgeSpot( geo, 0, Math.max( 40, backText.length * 6 ), 16 );
+					var backWidth = Math.max( 40, backText.length * 6 );
+					// The label sits on the drawn line. A line that runs down and
+					// along has no curve, so its own middle is used.
+					var spot = drawn.geo ? edgeSpot( drawn.geo, 0, backWidth, 16 ) : freeSpot( drawn.mid, backWidth, 16 );
 					( node.next ? edges : implicit ).appendChild(
 						label( spot.x, spot.y + 14, backText, 'checkflow-flow__edge-label is-back' )
 					);
@@ -970,15 +1111,15 @@
 				return;
 			}
 
-							node.branches.forEach( function ( branch ) {
-					var branchTarget = byKey( branch.redirect );
-					if ( ! branchTarget ) {
-						return;
-					}
-					var branchRouteOut = branchRoute( node, branchTarget, branch.index );
-					var branchGeo = branchRouteOut.geo || null;
-					var branchPath = el( 'path', {
-						d: branchGeo ? pathFrom( branchGeo ) : branchRouteOut.d,
+			node.branches.forEach( function ( branch ) {
+				var branchTarget = byKey( branch.redirect );
+				if ( ! branchTarget ) {
+					return;
+				}
+				var branchRun = branchRoute( node, branchTarget, branch.index, maxX );
+				var branchGeo = branchRun.geo;
+				var branchPath = el( 'path', {
+					d: branchRun.d,
 					class: 'checkflow-flow__edge is-branch',
 					'marker-end': 'url(#checkflow-flow-arrow-branch)'
 				} );
@@ -994,7 +1135,7 @@
 				// A branch between two cards in one column shares the mouse line
 				// with the step's own route, so its number sits beside it.
 				var upright = branchGeo ? Math.abs( branchGeo.x2 - branchGeo.x1 ) < 1 : false;
-				var branchMid = branchGeo ? edgeSpot( branchGeo, upright ? 16 : 0, 20, 20 ) : freeSpot( branchRouteOut.mid, 20, 20 );
+				var branchMid = branchGeo ? edgeSpot( branchGeo, upright ? 16 : 0, 20, 20 ) : freeSpot( branchRun.mid, 20, 20 );
 				var badge = el( 'g', {
 					class: 'checkflow-flow__branch-mark',
 					transform: 'translate(' + branchMid.x + ',' + branchMid.y + ')'
@@ -1006,6 +1147,11 @@
 					( branch.hook ? '\n' + branch.method + ' ' + branch.hook : '' );
 				badge.appendChild( tip );
 				branches.appendChild( badge );
+				connections.push( say( i18n.srBranch || 'Branch %1$s: %2$s goes to %3$s.', [
+					String( branch.number || branch.index + 1 ),
+					spokenStep( node ),
+					spokenStep( branchTarget )
+				] ) );
 			} );
 		} );
 
@@ -1107,8 +1253,10 @@
 		}
 
 		// Labels drawn beside a link can reach past the last card, so the box
-		// is sized once everything is placed.
-		var boxW = Math.max( maxX, labelBounds.x + padX );
+		// is sized once everything is placed. A label keeps its own 8 px gap
+		// plus 12 px of canvas; adding the full card gutter here again made
+		// the sheet wider than the pane.
+		var boxW = Math.max( maxX, labelBounds.x + 12 );
 		var boxH = Math.max( maxY, labelBounds.y + padY );
 		svgEl.setAttribute( 'viewBox', '0 0 ' + boxW + ' ' + boxH );
 		// The drawing keeps its natural size at every width: shrinking it to a
@@ -1120,6 +1268,25 @@
 		svgEl.style.height = Math.max( 220, boxH ) + 'px';
 
 		flow.appendChild( svgEl );
+
+		// The connections in words, read out after the cards. `screen-reader-text`
+		// is the WordPress admin class that hides text on screen only.
+		if ( connections.length ) {
+			var spokenBox = document.createElement( 'div' );
+			spokenBox.className = 'checkflow-flow__spoken screen-reader-text';
+			var spokenTitle = document.createElement( 'p' );
+			spokenTitle.textContent = i18n.srTitle || 'How the steps connect';
+			spokenBox.appendChild( spokenTitle );
+			var spokenList = document.createElement( 'ul' );
+			connections.forEach( function ( text ) {
+				var item = document.createElement( 'li' );
+				item.textContent = text;
+				spokenList.appendChild( item );
+			} );
+			spokenBox.appendChild( spokenList );
+			flow.appendChild( spokenBox );
+		}
+
 		renderKey();
 	}
 
@@ -1462,8 +1629,6 @@
 		// The canvas is the journey, so a drop places the card in the step order
 		// rather than at a free spot; the drawing lays itself out from the order
 		// and the list decides every route that follows the card.
-		layout = {};
-		writeLayout();
 		drag = null;
 		lastDrag = Date.now();
 		if ( reorderAfterDrop( dropped ) ) {
@@ -1694,8 +1859,6 @@
 		event.preventDefault();
 		var action = button.getAttribute( 'data-flow-action' );
 		if ( 'layout' === action ) {
-			layout = {};
-			writeLayout();
 			render();
 		}
 		if ( 'add' === action ) {
@@ -1708,10 +1871,7 @@
 
 	// The list can clear or rewrite the saved positions when its order changes,
 	// so the diagram reads the field again before it draws.
-	document.addEventListener( 'checkflow:steps-changed', function () {
-		layout = readLayout();
-		render();
-	} );
+	document.addEventListener( 'checkflow:steps-changed', render );
 	document.addEventListener( 'checkflow:flow-refresh', render );
 	document.addEventListener( 'input', function ( event ) {
 		if ( ! event.target.name || ! event.target.closest ) {

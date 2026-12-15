@@ -3,8 +3,8 @@ Contributors: virtualwave
 Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
+Stable tag: 0.10.101
 Requires PHP: 7.4
-Stable tag: 0.10.79
 License: GPLv2 or later
 
 Design customer journeys across cart, checkout and thank-you, A/B test every step, gate checkout behind phone/JWT/SSO login, and conditionally control fields, shipping and payment gateways.
@@ -73,7 +73,62 @@ Checkflow stores an anonymous visitor identifier, funnel and variant assignments
 
 == Changelog ==
 
-= 0.10.79 =
+= 0.10.101 =
+* Fix: the link choice box in the flow diagram now wraps a long step title inside its buttons instead of running past the box.
+
+= 0.10.100 =
+* Fix: a label or branch number moved in from the right edge is now tested again, and the search keeps looking left, up and down when the new spot is on a card or another label.
+
+= 0.10.99 =
+* Fix: a branch bow out of a column now uses the room the sheet leaves instead of reserving that room twice, so the branch bows out again on a phone. The pane still does not scroll.
+
+= 0.10.98 =
+* Fix: the flow diagram no longer draws itself at a guessed 900 px width while its tab is closed. It is drawn when the flow tab opens, at the real width of the pane.
+
+= 0.10.97 =
+* Change: the three link functions in the flow drawing now return the same object, so a branch, a skip and a normal link are drawn and labelled the same way. No visible change.
+
+= 0.10.96 =
+* Change: the flow drawing now sizes itself from one room value. The width past the last card, the narrow-pane fallback and the branch bow limit all read the same constant, and a label or branch number near the right edge is kept inside the sheet, so neither can push the drawing past the pane.
+
+= 0.10.94 =
+* Fix: a skip line that bows out of a column no longer runs past the pane. The bypass uses the same canvas cap as a branch bow, so a phone shows the whole line and the pane does not scroll sideways.
+
+= 0.10.93 =
+* Fix: a branch in a column no longer pushes the flow drawing wider than its pane. The bow keeps its number inside the sheet, and a label now adds one canvas gap instead of two, so the diagram stops scrolling sideways on a phone.
+
+= 0.10.92 =
+* Fix: a link that goes back to an earlier step gets its “Back to …” label, its back-link style and its “goes back to” line in the screen-reader list at every pane width. On a phone the cards stack, so the same link was drawn as a straight rise and lost all three. The direction now comes from the step order, not from the shape of the line.
+
+= 0.10.91 =
+* Accessibility: the flow diagram now lists how the steps connect, in text for screen readers: which step goes to which, which step follows the list, a link that goes back, a skip line, and each branch number with the step it goes to. The cards were already announced; the lines, the branch numbers and the back labels were not.
+
+= 0.10.90 =
+* Test: the three Node flow checks share one reader for the functions in flow.js. A function with an apostrophe or a brace in a comment no longer breaks the layout and text checks, because the reader skips comments and strings.
+
+* Fix: the flow diagram's “Back to …” label and its back-link class now follow the line that was drawn. A back link that had to fall back to a line under the cards put its label on the curve that was refused, so the label could float on an empty spot. The label sits on the drawn line now, and the plain curve is no longer worked out twice.
+
+= 0.10.89 =
+* Change: the flow diagram's link code uses one clearance rule of 14 px in place of four different numbers: a 6 px margin around a card, a 14 px box, an 18 px box and a 22 px inset. A link keeps the same distance from every card it does not join, so one number decides its route, and a label has its own named gap. The drawing is the same: the main, branch and tall funnels show the same lines at desktop and phone width.
+
+= 0.10.88 =
+* Change: the flow diagram's link code is shorter and states its rule in one place. The clearance test takes the two cards a link joins, so no caller can forget to leave them out. The route under the cards is built once. The drawing is unchanged.
+* Test: the flow link check now draws every link of 14 layouts — rows, columns, a wrap to the next row, tall cards, an unreached card, branches, a skip and a back link — and samples each line. It fails if a line starts away from the card it leaves, ends away from the card it points to, or passes over another card.
+
+= 0.10.87 =
+* Change: removed the hidden diagram position field and the code that saved it. The flow diagram lays its cards out from the journey order, so the field was never used. A funnel that still holds old positions keeps them as an unused setting, and the diagram ignores them.
+
+= 0.10.86 =
+* Test: a Node check draws a short link between two cards on one row, and between two cards in one column, and fails if the line is not straight. It also checks that a taller card between two cards still makes the link run under it. The bug that this guards is in the 0.10.84 notes.
+
+= 0.10.85 =
+* Fix: the flow diagram ignores the card positions stored by an older version and lays every funnel out the same way. Dragging a card reorders the steps now and never stores a position, so an old saved layout only spread its cards far apart, and the same funnel looked different from the next.
+
+= 0.10.84 =
+* Fix: the flow diagram draws a link between two cards on one row as a short line between them, instead of looping under the row. The straight line was always refused for touching the two cards it joins, so every normal link took the long detour and the port dot on each card looked like a line to nowhere. Funnels with a saved layout and wider gaps drew the short line, which is why the same diagram looked different in different funnels.
+
+= 0.10.80 =
+* Change: the flow diagram places its cards and routes its links with fewer rules and no repeated code. The drawing is the same: a saved layout that no longer fits is still dropped, and a blocked link still takes the shortest clear line.
 * Fix: a link between two cards of one row that a taller card blocks now dips under those two cards inside the row, instead of running down below the whole drawing and back up the same line. A curve that starts and ends on two cards leaves those two cards out of its clearance test, so a short clear path is no longer refused for touching the cards it joins.
 * Fix: a drop that would leave a step out of the journey is refused, and the reorder notice says which step would be lost. Dropping a card in front of the start step cut the walk there, so every step after it showed as not reached; the journey list now keeps its order. The arrow buttons and a dragged row are refused the same way, and a refused drop on the diagram puts the card back.
 * Fix: a link into the next row takes the short way through the gap between the rows when that gap is clear, instead of running down under every card and around the edge of the drawing. A link with no clear line still travels under the cards.

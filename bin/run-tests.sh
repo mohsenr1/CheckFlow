@@ -76,13 +76,27 @@ echo "Running flow text checks…"
 node "$PLUGIN_DIR/tests/flow-text.js"
 text_status=$?
 
-# Card placement is checked the same way: two cards never overlap, and a saved
-# layout that no longer fits is dropped.
+# Card placement is checked the same way: the journey layout keeps every card
+# clear of every other card at every pane width.
 echo
 echo "Running flow layout checks…"
 node "$PLUGIN_DIR/tests/flow-layout.js"
 layout_status=$?
 
-if [ "$harness_status" -ne 0 ] || [ "$text_status" -ne 0 ] || [ "$layout_status" -ne 0 ]; then
+# A link between two cards that sit next to each other is a short straight
+# line, not the long detour under the row.
+echo
+echo "Running flow link checks…"
+node "$PLUGIN_DIR/tests/flow-links.js"
+link_status=$?
+
+# Touch handling on a phone: a card and its port keep touch-action none, while
+# the drawing keeps pan-x pan-y so the canvas can still be panned.
+echo
+echo "Running flow touch checks…"
+node "$PLUGIN_DIR/tests/flow-touch.js"
+touch_status=$?
+
+if [ "$harness_status" -ne 0 ] || [ "$text_status" -ne 0 ] || [ "$layout_status" -ne 0 ] || [ "$link_status" -ne 0 ] || [ "$touch_status" -ne 0 ]; then
 	exit 1
 fi

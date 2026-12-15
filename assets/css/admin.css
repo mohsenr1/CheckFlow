@@ -1062,12 +1062,19 @@
 	margin: 0;
 	font-size: 12px;
 	color: #475467;
+	overflow-wrap: anywhere;
 }
 
+/* A skipped step can have a long title: let the choice wrap it instead of
+   letting the nowrap admin button run past the box. */
 .checkflow-flow__choice .button {
 	width: 100%;
+	min-width: 0;
+	height: auto;
 	justify-content: center;
 	text-align: center;
+	white-space: normal;
+	overflow-wrap: anywhere;
 }
 
 .checkflow-flow__ghost {

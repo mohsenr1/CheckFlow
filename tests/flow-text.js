@@ -12,57 +12,13 @@
 
 'use strict';
 
-const fs = require( 'fs' );
-const path = require( 'path' );
-
-// CHECKFLOW_FLOW points the check at another copy, so a broken copy can be
-// tried without touching the real file.
-const SOURCE = process.env.CHECKFLOW_FLOW || path.join( __dirname, '..', 'assets', 'js', 'flow.js' );
-
-/**
- * Return the source of a named function, from its `function` keyword to the
- * brace that closes it.
- *
- * @param {string} source Full file text.
- * @param {string} name   Function name.
- * @return {string} Function source.
- */
-function functionSource( source, name ) {
-	const start = source.indexOf( 'function ' + name + '(' );
-	if ( start < 0 ) {
-		throw new Error( 'function ' + name + '() not found in flow.js' );
-	}
-	let depth = 0;
-	let quote = '';
-	for ( let i = source.indexOf( '{', start ); i < source.length; i++ ) {
-		const ch = source[ i ];
-		if ( quote ) {
-			if ( ch === '\\' ) {
-				i++;
-			} else if ( ch === quote ) {
-				quote = '';
-			}
-			continue;
-		}
-		if ( ch === '"' || ch === "'" ) {
-			quote = ch;
-		} else if ( ch === '{' ) {
-			depth++;
-		} else if ( ch === '}' ) {
-			depth--;
-			if ( depth === 0 ) {
-				return source.slice( start, i + 1 );
-			}
-		}
-	}
-	throw new Error( 'function ' + name + '() has no closing brace' );
-}
-
-const source = fs.readFileSync( SOURCE, 'utf8' );
+// The reader that finds a function in flow.js is shared with the other flow
+// checks, so one rule serves all three.
+const flowSource = require( './flow-source' );
 
 /* eslint-disable no-new-func */
-const repeat = new Function( 'return (' + functionSource( source, 'repeat' ) + ')' )();
-const wrapText = new Function( 'repeat', 'return (' + functionSource( source, 'wrapText' ) + ')' )( repeat );
+const repeat = new Function( 'return (' + flowSource.functionSource( 'repeat' ) + ')' )();
+const wrapText = new Function( 'repeat', 'return (' + flowSource.functionSource( 'wrapText' ) + ')' )( repeat );
 /* eslint-enable no-new-func */
 
 const results = [];

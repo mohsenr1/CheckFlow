@@ -1626,3 +1626,603 @@ regression fails in `bin/run-tests.sh` without a browser.
 
 Run against a copy of `flow.js` with the row pitch or the overlap test broken,
 the check fails (4 and 5 tests) as it should.
+## 48. 0.10.84 — a short link between two cards is a short line
+
+A fresh funnel without a saved layout drew every link as a U-shaped line under
+the row, while a funnel with a saved layout and wider gaps drew straight lines.
+The port dot on each card then looked like a line attached to nothing.
+
+### Cause
+
+`edgePath()` tested the plain curve with `curveClear( geo )` and no `ends`.
+The test walks the curve and rejects a point when a card is within 6 px of the
+sample box. The first and last samples sit a few pixels from the source and
+target edges, so they always hit the two cards the link joins. A short link was
+therefore always blocked and fell back to `detourGeo()`, which bows under the
+row. A saved layout with a gap wider than about 310 px passed the test, so the
+same funnel looked different after cards were moved.
+
+### What changed
+
+* `edgePath()` tests the plain curve with `curveClear( geo, [ from, to ] )`, so
+  the two cards the link joins are left out of the test, as §46 already did for
+  the dip.
+* `branchRoute()` and `skipPath()` pass the same two cards to `curveClear()`,
+  so a branch or skip that starts and ends on two cards is judged on the cards
+  between them.
+* Every other card stays in the test, so a curve that would cross a card in
+  between still takes the detour.
+## 49. 0.10.85 — old card positions no longer change a funnel
+
+The links were fixed, but two funnels with the same steps still looked unlike
+each other: one kept card positions saved before the fix, where the cards were
+dragged wide apart to make the U-shaped links readable. Those gaps drew long
+straight links, a fresh funnel drew short ones, and the drawing grew wide
+enough to scroll on desktop.
+
+Dragging a card already reorders the steps and clears the stored positions
+(§45 and the 0.10.80 notes), so nothing in the current version writes a
+position. Every stored position is a leftover.
+
+### What changed
+
+* `placeCards()` places every card from the journey order, and `flow.js` no
+  longer reads or writes the layout field. A funnel with stored positions and a
+  fresh funnel now draw the same diagram.
+* `readLayout()`, `writeLayout()`, `legacyLayout()` and `layoutClashes()` are
+  gone with the stored positions they served. A drop still reorders the steps,
+  and Auto-arrange still redraws the journey layout.
+* The editor sends the layout field empty, so the next save of a funnel clears
+  the positions stored in it. An older funnel that is never opened keeps its
+  stored positions, and the diagram ignores them.
+* `tests/flow-layout.js` now checks `autoPosition()` alone: 1 to 9 cards at six
+  widths, every third card tall, with no overlap and no negative position, plus
+  the row pitch, four cards on a desktop row and one card per phone row.
+## 50. 0.10.86 — a Node check for the short link
+
+§48 fixed the short link in the browser and checked it by hand. Nothing in
+`bin/run-tests.sh` ran `edgePath()`, so the same fallback could come back
+without a failing test.
+
+`tests/flow-links.js` reads `assets/js/flow.js` and runs the real link functions
+(`edgePath()`, `edgeGeometry()`, `pathFrom()`, `curveClear()` and the routes
+they use) with a plain card list:
+
+* Two cards one row apart and two cards one column apart must each draw one
+  curve between the cards: four points, one shared axis, and no `L` step. The
+  old bug drew the U-shaped path under the row instead.
+* The same short curve must pass `curveClear( geo, [ from, to ] )` and fail
+  `curveClear( geo )`. That is the rule the bug broke, checked on its own.
+* A taller card between the two ends must still put the link under that card,
+  below its bottom edge, so the fix cannot hide a line behind a card.
+* A wide gap between two cards is checked too, so the rule stays about the two
+  cards the link joins and not about how near they sit.
+
+Run against a copy of `flow.js` with the `[ from, to ]` argument removed from
+`edgePath()`, the check fails 3 of 5 tests and prints the old U-shaped path, so
+the bug cannot return quietly.
+## 51. 0.10.87 — the diagram position field is gone
+
+§49 stopped `flow.js` from reading or writing card positions, but the editor
+still printed a hidden `flow_layout` field, `save_funnel()` still parsed and
+stored it, and `admin.js` still wrote `{}` into it after a reorder or a removed
+step. Nothing used any of it.
+
+### What changed
+
+* The hidden `flow_layout` input is removed from `screen_editor()`.
+* `save_funnel()` no longer writes `settings['flow_layout']`, and
+  `parse_flow_layout()` is removed. `save_funnel()` still starts from the stored
+  settings and overwrites only the keys the screen renders, so a funnel that
+  already holds positions keeps them as an unused setting and the diagram
+  ignores them. No save drops them, and no save writes them either.
+* `admin.js` no longer clears the field after a reorder or a removed step, and
+  `clearFlowLayout()` is removed with it. The diagram already lays itself out
+  from the order, so there is nothing to clear.
+* `tests/harness.php` keeps its check that a stored setting the editor does not
+  render survives a save. That test still passes, now through the general
+  merge rule rather than a field-specific branch.
+## 52. 0.10.88 — the link rule lives in the function signatures
+
+A review of the §48 fix found the rule in comments and in an optional argument
+rather than in the code. Three edits make it harder to break and shorter to
+read, with the same drawing.
+
+### What changed
+
+* `curveClear( geo, from, to )` takes the two cards a link joins. The optional
+  `ends` array is gone, so no caller can test a link against its own two cards
+  by leaving an argument out. `boxFree( x, y, w, h, from, to )` takes the same
+  two cards instead of an array to scan.
+* `edgePath()` tests the same-row case once (`! geo.back` and one row), instead
+  of the same condition twice, and its comment now states the whole order: the
+  plain curve, a dip, a line under the cards between, the band between two
+  rows, then under everything.
+* `underPath( from, to, floor, push )` builds the down-along-up route once.
+  `underRoute()` picks the floor under every card and `shortUnderRoute()` picks
+  the floor under the cards between the ends and checks the corridors before it
+  returns the route.
+* `tests/flow-links.js` proves the endpoint rule with `boxFree()`: a point near
+  the start card is blocked on its own and clear once the two joined cards are
+  left out.
+
+Checked at 1440 px on the main checkout and the branch funnel: every path is
+byte-identical to §48 (`M244,67 C268,67 268,67 286,67` and the branch's
+`M136,164 C136,204 664,204 664,110`), and at 390 px the cards still stack with
+straight links.
+
+### The wider link rule
+
+`tests/flow-links.js` now draws every link of 14 layouts — rows, columns, a
+wrap to the next row, tall cards, an unreached card, two branches from one
+step, a branch down a column, a skip, a back link and a wide gap — and samples
+each path about every 6 px. It fails when a line starts more than 26 px from
+the card it leaves, ends more than 9 px from the card it points to, or passes
+over another card. The two cards a link joins are left out of the crossing
+test: the line starts and ends on them and the cards are painted over it, so
+nothing shows there. A control line drawn through a card proves the test can
+fail, and with the clearance test removed from `edgePath()` the sweep fails on
+the tall-card layout.
+
+### Still worth changing
+
+* `edgePath()` returns only the path text, so `render()` computes
+  `edgeGeometry()` a second time for the `is-back` class and the “Back to …”
+  label. When the path falls back to the band or the route under the drawing,
+  neither was drawn, so the label can sit on an invisible curve. Returning the
+  geometry that was drawn would fix it and halve the work.
+* Clearance is one named number now; the four sizes this section used to
+  list are replaced in §53.
+
+## 53. 0.10.89 — one clearance rule for every link
+
+The link code held four clearance numbers: a 6 px margin in `boxFree()`, a
+14 px box in `curveClear()`, an 18 px box in `lineFree()` and a 22 px inset in
+`gapRoute()`. Each was the same idea folded together with a different size, so
+a change to one left the others behind and no reader could say how close a
+link may pass.
+
+### What changed
+
+* `CLEARANCE = 14` is the space a link keeps from every card. `pointClear(
+  x, y, from, to )` is the one test: a point is blocked when it lies within
+  `CLEARANCE` of a card other than the two the link joins, which are handed in
+  and always left out.
+* `curveClear()` and `lineFree()` sample their line through `pointClear()`, so
+  a curve and a straight run use the same rule. `lineFree()` takes the same two
+  cards, and `gapRoute()` passes them, which replaces the 22 px inset: a band
+  run may start and stop on the edges of the two cards it joins.
+* `boxFree()` becomes `labelFree( x, y, w, h )` and serves labels only, with
+  `LABEL_GAP = 6`. `ARROW_GAP = 6` names the stop before the target card and is
+  used by `edgeEnd()` and the band route.
+* `tests/flow-links.js` reads `CLEARANCE` from the source and proves that a
+  point just inside it is blocked and a point just outside it is free.
+
+### Checked at both widths
+
+The drawing did not move. At 1440 px funnel 1 draws `M244,67 C268,67 268,67
+286,67` and `M508,67 C532,67 532,67 550,67`, funnel 1986 draws the same five
+lines including its branch `M136,164 C136,204 664,204 664,110`, and funnel
+1985 draws `M244,67 C268,67 268,67 286,67`. On a 390 px screen the cards stack
+and the links run straight down. On all six checks every line starts on the
+edge of its own card, and the nearest other card is 48 px away or more.
+
+### Still worth changing
+
+* `edgePath()` returned only the path text, so `render()` worked the plain
+  curve out a second time. §54 returns the drawn line instead.
+
+## 54. 0.10.90 — the back-link label sits on the line that was drawn
+
+`edgePath()` returned only the path text, so `render()` asked `edgeGeometry()`
+for the plain curve a second time. That curve is not always the one drawn: a
+back link whose bow is blocked falls back to the band between two rows or the
+route under the drawing. The `is-back` class and the “Back to …” label then
+described a curve that was never drawn, and the label could sit on an empty
+spot.
+
+### What changed
+
+* `edgePath()` returns `{ d, back, geo, mid }`. `geo` is the curve that was
+  drawn, or null when the line runs down and along; `mid` is a point on the
+  drawn line either way; `back` says the target sits behind the source.
+  `drawnCurve()` builds that record for a curve.
+* `gapRoute()` returns the same shape, so the band line carries its own middle.
+  `shortUnderRoute()` and `underRoute()` already carry one.
+* `render()` takes `drawn = edgePath( node, target )` once. The class comes from
+  `drawn.back` and the label from `edgeSpot( drawn.geo, … )` when a curve was
+  drawn, or `freeSpot( drawn.mid, … )` when it was not. The second
+  `edgeGeometry()` call is gone.
+* `tests/flow-links.js` adds a layout with a tall card between a back link's
+  ends, so the bow is refused and the link runs under the row, and proves the
+  reported point lies on the drawn path. A clear link must still report its
+  curve.
+
+### Checked
+
+At 1440 px the branch funnel draws the same lines as §53 — four links plus its
+end link — including the branch `M136,164 C136,204 664,204 664,110`, so the
+wider return value changed no drawing.
+
+No funnel on the test site had a back link, so a temporary draft funnel was
+built with three steps on one row and no card positions of its own. Its tall
+middle card blocks the back link's bow, so the link is drawn by the route under
+the drawing: `M796,104 L796,208 L268,208 L268,87 L248,87`, with `is-back` on
+the line. The “Back to Your cart” label sat at 532,208 — 0 px from that line,
+on its long run. The funnel was deleted after the check.
+
+The band route can never serve a back link: it needs the target's top to be
+below the source's bottom, and a back link is only drawn between two cards
+whose rows overlap. The route under the drawing is the fallback that matters,
+and `shortUnderRoute()` is only reached for a forward link on one row.
+
+## 55. 0.10.90 — one reader for the flow tests
+
+`tests/flow-links.js`, `tests/flow-layout.js` and `tests/flow-text.js` each
+held their own copy of the code that finds a function in `assets/js/flow.js`.
+The copy in the link check skipped comments; the other two did not, so a
+comment with an apostrophe (“the card's edge”) opened a string that never
+closed and the check failed with “has no closing brace”.
+
+### What changed
+
+* `tests/flow-source.js` is the one reader. It exposes `functionSource( name,
+  body )` and `constantValue( name )`, reads the file named by
+  `CHECKFLOW_FLOW`, and skips comments and strings while it counts braces.
+* The three checks require it, and their own copies are gone. The two that
+  could not read an apostrophe now use the same code as the one that could.
+* `tests/flow-links.js` checks the reader itself with a small function that
+  holds an apostrophe in a comment and a brace inside a string, so a later
+  change that loses the skip is caught.
+
+## 56. 0.10.91 — the flow diagram says how the steps connect
+
+The drawing keeps its routing in shapes: lines, branch-number badges and
+“Back to …” labels. A screen reader announced the cards and nothing else, so a
+merchant using one heard the steps but not their order, their branches or the
+step a line runs back to.
+
+### What changed
+
+* `render()` collects one spoken line per drawn connection as it draws it, from
+  the model it already has: “Step 1 ‘Your cart’ goes to Step 2 ‘Checkout’.” for
+  a saved next step, “… is followed by …” for a step with no saved next step,
+  “… goes back to …” when the line is drawn back, “Branch 1: … goes to …” for
+  each branch number, and “… skips to … when its skip rule matches.” for a
+  skip line. `say()` fills numbered placeholders and `spokenStep()` names a
+  step the same way its card is announced.
+* The lines sit in a hidden list after the canvas, under the heading “How the
+  steps connect”. It uses WordPress' `screen-reader-text` class, so it is
+  clipped to 1 px on screen and read in full by a screen reader.
+* Seven strings join `CheckflowFlow.i18n` in `screen_editor()`, each with a
+  translators comment for its placeholders.
+
+### Checked
+
+On the main checkout funnel at 1440 px the hidden list reads “Step 1 “Your
+cart” goes to Step 2 “Checkout”.” and “Step 2 “Checkout” goes to Step 3 “Thank
+you”.” On the branch funnel it adds “Branch 1: Step 1 “Your cart” goes to Step
+3 “An email offer”.” and the two “is followed by” lines. The box computes to
+`position: absolute`, 1 px square and clipped, so it stays out of sight while
+remaining in the page for a screen reader. No funnel on the test site had a
+back link or a skip line, so a temporary draft funnel was made with both: four
+steps on one row, a tall second card that blocks the back link's bow, and a
+skip rule on the third step. The hidden list read “Step 2 “Checkout with a long
+title that wraps over several lines so this card grows tall” skips to Step 4
+“Thank you” when its skip rule matches.” and “Step 4 “Thank you” goes back to
+Step 1 “Your cart”.” The funnel was deleted after the check.
+
+## 57. 0.10.92 — a back link is a back link at every width
+
+The back-link flag came from `edgeGeometry()`, which sets it only for two cards
+on one row with the target to the left. That is a desktop shape. On a phone the
+cards stack, so the same link is a straight rise up the column, the flag was
+false, and three things disappeared together: the “Back to …” label, the
+`is-back` class and the “goes back to” line in the hidden list. The journey
+still moved backwards; only the shape had changed.
+
+### What changed
+
+* `edgePath()` sets `back` from the step order: the target stands earlier in
+  the journey. It falls back to the same-row flag only when a card carries no
+  order, as in the Node checks. The same-row flag still decides the bow,
+  because that is about the shape of the line.
+* The label, the class and the spoken line keep reading `drawn.back`, so all
+  three now follow the journey at every width.
+* `tests/flow-links.js` gives each test card an `order` and adds a check that a
+  link up a column is still reported as a back link.
+
+### Checked
+
+Funnel 1984 (“Flow review check”) now has its last step point back to the
+“Newsletter signup” step; before this change that step ended the journey
+(`end-here`). At 1440 px the back line is `M772,229 C816,310 400,310 400,272`
+with `is-back`, and the “Back to Newsletter signup” label sits 0.8 px from it.
+On a 390 px screen the same link is `M136,1002 C136,958 136,958 136,920`, and
+the label sits 0.2 px from it at 136,958, in the gap between the two stacked
+cards. Both widths read “Step 7 “One-time upsell” goes back to Step 6
+“Newsletter signup”.” in the hidden list.
+
+## 58. Clearing the leftover flow_layout setting
+
+`flow_layout` stored flow-diagram card positions. The diagram ignores it now
+and lays its cards out from the journey order, so a funnel that still holds one
+carries dead data. Two small scripts remove it.
+
+* `bin/clear-flow-layout.php` does the work. It lists each funnel whose
+  settings still hold a `flow_layout` key, with the funnel id, name, status and
+  the value itself as JSON, so a cleared run can be undone from the output. It
+  prints every value before the first write. With `--apply` it removes that one
+  key through `Checkflow_Repository::update_settings()`; every other setting is
+  kept, and a second run changes nothing. It reads `apply` or `--apply` from the
+  arguments WP-CLI hands the file.
+* `bin/clear-flow-layout.sh` runs the PHP file on a Local site, where the PHP
+  CLI cannot start WordPress. It installs a temporary token-gated mu-plugin,
+  calls it once over HTTP and deletes the plugin on exit.
+
+On this Local site the shell runner needs no arguments:
+
+```
+bash bin/clear-flow-layout.sh            # list only, writes nothing
+bash bin/clear-flow-layout.sh --apply    # list, then clear
+```
+
+With WP-CLI, on any host that has it:
+
+```
+wp eval-file bin/clear-flow-layout.php             # list only
+wp eval-file bin/clear-flow-layout.php apply        # list, then clear
+wp eval-file bin/clear-flow-layout.php -- --apply  # the same, on WP-CLI 3.x
+```
+
+`apply` is a plain positional argument, which `eval-file` puts in `$args`. The
+`-- --apply` form needs a WP-CLI that reads `--` as “end of options”; 2.x treats
+`--apply` as an unknown parameter and stops. Both were run on WP-CLI 3.0.1.
+
+The shell runner takes the site URL first and reads `CHECKFLOW_WP_ROOT` for the
+site's `wp-content`, which defaults to
+`/c/Users/Mohsen/Local Sites/test-84/app/public`:
+`bash bin/clear-flow-layout.sh http://site.local --apply`.
+
+## 59. 0.10.93 — a branch stays inside the sheet
+
+A branch that leaves a column bows out to the right of the cards. On a phone
+the bow was 96 px, its number sat 16 px outside that, and the box then added 8 px
+for the number's edge and a full `padX` (28 px) of canvas, so the drawing came
+out at 378 px in a 305 px pane and the pane scrolled sideways.
+
+### What changed
+
+* A branch bow in a column is capped by the room the canvas has. The number sits
+  16 px beside the arc and the box ends 30 px past the number, so the cap is
+  `( limit − card right edge − 46 ) / 0.75`. A bow that cannot clear the cards at
+  that width falls back to the under route, which runs beside them.
+* The box stops growing at the canvas edge, but never below one card's width, so
+  a narrow pane gets a smaller sheet instead of a scrollbar.
+* A label now adds 12 px of canvas, not another full card gutter. The old double
+  gutter was what pushed the number's edge past the pane.
+
+### Checked
+
+Funnel 1986 at 375 px: the pane is 305 px, the drawing is now 305 px and the
+pane no longer scrolls. The branch is `M244,97 C264,97 264,431 250,431` with its
+number at 275,264, inside the sheet and clear of the cards. At 1440 px nothing
+moved: the branch is still `M136,164 C136,204 664,204 664,110`, the number at
+400,186.5, and the pane has room to spare. Funnels 1984 and 1985 also report no
+sideways scroll at 375 px.
+
+## 60. 0.10.94 — a skip bypass stays inside the sheet
+
+A skip line that bows out of a column kept its fixed 56 px bow at every pane
+width. On a phone the drawing is as wide as the pane, so the arc ran past the
+sheet edge and was cut off. A skip bypass is the last link type that ignored
+the room the canvas has.
+
+### What changed
+
+* `bowRoom()` holds the cap that a branch had inline: the widest arc that fits
+  between a card's right edge and the canvas limit. A branch asks for 46 px of
+  room (its number sits 16 px beside the arc and the box ends 30 px past it); a
+  skip line asks for 8 px.
+* `skipPath()` takes the canvas limit and caps its bow there, then keeps the
+  usual fallbacks: under just the cards between the ends, and under the whole
+  drawing.
+* A column skip is now clearance-tested like every other line. Before, a bow in
+  a column was drawn without the test because it always sat well outside the
+  cards. With a capped bow that is no longer certain, so the test runs and a bow
+that cannot clear the cards falls back to the under route.
+
+### Checked
+
+A temporary draft funnel (id 2270, four steps, a skip rule on the third) was
+measured and then deleted. At 390 px the pane is 305 px: the skip is
+`M244,209 C300,209 300,493 250,493`, its widest point is 286 px, the drawing is
+305 px and the pane does not scroll. At 360 px the pane is 275 px: the cap is
+`( 275 − 244 − 8 ) / 0.75 = 30.7`, the skip is
+`M244,209 C274.67,209 274.67,493 250,493`, the drawing is 275 px and the pane
+still does not scroll; without the cap the same line would have reached 300 px
+on its control point, 25 px outside the sheet. At 1440 px the four cards sit on
+one row, so the skip is the under route `M532,104 L532,156 L796,156 L796,67
+L816,67` and nothing moved: the pane is 1175 px and the drawing is 1104 px.
+
+The preview window did not deliver its own `resize` event to the page, so the
+checked widths used a dispatched one. A render that runs while the flow tab is
+closed still sees `clientWidth` 0 and lays out at the 900 px fallback; opening
+the tab re-renders at the real width, so the drawing corrects itself.
+
+## 61. 0.10.96 — one room value for the drawing's width
+
+Three margins set the right edge of the sheet: a 40 px margin added after the
+cards, a floor at the cards' own width, and a separate 46 px reserve inside the
+branch bow cap. The 40 and the 46 described the same space from two places, and
+neither stopped a branch number near the edge from widening the box: at a
+275 px pane the badge alone added 8 px, so the pane scrolled sideways.
+
+### What changed
+
+* `BOW_ROOM` (46) is the only room value. The sheet ends `padX + BOW_ROOM` past
+the last card, and the branch bow cap subtracts the same 46 px from the room it
+has. `BOW_SPREAD` (0.75) names how far a cubic reaches in from its control
+points, and `EDGE_GAP` (8) keeps a skip arc off the edge.
+* The box is one expression: `cardRight + padX + BOW_ROOM`, clamped to the pane
+with the cards' own width as the floor. The old `maxX += 40` step and the
+`cardX` copy are gone.
+* A label or branch number stays inside the sheet. `noteSpot()` moves the spot
+left when its margins, `LABEL_EDGE` (20 px), would pass the right edge, so the
+box can no longer grow past the pane through a label.
+
+### Checked
+
+Funnel 1986 at 375 px: the pane is 290 px and the drawing is 290 px, so the pane
+no longer scrolls. Before this change the badge sat at 268,682 and pushed the
+box to 298 px, 8 px past the pane; it now sits at 260,682. The branch is the
+under route `M268,164 L268,682 L268,682 L268,431 L248,431`, because a 290 px
+pane leaves no room for the smallest bow and a 16 px bow would pass through the
+cards. That shape did not change here: the old cap also fell back at this
+width.
+
+At 1440 px the pane is 1175 px and the drawing is 1110 px, so the pane does not
+scroll. The drawing is 6 px wider than in 0.10.93 (1104 px): that is the one
+room value, blank space after the last card. The branch is unchanged, `M136,164
+C136,204 664,204 664,110`, and its number stays at 400,186.5.
+
+The preview window again needed a dispatched `resize` before it reported the
+new width.
+
+## 62. 0.10.97 — one shape for every link
+
+`edgePath()` returned `{ d, geo, mid, back }`, `skipPath()` returned only a path
+string, and `branchRoute()` returned `{ geo }` or `{ d, mid }`. The branch call
+site had to test `geo` before it could pick the path, and the link test had to
+repeat that test for branches and skips.
+
+### What changed
+
+* `drawnCurve( geo, back )` and `drawnLine( route, back )` are the only two
+  builders. All three functions return their shape: the path, the curve that
+  was drawn (`null` for a line that runs down and along), a point on that line
+  for a label, and the back flag.
+* `edgePath()` uses the builders for its three fallbacks as well, so no route
+  result is written by hand anywhere.
+* The branch call site draws `branchRun.d` and reads `branchRun.geo`; the
+  `geo ? pathFrom( geo ) : route.d` test is gone.
+* `tests/flow-links.js` reads `.d` from every route, and `drawnLine` joins the
+  list of functions the test builds.
+
+### Checked
+
+No visible change. Funnel 1986 at 375 px: pane 290 px, drawing 290 px, no
+sideways scroll, branch `M268,164 L268,682 L268,682 L268,431 L248,431`, number
+at 260,682. At 1440 px: pane 1175 px, drawing 1110 px, no sideways scroll,
+branch `M136,164 C136,204 664,204 664,110`, number at 400,186.5. Both match
+0.10.96.
+
+## 63. 0.10.98 — the drawing waits for the real pane width
+
+`render()` ran at page load while the flow tab was still closed. The pane had
+no width, so `autoPosition()` fell back to 900 px. Funnel 1986 at 375 px was
+built as 4 cards on one row, 1110 px wide, before the tab ever opened. Opening
+the tab re-rendered at 290 px, but the drawing started wider than the pane.
+
+### What changed
+
+* `render()` returns when `flow.clientWidth` is 0. Nothing is drawn while the
+  pane is closed. The flow tab already sends `checkflow:flow-refresh` from
+  `showPane()` after it unhides the pane, and that render measures the real
+  width. Resize and form changes while the tab is closed also do nothing.
+* `autoPosition()` lost the `|| 900` fallback, so no guessed width can return.
+
+### Checked
+
+Funnel 1986 at 375 px: after load the flow box is empty, with no SVG. Clicking
+“View flow” draws at once at the real width: pane 290 px, drawing 290 px,
+pane scroll 290 px, branch `M268,164 L268,682 L268,682 L268,431 L248,431`,
+number at 260,682.
+
+Funnel 1986 at 1440 px: closed at load and after a resize to 1440 px, the flow
+box is still empty. Opening the tab draws at once: pane 1175 px, drawing
+1110 px, pane scroll 1175 px, branch `M136,164 C136,204 664,204 664,110`,
+number at 400,186.5. Both views match 0.10.97 after the tab opens.
+
+## 64. 0.10.99 — a branch bow uses the room the sheet leaves
+
+`maxX` ends `padX + BOW_ROOM` past the last card, but `branchRoute()` called
+`bowRoom( from, limit, BOW_ROOM )`, which took `BOW_ROOM` off that limit again.
+The bow room was reserved twice: at a 290 px pane the room left was 0 px, so
+the bow was refused and the branch fell back to the under route.
+
+### What changed
+
+* `bowRoom( from, limit )` no longer takes a reserve. It uses the room the
+  sheet leaves past the card, less `EDGE_GAP` so the arc stays off the edge.
+* A branch number does not need room in the cap: `noteSpot()` already moves a
+  label left when it would pass the sheet edge, so the cap cannot make the
+  sheet grow.
+* Skip lines call the same `bowRoom()` and keep the same 8 px edge gap they
+  had.
+
+### Checked
+
+Funnel 1986 at 375 px: pane 290 px, drawing 290 px, pane scroll 290 px, so the
+pane still does not scroll. The branch bows out again, `M244,97
+C294.67,97 294.67,431 250,431`, with the arc 38 px past the card and 8 px
+inside the sheet; the number sits at 260,264. In 0.10.98 this branch fell back
+to the under route at this width.
+
+At 1440 px the branch is in a row, not a column, so nothing moved: pane
+1175 px, drawing 1110 px, pane scroll 1175 px, branch `M136,164 C136,204
+664,204 664,110`, number at 400,186.5.
+
+## 65. 0.10.100 — a moved label is tested again
+
+`noteSpot()` moved a label left when it would pass the right edge, and that
+was the last step before the label was recorded. The moved spot was never
+tested against the cards or the labels already placed, so a long label could
+land on a card or on another label. `freeSpot()` also gave up with the raw
+point when every try was blocked.
+
+### What changed
+
+* `fitX( x, w )` gives the rightmost spot a label of width `w` may take inside
+  the sheet. `edgeSpot()` and `freeSpot()` apply it to each candidate before
+  they test it.
+* `spotFree( x, y, w, h )` is the one test: clear of every card and clear of
+  every label already placed. Every candidate passes it.
+* `noteSpot()` only records a place and returns the spot.
+* `freeSpot()` keeps looking: it steps across 0, -26, -52, -78 and -104 px and
+  along its list of vertical steps before it falls back to the fitted point.
+
+### Checked
+
+Funnel 1986 at 375 px: pane 290 px, drawing 290 px, pane scroll 290 px, so the
+pane still does not scroll. The branch is `M244,97 C294.67,97 294.67,431
+250,431`. Its number was moved in from 298 to 260,264, tested there and found
+free, so it stays at 260,264.
+
+Funnel 1984 at 375 px: the “Back to Newsletter signup” label is 126 px wide and
+sits at x 73 to 199, inside the 290 px sheet and clear of every card.
+
+## 66. 0.10.101 — the link choice wraps a long title
+
+On a desktop pane, a drop from a step dot onto a later step opens
+`.checkflow-flow__choice` with the skipped step's title in its buttons.
+WordPress admin buttons keep `white-space: nowrap`, so a long title such as
+“Checkout with a very long title that wraps to two lines” made the “Skip …”
+button 499 px wide inside a 280 px box. The text ran past the box edge: the
+box was 306 px wide and its scroll width was 512 px.
+
+### What changed
+
+* `.checkflow-flow__choice .button` sets `white-space: normal`,
+  `overflow-wrap: anywhere`, `min-width: 0` and `height: auto`, so the title
+  wraps inside the button and the button grows taller.
+* `.checkflow-flow__choice p` sets `overflow-wrap: anywhere` for the same
+  reason: a title with no spaces must not run out of the box either.
+
+### Checked
+
+Funnel 1986 at 1440 px, step 1 “Your cart” dot dropped on step 3 “An email
+offer”, which skips step 2 with the long title: the “Skip …” button is now
+280 px wide and 78 px tall (it was 499 px wide on one line), its scroll width
+is 278 px, and the box is 306 px wide with scroll width 304 px. Nothing runs
+past the box. The phone width was not re-checked for this popup.

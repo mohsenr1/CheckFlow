@@ -807,12 +807,6 @@
 				card.parentNode.insertBefore( dragging, card );
 			}
 			renumber();
-			// A new order leaves each saved diagram position on a step it was
-			// not drawn for, so the positions go.
-			var layoutBox = document.getElementById( 'checkflow-flow-layout' );
-			if ( layoutBox ) {
-				layoutBox.value = '{}';
-			}
 			refreshVariants( dragging );
 			dragging.scrollIntoView( { behavior: 'smooth', block: 'nearest' } );
 		}
@@ -1278,17 +1272,6 @@
 		selectPanel( panel, { detail: true } );
 	}
 
-	// Saved diagram positions belong to the order they were laid out in. After
-	// a reorder each card would sit at a spot that now belongs to another step,
-	// so the positions go and the diagram lays itself out from the new order.
-	function clearFlowLayout() {
-		var input = document.getElementById( 'checkflow-flow-layout' );
-		if ( ! input || '{}' === input.value ) {
-			return;
-		}
-		input.value = '{}';
-	}
-
 	function nextKey( panel ) {
 		var select = panel.querySelector( '[data-step-next]' );
 		return select ? String( select.value || '' ) : '';
@@ -1360,7 +1343,6 @@
 		order.splice( target, 0, panel );
 		stepsBox.insertBefore( panel, order[ target + 1 ] || null );
 		renumber();
-		clearFlowLayout();
 		dirty = true;
 		setState( 'dirty' );
 		return true;
@@ -1493,7 +1475,6 @@
 
 		panel.remove();
 		renumber();
-		clearFlowLayout();
 
 		var rest = panels();
 		var next = rest[ position ] || rest[ position - 1 ] || null;
