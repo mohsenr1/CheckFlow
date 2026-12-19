@@ -59,6 +59,7 @@ class Checkflow_Admin {
 			56
 		);
 		add_submenu_page( 'checkflow', __( 'Funnels', 'checkflow' ), __( 'Funnels', 'checkflow' ), 'manage_woocommerce', 'checkflow', array( __CLASS__, 'screen_funnels' ) );
+		add_submenu_page( 'checkflow', __( 'Templates', 'checkflow' ), __( 'Templates', 'checkflow' ), 'manage_woocommerce', 'checkflow-templates', array( __CLASS__, 'screen_templates' ) );
 		add_submenu_page( 'checkflow', __( 'Statistics', 'checkflow' ), __( 'Statistics', 'checkflow' ), 'manage_woocommerce', 'checkflow-stats', array( __CLASS__, 'screen_stats' ) );
 		add_submenu_page( 'checkflow', __( 'Settings', 'checkflow' ), __( 'Settings', 'checkflow' ), 'manage_woocommerce', 'checkflow-settings', array( __CLASS__, 'screen_settings' ) );
 		add_submenu_page( 'checkflow', __( 'Health', 'checkflow' ), __( 'Health', 'checkflow' ), 'manage_woocommerce', 'checkflow-health', array( __CLASS__, 'screen_health' ) );
@@ -141,6 +142,8 @@ class Checkflow_Admin {
 					'invalidJson'    => __( 'Invalid JSON in “%1$s”.', 'checkflow' ),
 					'fieldConflict'  => __( '“%1$s” is hidden and required at the same time.', 'checkflow' ),
 					'takeover'       => __( 'Tick the takeover confirmation in Funnel settings before replacing checkout.', 'checkflow' ),
+					'takeoverCart'   => __( 'Tick the takeover confirmation in Funnel settings before replacing the cart.', 'checkflow' ),
+					'takeoverCartNoStep' => __( 'This funnel has no Cart step, so it cannot replace the WooCommerce cart. Add a Cart step, or turn the takeover off.', 'checkflow' ),
 					'openSetting'    => __( 'Go to this setting', 'checkflow' ),
 					'bumpOne'        => __( '%1$d order bump', 'checkflow' ),
 					'bumpMany'       => __( '%1$d order bumps', 'checkflow' ),
@@ -407,24 +410,8 @@ class Checkflow_Admin {
 
 			<div class="checkflow-card">
 				<h2><span class="dashicons dashicons-layout" aria-hidden="true"></span> <?php esc_html_e( 'Start from a template', 'checkflow' ); ?></h2>
-				<p class="description"><?php esc_html_e( 'Each template creates a new draft funnel with its steps, copy and settings already in place. Nothing goes live until you publish it; a checkout funnel also needs the checkout override.', 'checkflow' ); ?></p>
-				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-					<?php wp_nonce_field( 'checkflow_import_funnel' ); ?>
-					<input type="hidden" name="action" value="checkflow_import_funnel">
-					<div class="checkflow-grid">
-						<?php foreach ( Checkflow_Portability::templates() as $template_id => $template ) : ?>
-							<div class="checkflow-template">
-								<h3><?php echo esc_html( isset( $template['label'] ) ? $template['label'] : $template_id ); ?></h3>
-								<?php if ( isset( $template['source'] ) && 'catalogue' === $template['source'] ) : ?>
-									<p><span class="checkflow-pill"><?php esc_html_e( 'Catalogue', 'checkflow' ); ?></span></p>
-								<?php endif; ?>
-								<p class="description"><?php echo esc_html( isset( $template['description'] ) ? $template['description'] : '' ); ?></p>
-								<p class="checkflow-mono"><?php echo esc_html( self::template_steps( $template ) ); ?></p>
-								<button class="button" type="submit" name="checkflow_template" value="<?php echo esc_attr( $template_id ); ?>"><?php esc_html_e( 'Use this template', 'checkflow' ); ?></button>
-							</div>
-						<?php endforeach; ?>
-					</div>
-				</form>
+				<p class="description"><?php esc_html_e( 'Browse built-in starters and any templates from the configured catalogue. Each template creates a new draft funnel with its steps, copy and settings in place.', 'checkflow' ); ?></p>
+				<p><a class="button button-primary" href="<?php echo esc_url( checkflow_admin_url( array( 'page' => 'checkflow-templates' ) ) ); ?>"><?php esc_html_e( 'Browse templates', 'checkflow' ); ?></a></p>
 			</div>
 
 			<div class="checkflow-card">
@@ -439,9 +426,180 @@ class Checkflow_Admin {
 						<textarea name="checkflow_json" rows="4" class="checkflow-mono" placeholder='{"format":1,"funnel":{…},"steps":[…]}'></textarea>
 					</label>
 					<p class="checkflow-submit"><button class="button button-primary" type="submit"><?php esc_html_e( 'Import as a new draft funnel', 'checkflow' ); ?></button></p>
-					<p class="description"><?php esc_html_e( 'An import always creates a new funnel and never takes the checkout override, so it cannot disturb the funnel that is live now. Steps keep their keys and settings; a page that does not exist in this store is dropped and that step falls back to Checkflow’s own rendering.', 'checkflow' ); ?></p>
+					<p class="description"><?php esc_html_e( 'An import always creates a new funnel and never takes the cart or checkout override, so it cannot disturb the funnels that are live now. Steps keep their keys and settings; a page that does not exist in this store is dropped and that step falls back to Checkflow’s own rendering.', 'checkflow' ); ?></p>
 				</form>
 			</div>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Template marketplace browser.
+	 *
+	 * Shows bundled starters, templates registered by add-ons and the configured
+	 * remote catalogue in one place, with search, category and source filters.
+	 *
+	 * @return void
+	 */
+	public static function screen_templates() {
+		if ( ! current_user_can( 'manage_woocommerce' ) ) {
+			return;
+		}
+		self::notice();
+		$templates  = Checkflow_Portability::templates();
+		$categories = Checkflow_Portability::categories( $templates );
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only filters.
+		$search   = isset( $_GET['templates_search'] ) ? sanitize_text_field( wp_unslash( $_GET['templates_search'] ) ) : '';
+		$category = isset( $_GET['templates_category'] ) ? sanitize_text_field( wp_unslash( $_GET['templates_category'] ) ) : '';
+		$source   = isset( $_GET['templates_source'] ) ? sanitize_key( wp_unslash( $_GET['templates_source'] ) ) : '';
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+		$sources = array(
+			'bundled'   => Checkflow_Portability::source_label( 'bundled' ),
+			'pack'      => Checkflow_Portability::source_label( 'pack' ),
+			'catalogue' => Checkflow_Portability::source_label( 'catalogue' ),
+		);
+		if ( ! isset( $sources[ $source ] ) ) {
+			$source = '';
+		}
+		if ( ! isset( $categories[ $category ] ) ) {
+			$category = '';
+		}
+		$filtered        = Checkflow_Portability::filter_templates( $templates, $search, $category, $source );
+		$filters_active  = '' !== $search || '' !== $category || '' !== $source;
+		$clear_url       = checkflow_admin_url( array( 'page' => 'checkflow-templates' ) );
+		$settings_url    = checkflow_admin_url( array( 'page' => 'checkflow-settings' ) ) . '#checkflow-set-content';
+		$catalogue_url   = trim( (string) checkflow_setting( 'template_catalogue_url', '' ) );
+		$catalogue_state = $catalogue_url ? Checkflow_Portability::catalogue_status() : null;
+		?>
+		<div class="wrap checkflow-admin">
+			<h1 class="checkflow-title">
+				<span class="dashicons dashicons-layout" aria-hidden="true"></span>
+				<?php esc_html_e( 'Templates', 'checkflow' ); ?>
+			</h1>
+			<p class="description"><?php esc_html_e( 'Browse the template library. Each template creates a new draft funnel with its steps, copy and settings in place. Nothing goes live until you publish it.', 'checkflow' ); ?></p>
+
+			<?php if ( '' === $catalogue_url ) : ?>
+				<p class="description checkflow-template-catalogue-note">
+					<?php esc_html_e( 'Using built-in templates only.', 'checkflow' ); ?>
+					<a href="<?php echo esc_url( $settings_url ); ?>"><?php esc_html_e( 'Add a template catalogue URL in Settings', 'checkflow' ); ?></a>
+				</p>
+			<?php elseif ( $catalogue_state && 'error' === $catalogue_state['state'] ) : ?>
+				<p class="description checkflow-template-catalogue-note checkflow-template-catalogue-note--error">
+					<?php
+					echo esc_html(
+						sprintf(
+							/* translators: %s: catalogue error message */
+							__( 'The template catalogue could not be loaded: %s', 'checkflow' ),
+							'' !== $catalogue_state['error'] ? $catalogue_state['error'] : __( 'The catalogue could not be loaded.', 'checkflow' )
+						)
+					);
+					?>
+					<a href="<?php echo esc_url( $settings_url ); ?>"><?php esc_html_e( 'Check the catalogue settings', 'checkflow' ); ?></a>
+				</p>
+			<?php elseif ( $catalogue_state && 'loaded' === $catalogue_state['state'] ) : ?>
+				<p class="description checkflow-template-catalogue-note">
+					<?php
+					echo esc_html(
+						sprintf(
+							/* translators: %s: number of templates in the catalogue */
+							_n( 'Catalogue loaded: %s template.', 'Catalogue loaded: %s templates.', $catalogue_state['count'], 'checkflow' ),
+							number_format_i18n( $catalogue_state['count'] )
+						)
+					);
+					?>
+				</p>
+			<?php endif; ?>
+
+			<form method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>" class="checkflow-template-filters">
+				<input type="hidden" name="page" value="checkflow-templates">
+				<label><?php esc_html_e( 'Search templates', 'checkflow' ); ?>
+					<input type="search" name="templates_search" value="<?php echo esc_attr( $search ); ?>" placeholder="<?php esc_attr_e( 'Name, step or tag', 'checkflow' ); ?>">
+				</label>
+				<label><?php esc_html_e( 'Category', 'checkflow' ); ?>
+					<select name="templates_category">
+						<option value=""><?php esc_html_e( 'All categories', 'checkflow' ); ?></option>
+						<?php foreach ( $categories as $category_row ) : ?>
+							<option value="<?php echo esc_attr( $category_row['key'] ); ?>" <?php selected( $category, $category_row['key'] ); ?>>
+								<?php
+								echo esc_html(
+									sprintf(
+										/* translators: 1: category label, 2: number of templates */
+										__( '%1$s (%2$s)', 'checkflow' ),
+										$category_row['label'],
+										number_format_i18n( $category_row['count'] )
+									)
+								);
+								?>
+							</option>
+						<?php endforeach; ?>
+					</select>
+				</label>
+				<label><?php esc_html_e( 'Source', 'checkflow' ); ?>
+					<select name="templates_source">
+						<option value=""><?php esc_html_e( 'All sources', 'checkflow' ); ?></option>
+						<?php foreach ( $sources as $source_key => $source_label ) : ?>
+							<option value="<?php echo esc_attr( $source_key ); ?>" <?php selected( $source, $source_key ); ?>><?php echo esc_html( $source_label ); ?></option>
+						<?php endforeach; ?>
+					</select>
+				</label>
+				<p class="checkflow-template-filters__actions">
+					<button class="button" type="submit"><?php esc_html_e( 'Filter', 'checkflow' ); ?></button>
+					<?php if ( $filters_active ) : ?>
+						<a class="button-link" href="<?php echo esc_url( $clear_url ); ?>"><?php esc_html_e( 'Clear filters', 'checkflow' ); ?></a>
+					<?php endif; ?>
+				</p>
+			</form>
+
+			<p class="checkflow-template-count">
+				<?php
+				echo esc_html(
+					sprintf(
+						/* translators: 1: templates shown, 2: templates in the whole library */
+						__( 'Showing %1$s of %2$s templates.', 'checkflow' ),
+						number_format_i18n( count( $filtered ) ),
+						number_format_i18n( count( $templates ) )
+					)
+				);
+				?>
+			</p>
+
+			<?php if ( $filtered ) : ?>
+				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+					<?php wp_nonce_field( 'checkflow_import_funnel' ); ?>
+					<input type="hidden" name="action" value="checkflow_import_funnel">
+					<div class="checkflow-grid">
+						<?php foreach ( $filtered as $template_id => $template ) : ?>
+							<?php
+							$template_source   = isset( $template['source'] ) ? (string) $template['source'] : 'bundled';
+							$template_category = Checkflow_Portability::template_category( $template );
+							?>
+							<div class="checkflow-template">
+								<h3><?php echo esc_html( isset( $template['label'] ) ? $template['label'] : $template_id ); ?></h3>
+								<p class="checkflow-template-meta">
+									<span class="checkflow-pill"><?php echo esc_html( Checkflow_Portability::category_label( $template_category ) ); ?></span>
+									<span class="checkflow-pill"><?php echo esc_html( Checkflow_Portability::source_label( $template_source ) ); ?></span>
+								</p>
+								<p class="description"><?php echo esc_html( isset( $template['description'] ) ? $template['description'] : '' ); ?></p>
+								<p class="checkflow-mono"><?php echo esc_html( self::template_steps( $template ) ); ?></p>
+								<?php if ( ! empty( $template['tags'] ) && is_array( $template['tags'] ) ) : ?>
+									<p class="checkflow-template-tags"><?php echo esc_html( implode( ', ', array_map( 'strval', $template['tags'] ) ) ); ?></p>
+								<?php endif; ?>
+								<button class="button" type="submit" name="checkflow_template" value="<?php echo esc_attr( $template_id ); ?>"><?php esc_html_e( 'Use this template', 'checkflow' ); ?></button>
+							</div>
+						<?php endforeach; ?>
+					</div>
+				</form>
+			<?php else : ?>
+				<div class="checkflow-empty">
+					<span class="dashicons dashicons-search" aria-hidden="true"></span>
+					<p><?php esc_html_e( 'No templates match these filters.', 'checkflow' ); ?></p>
+					<p><a class="button" href="<?php echo esc_url( $clear_url ); ?>"><?php esc_html_e( 'Clear filters', 'checkflow' ); ?></a></p>
+				</div>
+			<?php endif; ?>
+
+			<p class="description">
+				<a href="<?php echo esc_url( checkflow_admin_url( array( 'page' => 'checkflow' ) ) ); ?>"><?php esc_html_e( 'Back to funnels', 'checkflow' ); ?></a>
+			</p>
 		</div>
 		<?php
 	}
@@ -529,11 +687,13 @@ class Checkflow_Admin {
 		$start       = $funnel ? $funnel->entry_step() : null;
 		$types       = self::step_types();
 
-		// The funnel that replaces the WooCommerce checkout right now. Saving
-		// this funnel with the takeover on reassigns it, so name the funnel
+		// The funnels that replace the WooCommerce checkout and cart right now.
+		// Saving this funnel with a takeover on reassigns it, so name the funnel
 		// that loses the assignment before anything is written.
-		$owner = Checkflow_Repository::override_funnel();
-		$owner = ( $owner && ( ! $funnel || $owner->id !== $funnel->id ) ) ? $owner : null;
+		$owner      = Checkflow_Repository::override_funnel();
+		$owner      = ( $owner && ( ! $funnel || $owner->id !== $funnel->id ) ) ? $owner : null;
+		$cart_owner = Checkflow_Repository::cart_override_funnel();
+		$cart_owner = ( $cart_owner && ( ! $funnel || $cart_owner->id !== $funnel->id ) ) ? $cart_owner : null;
 
 		$is_login_wall     = $funnel && Checkflow_Auth::required( $funnel );
 		$has_checkout_step = $funnel && (bool) $funnel->step_of_type( 'checkout' );
@@ -804,8 +964,37 @@ class Checkflow_Admin {
 						<?php if ( $has_cart_step ) : ?>
 						<div class="checkflow-card">
 							<h2><span class="dashicons dashicons-cart" aria-hidden="true"></span> <?php esc_html_e( 'WooCommerce cart', 'checkflow' ); ?></h2>
-							<label class="checkflow-switch"><input type="hidden" name="settings[override_cart]" value="0"><input type="checkbox" name="settings[override_cart]" value="1" <?php checked( $cart_takeover ); ?>><span></span><?php echo $has_checkout_step ? esc_html__( 'Replace the WooCommerce cart page too', 'checkflow' ) : esc_html__( 'Replace the WooCommerce cart page with this funnel', 'checkflow' ); ?></label>
-							<p class="description"><?php esc_html_e( 'Shoppers who open the WooCommerce cart page are sent to this funnel’s cart step. Turning it off restores the WooCommerce cart page.', 'checkflow' ); ?></p>
+							<p class="checkflow-takeoverstate">
+								<?php if ( $cart_takeover ) : ?>
+									<span class="checkflow-pill checkflow-pill--active"><?php esc_html_e( 'This funnel replaces the cart', 'checkflow' ); ?></span>
+									<?php esc_html_e( 'Shoppers who open the WooCommerce cart page stay inside this funnel. The cart step is served from the native /cart/ URL.', 'checkflow' ); ?>
+								<?php else : ?>
+									<span class="checkflow-pill checkflow-pill--muted"><?php esc_html_e( 'WooCommerce reaches its own cart', 'checkflow' ); ?></span>
+									<?php if ( $cart_owner ) : ?>
+										<?php
+										printf(
+											/* translators: %s funnel name */
+											esc_html__( '“%s” currently replaces the cart for this store.', 'checkflow' ),
+											esc_html( $cart_owner->name )
+										);
+										?>
+									<?php endif; ?>
+								<?php endif; ?>
+							</p>
+							<label class="checkflow-switch"><input type="hidden" name="settings[override_cart]" value="0"><input type="checkbox" name="settings[override_cart]" value="1" <?php checked( $cart_takeover ); ?> data-cart-takeover><span></span><?php echo $has_checkout_step ? esc_html__( 'Replace the WooCommerce cart page too', 'checkflow' ) : esc_html__( 'Replace the WooCommerce cart page with this funnel', 'checkflow' ); ?></label>
+							<p class="description"><?php esc_html_e( 'Only one funnel can replace the cart at a time. Turning this on takes the assignment away from the funnel named above; its cart step then lives at the native /cart/ URL instead of the funnel slug. Turning it off restores the WooCommerce cart.', 'checkflow' ); ?></p>
+							<?php if ( $cart_owner ) : ?>
+								<label class="checkflow-switch checkflow-switch--confirm" data-cart-takeover-confirm hidden>
+									<input type="checkbox" name="settings[confirm_cart_takeover]" value="1" data-cart-takeover-confirm-input><span></span>
+									<?php
+									printf(
+										/* translators: %s funnel name */
+										esc_html__( 'Take the cart takeover away from “%s”', 'checkflow' ),
+										esc_html( $cart_owner->name )
+									);
+									?>
+								</label>
+							<?php endif; ?>
 						</div>
 						<?php endif; ?>
 
@@ -2066,7 +2255,7 @@ class Checkflow_Admin {
 			<label><?php esc_html_e( 'Title', 'checkflow' ); ?><input type="text" name="steps[<?php echo esc_attr( (string) $i ); ?>][offers][{{o}}][title]" value="<?php echo esc_attr( isset( $offer['title'] ) ? $offer['title'] : '' ); ?>"></label>
 			<label><?php esc_html_e( 'Price', 'checkflow' ); ?><input type="number" step="0.01" name="steps[<?php echo esc_attr( (string) $i ); ?>][offers][{{o}}][price]" value="<?php echo esc_attr( isset( $offer['price'] ) ? $offer['price'] : '' ); ?>" placeholder="<?php esc_attr_e( 'product price', 'checkflow' ); ?>"></label>
 			<label class="checkflow-wide"><input type="checkbox" name="steps[<?php echo esc_attr( (string) $i ); ?>][offers][{{o}}][charge]" value="1" <?php checked( ! empty( $offer['charge'] ) ); ?>> <?php esc_html_e( 'Charge the saved payment method after purchase', 'checkflow' ); ?>
-				<span class="description"><?php esc_html_e( 'Stripe orders are charged off-session against the card they were paid with. If Stripe declines it the offer is removed and the shopper sees a notice; orders paid with another gateway keep the item for the store to charge.', 'checkflow' ); ?></span>
+				<span class="description"><?php esc_html_e( 'Stripe, WooPayments and PayPal orders are charged off-session against the payment method they were paid with. If the gateway declines it the offer is removed and the shopper sees a notice; orders paid with another gateway keep the item for the store to charge.', 'checkflow' ); ?></span>
 			</label>
 			<label><?php esc_html_e( 'Accept → step', 'checkflow' ); ?><?php echo self::step_select( 'steps[' . $i . '][offers][{{o}}][accept_step]', isset( $offer['accept_step'] ) ? (string) $offer['accept_step'] : '', __( '— Next step —', 'checkflow' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></label>
 			<label><?php esc_html_e( 'Decline → step', 'checkflow' ); ?><?php echo self::step_select( 'steps[' . $i . '][offers][{{o}}][decline_step]', isset( $offer['decline_step'] ) ? (string) $offer['decline_step'] : '', __( '— Next step —', 'checkflow' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></label>
@@ -3368,7 +3557,7 @@ class Checkflow_Admin {
 							<a class="button" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=checkflow_refresh_catalogue' ), 'checkflow_refresh_catalogue' ) ); ?>"><?php esc_html_e( 'Refresh catalogue', 'checkflow' ); ?></a>
 						</div>
 					<?php endif; ?>
-					<p class="description"><?php esc_html_e( 'A template pack is a JSON document shaped like {"format":1,"templates":{"id":{"label":"…","description":"…","funnel":{…},"steps":[…]}}}. Its valid templates appear in the Funnels library next to the bundled ones and import as drafts; an id that already exists keeps the existing template. The response is cached for 12 hours; use Refresh catalogue to reload the same URL after it changes. Leave empty to use only bundled templates.', 'checkflow' ); ?></p>
+					<p class="description"><?php esc_html_e( 'A template pack is a JSON document shaped like {"format":1,"templates":{"id":{"label":"…","description":"…","funnel":{…},"steps":[…]}}}. A template may also have "category" and "tags" for the Templates browser. Its valid templates appear under Checkflow → Templates next to the bundled ones and import as drafts; an id that already exists keeps the existing template. The response is cached for 12 hours; use Refresh catalogue to reload the same URL after it changes. Leave empty to use only bundled templates.', 'checkflow' ); ?></p>
 				</div>
 
 				<div class="checkflow-card">
@@ -3510,9 +3699,9 @@ class Checkflow_Admin {
 
 		$settings['auth'] = $auth;
 
-		// Taking the checkout takeover from another funnel is a deliberate
-		// action, not a side effect of saving: it needs the box in Funnel
-		// settings ticked before anything is written.
+		// Taking the checkout or cart takeover from another funnel is a
+		// deliberate action, not a side effect of saving: it needs the box in
+		// Funnel settings ticked before anything is written.
 		if ( ! empty( $settings['override_checkout'] ) ) {
 			$owner = Checkflow_Repository::override_funnel();
 			if ( $owner && ( ! $id || $owner->id !== $id ) && empty( $_POST['settings']['confirm_takeover'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
@@ -3522,6 +3711,20 @@ class Checkflow_Admin {
 						/* translators: %s funnel name */
 						__( 'Checkout is currently replaced by “%s”. Open Funnel settings, tick “Take the checkout takeover away from …”, and save again.', 'checkflow' ),
 						$owner->name
+					),
+					$id
+				);
+			}
+		}
+		if ( ! empty( $settings['override_cart'] ) ) {
+			$cart_owner = Checkflow_Repository::cart_override_funnel();
+			if ( $cart_owner && ( ! $id || $cart_owner->id !== $id ) && empty( $_POST['settings']['confirm_cart_takeover'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+				self::redirect(
+					'error',
+					sprintf(
+						/* translators: %s funnel name */
+						__( 'The cart is currently replaced by “%s”. Open Funnel settings, tick “Take the cart takeover away from …”, and save again.', 'checkflow' ),
+						$cart_owner->name
 					),
 					$id
 				);
@@ -3656,14 +3859,16 @@ class Checkflow_Admin {
 			);
 		}
 
-		// Turning takeover on for a funnel without a Checkout step would
+		// Turning a takeover on for a funnel without the matching step would
 		// silently take the assignment away from the funnel that is live now
 		// and replace nothing, so it is refused instead.
 		$has_checkout_step = false;
+		$has_cart_step     = false;
 		foreach ( $steps as $saved_step ) {
 			if ( 'checkout' === $saved_step['type'] ) {
 				$has_checkout_step = true;
-				break;
+			} elseif ( 'cart' === $saved_step['type'] ) {
+				$has_cart_step = true;
 			}
 		}
 		// Only a takeover asked for in this request is refused: a value kept
@@ -3671,6 +3876,9 @@ class Checkflow_Admin {
 		// the funnel cannot turn it off without the switch being rendered.
 		if ( ! empty( $_POST['settings']['override_checkout'] ) && ! $has_checkout_step ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- save_funnel() verifies the nonce.
 			$errors[] = __( 'This funnel has no Checkout step, so it cannot replace the WooCommerce checkout. Add a Checkout step, or turn the takeover off.', 'checkflow' );
+		}
+		if ( ! empty( $_POST['settings']['override_cart'] ) && ! $has_cart_step ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- save_funnel() verifies the nonce.
+			$errors[] = __( 'This funnel has no Cart step, so it cannot replace the WooCommerce cart. Add a Cart step, or turn the takeover off.', 'checkflow' );
 		}
 
 		if ( $errors ) {
@@ -3681,6 +3889,9 @@ class Checkflow_Admin {
 		Checkflow_Repository::save_steps( $funnel_id, $steps );
 		if ( ! empty( $settings['override_checkout'] ) ) {
 			Checkflow_Repository::set_checkout_override( $funnel_id );
+		}
+		if ( ! empty( $settings['override_cart'] ) ) {
+			Checkflow_Repository::set_cart_override( $funnel_id );
 		}
 		Checkflow_Repository::flush_cache();
 		self::redirect( 'saved', __( 'Funnel saved.', 'checkflow' ), $funnel_id );
@@ -3815,20 +4026,32 @@ class Checkflow_Admin {
 		}
 		check_admin_referer( 'checkflow_settle_charges' );
 
-		if ( '' === Checkflow_Stripe_Charging::secret_key() ) {
+		$can_stripe      = '' !== Checkflow_Stripe_Charging::secret_key();
+		$can_woopayments = Checkflow_WooPayments_Charging::is_available();
+		$can_paypal      = Checkflow_PayPal_Charging::is_available();
+		if ( ! $can_stripe && ! $can_woopayments && ! $can_paypal ) {
 			wp_safe_redirect(
 				checkflow_admin_url(
 					array(
 						'page'             => 'checkflow-health',
 						'checkflow_msg'    => 'error',
-						'checkflow_detail' => rawurlencode( __( 'The Stripe API secret key is not configured, so pending charges cannot be settled.', 'checkflow' ) ),
+						'checkflow_detail' => rawurlencode( __( 'Stripe, WooPayments and PayPal are not configured, so pending charges cannot be settled.', 'checkflow' ) ),
 					)
 				)
 			);
 			exit;
 		}
 
-		$settled   = Checkflow_Stripe_Charging::reconcile( true );
+		$settled = 0;
+		if ( $can_stripe ) {
+			$settled += Checkflow_Stripe_Charging::reconcile( true );
+		}
+		if ( $can_woopayments ) {
+			$settled += Checkflow_WooPayments_Charging::reconcile( true );
+		}
+		if ( $can_paypal ) {
+			$settled += Checkflow_PayPal_Charging::reconcile( true );
+		}
 		$remaining = Checkflow_Stripe_Charging::pending_count();
 		$detail    = $settled
 			? sprintf( _n( '%d offer charge was settled.', '%d offer charges were settled.', $settled, 'checkflow' ), (int) $settled )
@@ -4705,8 +4928,8 @@ class Checkflow_Admin {
 			<?php endif; ?>
 
 			<div class="checkflow-card">
-				<h2><span class="dashicons dashicons-update" aria-hidden="true"></span> <?php esc_html_e( 'Offer charges waiting for Stripe', 'checkflow' ); ?></h2>
-				<p class="description"><?php esc_html_e( 'A charge Stripe left in processing, or one whose request timed out, is settled by a sweep every fifteen minutes that reads the payment back from Stripe. If WP-Cron is disabled on this store, that sweep never runs: use this button after a checkout, and again a minute later until nothing is waiting.', 'checkflow' ); ?></p>
+				<h2><span class="dashicons dashicons-update" aria-hidden="true"></span> <?php esc_html_e( 'Offer charges waiting for the payment gateway', 'checkflow' ); ?></h2>
+				<p class="description"><?php esc_html_e( 'A charge Stripe, WooPayments or PayPal left in processing, or one whose request timed out, is settled by a sweep every fifteen minutes that reads the payment back from the gateway. If WP-Cron is disabled on this store, that sweep never runs: use this button after a checkout, and again a minute later until nothing is waiting.', 'checkflow' ); ?></p>
 				<p>
 					<?php
 					if ( $pending_charges ) {

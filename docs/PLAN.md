@@ -25,7 +25,7 @@ Browser
   │
   ├── /checkflow/{funnel}/{step}/        (rewrite, virtual steps)
   ├── any page assigned to a step        ([checkflow_step] shortcode)
-  └── native /cart/ and /checkout/       (302 into the funnel when override is on)
+  └── native /cart/ and /checkout/       (renders the funnel step in place when override is on)
 
 WordPress request
   │
@@ -35,7 +35,7 @@ WordPress request
   │     ├─ funnel cookie (7 days)
   │     └─ forces is_checkout() + checkout URL for funnel checkout steps
   │
-  ├── Checkflow_Router     → renders virtual steps, redirects native pages
+  ├── Checkflow_Router     → renders virtual steps, forwards overridden funnel URLs
   ├── Checkflow_Steps      → shell, progress, gate, default commerce component
   ├── Checkflow_Variants   → sticky weighted A/B assignment
   ├── Checkflow_Auth       → login wall + providers (OTP / password / JWT / SSO)
@@ -61,10 +61,12 @@ inside the funnel shell. That means:
 * `woocommerce_get_checkout_url()` is filtered to the funnel step;
 * the funnel that replaces checkout keeps WooCommerce's own `/checkout/` URL:
   the native page renders the funnel checkout in place (GET only, so a non-JS
-  POST still reaches WooCommerce), the funnel's own slug for that step forwards
-  there with a 301, and unticking the switch restores the native page.
-* Only one funnel can hold the checkout override. Saving it clears the flag on
-  every other funnel, so "which funnel owns checkout" is never ambiguous.
+  POST still reaches WooCommerce), links to that step point at the native URL,
+  the funnel's own slug for the step forwards there with a 301, and unticking
+  the switch restores the native page.
+* Only one funnel can hold the checkout override, and only one can hold the
+  cart override. Saving it clears the flag on every other funnel, so "which
+  funnel owns checkout" and "which owns cart" are never ambiguous.
 
 The Checkout **Block** is a client-side React app and cannot be "wrapped" the
 same way. Checkflow currently supports block checkout through server-side hooks
@@ -114,8 +116,10 @@ Events: `view`, `checkout_started`, `order_created`, `offer_accepted`,
 2. A singular page that is assigned to a step resolves that step.
 3. Otherwise the funnel cookie keeps context across steps and AJAX requests.
 4. A funnel with `override_checkout` renders its checkout step on the native
-   `/checkout/` URL (one funnel at a time); `override_cart` redirects the native
-   cart page into its cart step.
+   `/checkout/` URL (one funnel at a time); `override_cart` renders its cart
+   step on the native `/cart/` URL the same way (also one funnel at a time). The native URL serves the
+   funnel step directly, links to that step point to the native URL, and the
+   funnel's own slug for that step forwards to the native URL with a 301.
 5. `step.next_step` controls forward navigation; offers can override it with
    accept/decline targets. Without a target, order in the journey is used.
 
@@ -172,10 +176,11 @@ returned in the API response to make development testable.
   `accept_step` / `decline_step`.
 * `do_action('checkflow_charge_upsell', $charge, $order, $offer)` — the offer’s
   “Charge the saved payment method after purchase” switch passes `true`. The
-  bundled `Checkflow_Stripe_Charging` listener then charges a Stripe order
-  off-session for the offer amount and records the result; any other gateway
-  keeps the item on the order to be charged by the store, and can replace the
-  listener with its own. A declined charge rolls the item back.
+  bundled `Checkflow_Stripe_Charging` and `Checkflow_WooPayments_Charging`
+  listeners charge a Stripe or WooPayments order off-session for the offer
+  amount and record the result; any other gateway keeps the item on the order
+  to be charged by the store, and can replace the listeners with its own. A
+  declined charge rolls the item back.
 
 ## 9. Step data, forms, buttons and branches
 
@@ -558,7 +563,7 @@ includes/class-stats.php      KPIs, per-variant stats, z-test
 includes/class-resolver.php   current funnel/step + WooCommerce conditionals
 includes/class-steps.php      shell/content/progress/gate rendering
 includes/class-invoice.php    printable invoice shortcodes
-includes/class-router.php     rewrites + native page redirects
+includes/class-router.php     rewrites + in-place native page rendering
 includes/class-shortcodes.php builder shortcodes
 includes/class-rest.php       REST endpoints
 includes/class-assets.php     front-end assets
@@ -616,15 +621,16 @@ runs for carts whose shopper already ordered.
 steps, variants, settings). Import always creates a **draft** funnel with a
 unique slug, drops page ids that do not exist in the target store, keeps step
 keys so `next_step` links stay valid, sanitizes CSS and only accepts custom JS
-from a user allowed to publish unfiltered HTML, and clears
-`override_checkout` so an import can never take checkout from the live funnel.
+from a user allowed to publish unfiltered HTML, and clears `override_checkout`
+and `override_cart` so an import can never take checkout or the cart from the
+live funnel.
 Three starter templates (single-product, phone-gated, checkout with upsell)
 are built from the same document shape.
 
 ### Health screen and field-map debug
 
-`Checkflow_Health::checks()` reports tables, rewrite version, override
-ownership, assigned pages, block vs classic checkout, detected page cache,
+`Checkflow_Health::checks()` reports tables, rewrite version, checkout and cart
+override ownership, assigned pages, block vs classic checkout, detected page cache,
 multi-currency pricing, SMS configuration, analytics volume and recovery
 state. `field_maps()` lists every configured mapping with a link to the step
 carrying `?cf_debug=1`; the front-end overlay then shows each mapping's source
@@ -736,13 +742,16 @@ classic checkout, because that API only adds fields (§26).
   ships the gallery, three more starters and the `checkflow_funnel_templates`
   filter a pack registers through; 0.10.1 adds the remote catalogue, where a
   configurable pack URL is fetched, validated and cached and its templates
-  join the gallery. A hosted, browsable marketplace front end is still to come.
+  join the gallery; 0.10.107 adds the plugin-side Templates browser with
+  search, category and source filters (§72). The hosted service and its
+  public catalogue pack are still to come.
 * ~~AI copy variants~~ — shipped in 0.10.33 (§31), with the merchant bringing an OpenAI-compatible endpoint and key.
-* One-click post-purchase charging for gateways other than Stripe. 0.10.9
-  charges a Stripe order off-session against the card it was paid with, rolls a
-  declined offer back off the order and shows the shopper a notice; PayPal,
-  WooPayments and the other gateways still need their own
-  `checkflow_charge_upsell` listener.
+* One-click post-purchase charging for gateways other than Stripe and
+  WooPayments. 0.10.9 charges a Stripe order off-session against the card it
+  was paid with, rolls a declined offer back off the order and shows the
+  shopper a notice; 0.10.108 adds WooPayments with the same rollback, order
+  notes and pending-charge sweep; 0.10.109 adds PayPal with the same flow; other
+  gateways still need their own `checkflow_charge_upsell` listener.
 * ~~Apple/Google Pay optimised layouts~~ — shipped in 0.10.32 (§30).
 * ~~Drag-to-connect on the diagram writing `skip_conditions` directly~~ — shipped in 0.10.30 (§29).
 * ~~Server-side PDF generation~~ — shipped in 0.10.8; Persian and Arabic addresses print shaped and right-to-left since 0.10.9, and since 0.10.10 invisible marks are dropped (tFPDF measured them 65535 units wide, which pushed a line off the page), unprintable glyphs print as `?` and are logged, and pre-shaped input is shaped again.
@@ -751,7 +760,7 @@ Shipped from this list: one-click Stripe charging and Persian/Arabic invoice PDF
 in 0.9.0, audience segments in 0.9.4, branch email destinations and the
 editor rule tester in 0.9.5, store-wide audience segments in 0.9.6, the segment blast radius in 0.9.7, the segment review in 0.9.8, the custom
 and conditional checkout fields in the Checkout block in 0.9.9, the template
-library in 0.10.0, and the remote template catalogue in 0.10.1.
+library in 0.10.0, the remote template catalogue in 0.10.1, the template marketplace browser in 0.10.107 (§72), and WooPayments one-click charging in 0.10.108 (§73).
 
 Branch email destinations and the editor rule tester were re-verified after
 the interrupted turn: `php -l` is clean on the touched PHP files,
@@ -2321,3 +2330,194 @@ At 1440 px, drops 1 → 3, 1 → 4 and 2 → 4: the boxes are 306 px wide (196, 
 and 178 px tall), inside the 1175 × 264 px pane with right margins of 169, 23
 and 23 px and the top clamped to 8 px. Parts do not overflow and the pane
 scroll size is 1175 × 264, so no scroll.
+
+## 70. 0.10.105 — cart and checkout overrides replace the native pages in place
+
+The cart override redirected `/cart/` to the funnel's cart step URL, and the
+redirect looked up the funnel from `Checkflow_Resolver::funnel()`. That funnel
+comes from the URL, an assigned page or the visitor cookie, so a shopper who
+opened `/cart/` first, before any funnel step set the cookie, got the native
+WooCommerce cart. A redirect on the native page is also not what the takeover
+switch promises: replacing a page means the page itself runs the funnel step.
+
+Like the checkout override, the cart override now replaces the WooCommerce cart
+page in place at `/cart/`. The native page returns 200 and renders the funnel's
+cart step. Going the other way, the funnel's own cart and checkout step URLs
+forward to the native pages with a 301, so each overridden page has one
+address and a funnel step view is never counted on the funnel slug. Funnel
+links to those steps already return the native URL through
+`Checkflow_Step::url()`, so a shopper follows the links, not the redirect.
+
+### What changed
+
+* `Checkflow_Repository::cart_override_funnel()` returns the first active
+  funnel, in priority order, that has `override_cart` on and a cart step.
+* `Checkflow_Resolver::resolve()` resolves the overriding funnel's cart step on
+  the native cart page and marks the request as a native cart override, so
+  `Checkflow_Router::maybe_render()` renders the standalone cart step in place.
+  Native cart POSTs (quantity update, coupon) stay in the funnel cart step.
+* `Checkflow_Step::url()` returns the native `/cart/` URL for a cart step of a
+  funnel with `override_cart` on, as it already did for checkout.
+* `Checkflow_Router::maybe_redirect_funnel_steps()` forwards the funnel's own
+  cart and checkout step URLs to the native pages with a 301 when that funnel
+  overrides the step type. It skips POST requests, previews and `cf_variant`.
+  `/cart/` is never redirected.
+
+### Checked
+
+With a fresh cookie jar and with a cart line, `GET /cart/` returns 200 with the
+funnel's standalone cart step in place. With a cart line, `GET /checkout/`
+returns 200 with the funnel's standalone checkout. `GET /checkflow/main/cart/`
+returns a 301 to `/cart/` and `GET /checkflow/main/checkout/` returns a 301 to
+`/checkout/`. Updating the quantity and applying a coupon by POST to `/cart/`
+each return 200 with the Checkflow cart step; the quantity changes and the
+coupon notice shows inside the step.
+
+## 71. 0.10.106 — the cart override has one owner
+
+The checkout override was single-owner: saving a funnel with the takeover on
+cleared the flag on every other funnel, and the editor asked for confirmation
+before taking it from the current owner. The cart override was not: several
+active funnels could keep `override_cart` on, and `cart_override_funnel()`
+simply returned the first one in priority order, so which funnel served
+`/cart/` depended on priority and on which funnels were active. The cart
+override now works the same way as the checkout override.
+
+### What changed
+
+* `Checkflow_Repository::set_cart_override()` clears `override_cart` on every
+  other funnel, matching `set_checkout_override()`. Both now share
+  `set_override_flag()`.
+* `Checkflow_Admin::save_funnel()` refuses a cart takeover from another funnel
+  unless the save posts `settings[confirm_cart_takeover]`, and refuses an
+  `override_cart` request from a funnel with no Cart step. A successful save
+  with the takeover on calls `set_cart_override()` after the steps are saved.
+* The WooCommerce cart card in Funnel settings now shows the takeover state,
+  names the funnel that currently replaces the cart, and shows the
+  confirmation switch "Take the cart takeover away from …", like the checkout
+  card. `admin.js` validates the matching confirmation and the missing Cart
+  step before submit.
+* Health has a new `Cart override` check that fails on more than one active
+  cart owner or on a flag with no Cart step, warns when no funnel replaces the
+  cart, and passes with the owning funnel's name.
+* Import clears `override_cart` as well as `override_checkout`, so an import
+  can never take the cart from the live funnel.
+
+### Checked
+
+`php -l` is clean on the changed PHP files and `node --check` is clean on
+`admin.js`. The harness proves that taking the cart over without the
+confirmation is refused and keeps the flag off, that the confirmation saves
+and clears the flag on the previous owner, that an import clears the cart
+override, and that the editor renders the cart takeover state and confirmation
+markup.
+## 72. 0.10.107 — the template marketplace browser
+
+The phase 4 marketplace had a catalogue loader but no front end to browse it:
+the Funnels screen printed every template as one flat grid, with no search, no
+categories and no way to tell a built-in starter from an add-on or a hosted
+pack beyond a small “Catalogue” badge. The plugin now has Checkflow →
+Templates, the plugin-side front end of the marketplace item. The hosted
+service itself is still owned outside the plugin; a hosted pack is read through
+the existing catalogue URL.
+
+### What changed
+
+* `Checkflow_Portability::templates()` marks each template with its source:
+  `bundled`, `pack` (added by the `checkflow_funnel_templates` filter) or
+  `catalogue`. Bundled starters carry a category (`checkout` or
+  `lead-capture`). Catalogue entries may add an optional `category` string and
+  `tags` list, which are sanitized and capped on import.
+* `Checkflow_Portability::categories()`, `category_label()`, `source_label()`,
+  `template_category()` and `filter_templates()` build the category list and
+  narrow templates by search text, category and source. Search reads labels,
+  descriptions, tags, funnel names and step titles, keys and types; every word
+  must match. The filtering lives in the portability class so the screen and
+  the harness use the same logic.
+* Checkflow → Templates shows a search box, category and source selects, a
+  result count, template cards with category and source pills, and an empty
+  state with a clear-filters link. A catalogue status line points to Settings
+  when the catalogue URL is missing or its last fetch failed.
+* The Funnels screen no longer prints the whole grid. It links to the new
+  browser through “Browse templates”, so there is one place to browse and
+  import templates.
+
+### Checked
+
+`php -l` is clean on the changed PHP files. The harness proves that catalogue
+categories and tags survive validation, that bundled/add-on/catalogue sources
+are labelled, that search, category, source and combined filters return the
+right templates, and that the Templates screen renders the filters and only
+the matching cards.
+
+## 73. 0.10.108 — WooPayments one-click charging
+
+Post-purchase offers with “Charge the saved payment method after purchase”
+were only charged automatically for Stripe orders; every WooPayments order
+kept the extra item for the store to charge by hand. WooPayments orders now
+get the same one-click flow as Stripe.
+
+### What changed
+
+* New `Checkflow_WooPayments_Charging` listener hooks
+  `checkflow_charge_upsell` and `checkflow_reconcile_offer_charges`. It reads
+  the saved payment method from `_payment_method_id` (or the customer's
+  WooPayments token) and the customer from `_stripe_customer_id`, creates an
+  off-session PaymentIntent through WooPayments's own server request classes
+  with the same per-order/offer idempotency key, and stores the outcome in the
+  shared `_checkflow_offer_charge` / `_checkflow_offer_charges` meta.
+* The WooPayments listener uses the same rollback and order-note behaviour as
+  Stripe: a definite decline or failed intent removes the offer, restores the
+  order total and puts the offer back for another try; an ambiguous timeout is
+  recorded as `unknown` and kept until the sweep replays it with the stored
+  key or reads the PaymentIntent back. A processing intent is settled by the
+  fifteen-minute sweep and by Health's manual button.
+* Each charge record now names its `gateway`. The Stripe listener leaves
+  WooPayments orders to the WooPayments listener, and its reconciliation skips
+  WooPayments records; the WooPayments sweep handles its own records.
+* The offer editor help text, Health's pending-charge card and the
+  `docs/PLAN.md` offers note now mention both gateways. The filters
+  `checkflow_woopayments_charge_enabled`, `checkflow_woopayments_gateway_ids`,
+  `checkflow_woopayments_customer_id`, `checkflow_woopayments_create_intent`
+  and `checkflow_woopayments_retrieve_intent` let a store configure or replace
+  the WooPayments transport.
+
+### Checked
+
+`php -l` is clean on the changed PHP files and the harness proves a WooPayments
+charge succeeds and records its note, a decline rolls the offer back and the
+shopper can retry with a fresh idempotency key, a missing card fails without a
+request, a processing charge settles as charged or rolls back when canceled,
+and a timed-out charge stays unknown until the sweep replays it with the same
+key.
+
+
+## 74. 0.10.109 — PayPal one-click charging
+
+Post-purchase offers with "Charge the saved payment method after purchase"
+were charged automatically for Stripe and WooPayments orders only. PayPal
+Payments orders now get the same one-click flow through the PayPal Orders v2
+API.
+
+### What changed
+
+* New `Checkflow_PayPal_Charging` listener hooks `checkflow_charge_upsell`
+  and `checkflow_reconcile_offer_charges`. It reads the saved vault id from
+  `_payment_method_id` or the customer's PayPal payment token, gets an OAuth
+  token from the store's PayPal client id and secret, creates and captures a
+  PayPal order off-session, and stores the outcome in the shared
+  `_checkflow_offer_charge` / `_checkflow_offer_charges` meta with
+  `gateway => 'paypal'`.
+* The listener uses the same rollback, order notes and pending-charge sweep as
+  Stripe and WooPayments. A declined or failed charge removes the offer,
+  restores the order total and puts the offer back for another try; an
+  ambiguous timeout is recorded as `unknown` and kept until the sweep replays
+  it with the stored idempotency key or reads the order back. A processing
+  charge is settled by the fifteen-minute sweep and by Health's manual button.
+* The Stripe listener leaves PayPal orders to the PayPal listener, its
+  reconciliation skips PayPal records, and the offer editor, Health and PLAN
+  notes mention all three gateways. Filters `checkflow_paypal_charge_enabled`,
+  `checkflow_paypal_gateway_ids`, `checkflow_paypal_credentials`,
+  `checkflow_paypal_payment_token`, `checkflow_paypal_create_order` and
+  `checkflow_paypal_retrieve_order` let a store configure or replace the
+  transport.

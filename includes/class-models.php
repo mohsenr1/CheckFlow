@@ -334,16 +334,16 @@ class Checkflow_Step {
 	/**
 	 * URL of this step with optional extra args.
 	 *
-	 * A checkout step of a funnel that replaces checkout lives at the native
-	 * WooCommerce checkout slug, so the funnel stops advertising its own slug
-	 * for that step.
+	 * A cart or checkout step of a funnel that replaces that WooCommerce page
+	 * lives at the native page URL, so the funnel stops advertising its own
+	 * slug for that step.
 	 *
 	 * @param array $args Extra query args.
 	 * @return string
 	 */
 	public function url( $args = array() ) {
-		if ( 'checkout' === $this->type && $this->funnel && $this->funnel->overrides( 'checkout' ) && empty( $args ) ) {
-			$native = checkflow_native_page_url( 'checkout' );
+		if ( in_array( $this->type, array( 'cart', 'checkout' ), true ) && $this->funnel && $this->funnel->overrides( $this->type ) && empty( $args ) ) {
+			$native = checkflow_native_page_url( $this->type );
 			if ( $native ) {
 				return $native;
 			}

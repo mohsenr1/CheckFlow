@@ -1,6 +1,6 @@
 <?php
 /**
- * Routes funnel requests and redirects the native WooCommerce pages.
+ * Routes funnel requests and serves overridden WooCommerce pages in place.
  *
  * @package Checkflow
  */
@@ -20,7 +20,7 @@ class Checkflow_Router {
 	public static function boot() {
 		add_action( 'init', array( __CLASS__, 'rewrites' ) );
 		add_filter( 'query_vars', array( __CLASS__, 'query_vars' ) );
-		add_action( 'template_redirect', array( __CLASS__, 'maybe_redirect_native_pages' ), 1 );
+		add_action( 'template_redirect', array( __CLASS__, 'maybe_redirect_funnel_steps' ), 1 );
 		add_action( 'template_redirect', array( __CLASS__, 'maybe_render' ), 20 );
 		add_filter( 'redirect_canonical', array( __CLASS__, 'canonical' ) );
 		add_action( 'init', array( __CLASS__, 'remember_preview' ), 0 );
@@ -53,56 +53,32 @@ class Checkflow_Router {
 	}
 
 	/**
-	 * Send native cart/checkout traffic into the funnel.
+	 * Forward a funnel's cart or checkout step URL to the native page it
+	 * replaces, so each overridden page has one address.
 	 *
 	 * @return void
 	 */
-	public static function maybe_redirect_native_pages() {
+	public static function maybe_redirect_funnel_steps() {
 		if ( is_admin() || wp_doing_ajax() || self::is_post() ) {
 			return;
 		}
-
-		// A funnel that replaces checkout stops using its own slug for that
-		// step: the old funnel URL forwards to the native checkout page.
-		if ( ! Checkflow_Resolver::is_native_override() && ! checkflow_is_preview_request() && ! isset( $_GET['cf_variant'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-			$override_step   = Checkflow_Resolver::step();
-			$override_funnel = Checkflow_Resolver::funnel();
-			if ( $override_step && 'checkout' === $override_step->type && $override_step->is_virtual() && $override_funnel && $override_funnel->overrides( 'checkout' ) ) {
-				$native = checkflow_native_page_url( 'checkout' );
-				if ( $native ) {
-					wp_safe_redirect( $native, 301 );
-					exit;
-				}
-			}
-		}
-
-		if ( isset( $_GET['cf_funnel'] ) || isset( $_GET['cf_step'] ) || isset( $_GET['order-received'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( Checkflow_Resolver::is_native_override() || checkflow_is_preview_request() || isset( $_GET['cf_variant'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 			return;
 		}
-		if ( isset( $_GET['pay_for_order'] ) || isset( $_GET['key'] ) && is_wc_endpoint_url( 'order-pay' ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-			return;
-		}
-
-		$funnel = Checkflow_Resolver::funnel();
 		$step   = Checkflow_Resolver::step();
-
-		// The checkout override is rendered in place on the native checkout
-		// URL, so there is nothing to redirect.
-		if ( function_exists( 'is_cart' ) && is_cart() && ! $step && $funnel && $funnel->overrides( 'cart' ) ) {
-			$cart = $funnel->step_of_type( 'cart' );
-			if ( $cart ) {
-				$target = $cart->url();
-				$current = home_url( add_query_arg( array() ) );
-				if ( $target && $target !== $current ) {
-					wp_safe_redirect( $target, 302 );
-					exit;
-				}
-			}
+		$funnel = Checkflow_Resolver::funnel();
+		if ( ! $step || ! in_array( $step->type, array( 'cart', 'checkout' ), true ) || ! $step->is_virtual() || ! $funnel || ! $funnel->overrides( $step->type ) ) {
+			return;
+		}
+		$native = checkflow_native_page_url( $step->type );
+		if ( $native ) {
+			wp_safe_redirect( $native, 301 );
+			exit;
 		}
 	}
 
 	/**
-	 * Render virtual steps.
+	 * Render virtual steps and overridden WooCommerce pages in place.
 	 *
 	 * @return void
 	 */
@@ -118,8 +94,9 @@ class Checkflow_Router {
 		// A step button posting forward is the funnel sending a shopper on, so
 		// the checkout step renders here. Every other POST to the native
 		// checkout is WooCommerce processing the order (or re-rendering
-		// validation errors) and must stay on its page.
-		if ( $native && ! self::is_step_handoff() ) {
+		// validation errors) and must stay on its page. Native cart POSTs
+		// (quantity update, coupon) stay in the funnel cart step.
+		if ( $native && 'checkout' === $step->type && ! self::is_step_handoff() ) {
 			return;
 		}
 		Checkflow_Steps::render_standalone();

@@ -157,6 +157,7 @@ if ( $funnels ) {
 	if ( $imported ) {
 		cf_test_eq( 'import keeps step keys and order', array_keys( $imported->steps ), array_keys( $source->steps ) );
 		cf_test_eq( 'import does not take the checkout override', (int) $imported->setting( 'override_checkout', 1 ), 0 );
+		cf_test_eq( 'import does not take the cart override', (int) $imported->setting( 'override_cart', 1 ), 0 );
 		cf_test_eq( 'import starts as a draft', $imported->status, 'draft' );
 		Checkflow_Repository::delete( $new_id );
 	} else {
@@ -257,6 +258,8 @@ $catalogue_pack = array(
 	'templates' => array(
 		'remote-lead'  => array(
 			'label'       => 'Remote lead',
+			'category'    => 'lead-capture',
+			'tags'        => array( 'webinar', 'email' ),
 			'description' => 'A starter served by a catalogue.',
 			'funnel'      => array( 'name' => 'Remote lead', 'slug' => 'remote-lead', 'settings' => array( 'entry_step' => 'landing' ) ),
 			'steps'       => array(
@@ -329,6 +332,20 @@ Checkflow_Portability::flush_catalogue( $catalogue_url );
 add_filter( 'pre_http_request', $catalogue_http, 10, 3 );
 $catalogue = Checkflow_Portability::templates();
 cf_test_assert( 'a valid catalogue template joins the gallery', isset( $catalogue['remote-lead'] ) && 'catalogue' === $catalogue['remote-lead']['source'] );
+cf_test_assert( 'a catalogue template keeps its category and tags', isset( $catalogue['remote-lead']['category'] ) && 'lead-capture' === $catalogue['remote-lead']['category'] && array( 'webinar', 'email' ) === $catalogue['remote-lead']['tags'] );
+$browser_categories = Checkflow_Portability::categories( $catalogue );
+cf_test_assert( 'the template browser knows the checkout and lead-capture categories', isset( $browser_categories['checkout'], $browser_categories['lead-capture'] ) && 3 === $browser_categories['checkout']['count'] );
+cf_test_eq( 'category labels are readable', Checkflow_Portability::category_label( 'checkout' ), 'Checkout' );
+cf_test_eq( 'a bundled template is labelled as built in', $catalogue['lead-capture']['source'], 'bundled' );
+$browser_search = Checkflow_Portability::filter_templates( $catalogue, 'webinar' );
+cf_test_assert( 'search finds bundled and catalogue templates', isset( $browser_search['webinar'], $browser_search['remote-lead'] ) && ! isset( $browser_search['waitlist'] ) );
+$browser_category = Checkflow_Portability::filter_templates( $catalogue, '', 'checkout' );
+cf_test_assert( 'category filtering keeps only that category', isset( $browser_category['single-product'], $browser_category['upsell'] ) && ! isset( $browser_category['lead-capture'] ) );
+$browser_source = Checkflow_Portability::filter_templates( $catalogue, '', '', 'catalogue' );
+cf_test_assert( 'source filtering keeps only catalogue templates', isset( $browser_source['remote-lead'], $browser_source['nested-rules'] ) && ! isset( $browser_source['single-product'] ) );
+$browser_combined = Checkflow_Portability::filter_templates( $catalogue, 'survey', 'lead-capture' );
+cf_test_assert( 'search and category filters combine', isset( $browser_combined['waitlist'] ) && 1 === count( $browser_combined ) );
+cf_test_assert( 'a filter with no match returns an empty list', array() === Checkflow_Portability::filter_templates( $catalogue, 'no-such-template-xyz' ) );
 cf_test_assert(
 	'a catalogue template with a nested branch rule is kept',
 	isset( $catalogue['nested-rules']['steps'][0]['settings']['branches'][0]['rules']['all'][0]['any'] )
@@ -343,6 +360,21 @@ cf_test_assert( 'a catalogue template cannot replace a bundled one', isset( $cat
 $catalogue_hits_before = $catalogue_hits;
 Checkflow_Portability::templates();
 cf_test_eq( 'the catalogue is cached between reads', $catalogue_hits, $catalogue_hits_before );
+
+$templates_get_before = $_GET;
+$_GET['templates_search']   = 'remote';
+$_GET['templates_category'] = 'lead-capture';
+$_GET['templates_source']   = 'catalogue';
+wp_set_current_user( 1 );
+ob_start();
+Checkflow_Admin::screen_templates();
+$templates_screen = ob_get_clean();
+wp_set_current_user( 0 );
+$_GET = $templates_get_before;
+cf_test_assert( 'the Templates screen renders search, category and source filters', false !== strpos( $templates_screen, 'checkflow-template-filters' ) && false !== strpos( $templates_screen, 'name="templates_search"' ) && false !== strpos( $templates_screen, 'name="templates_category"' ) && false !== strpos( $templates_screen, 'name="templates_source"' ) );
+cf_test_assert( 'the Templates screen shows the matching catalogue template', false !== strpos( $templates_screen, 'Remote lead' ) && false !== strpos( $templates_screen, 'Use this template' ) );
+cf_test_assert( 'the Templates screen hides templates outside the filters', false === strpos( $templates_screen, 'Single-product checkout' ) );
+cf_test_assert( 'the Templates screen reports the filtered count', false !== strpos( $templates_screen, 'Showing 1 of' ) );
 
 $remote_id = Checkflow_Portability::create_from_template( 'remote-lead' );
 $remote    = is_int( $remote_id ) ? Checkflow_Repository::get( $remote_id ) : null;
@@ -1183,7 +1215,7 @@ Checkflow_Admin::screen_health();
 $cf_health_html  = ob_get_clean();
 wp_set_current_user( 0 );
 $cf_health_start = strpos( $cf_health_html, 'Failed lead emails' );
-$cf_health_end   = strpos( $cf_health_html, 'Offer charges waiting for Stripe' );
+$cf_health_end   = strpos( $cf_health_html, 'Offer charges waiting for the payment gateway' );
 $cf_health_card  = ( false !== $cf_health_start && false !== $cf_health_end && $cf_health_end > $cf_health_start )
 	? substr( $cf_health_html, $cf_health_start, $cf_health_end - $cf_health_start )
 	: '';
@@ -2516,6 +2548,290 @@ cf_test_eq( 'yen has no minor unit', Checkflow_Stripe_Charging::minor_units( 150
 cf_test_eq( 'dinar is charged in thousandths', Checkflow_Stripe_Charging::minor_units( 1.5, 'KWD' ), 1500 );
 cf_test_eq( 'dollars are charged in cents', Checkflow_Stripe_Charging::minor_units( 12.34, 'USD' ), 1234 );
 
+// ---------------------------------------------------------------------------
+// 27d. WooPayments off-session charging shares the Stripe flow.
+// ---------------------------------------------------------------------------
+$cf_make_woopayments_order = function ( $product, $method = 'woocommerce_payments', $pm = 'pm_wcpay_card', $customer = 'cus_wcpay', $paid = true ) {
+	$order = wc_create_order();
+	if ( ! $order || is_wp_error( $order ) ) {
+		return null;
+	}
+	$order->add_product( $product, 1 );
+	$order->set_payment_method( $method );
+	$order->set_currency( 'USD' );
+	if ( $customer ) {
+		$order->update_meta_data( '_stripe_customer_id', $customer );
+	}
+	if ( $pm ) {
+		$order->update_meta_data( '_payment_method_id', $pm );
+	}
+	$order->update_meta_data( '_wcpay_mode', 'test' );
+	$order->calculate_totals();
+	if ( $paid ) {
+		$order->set_status( 'processing' );
+	}
+	$order->save();
+	return $order;
+};
+
+$cf_woopay_calls     = array();
+$cf_woopay_response  = null;
+$cf_woopay_retrieve  = null;
+$cf_woopay_create_filter = function ( $result, $params, $idempotency, $order, $offer ) use ( &$cf_woopay_calls, &$cf_woopay_response ) {
+	$cf_woopay_calls[] = array(
+		'params'      => $params,
+		'idempotency' => $idempotency,
+		'offer'       => $offer['id'],
+	);
+	return $cf_woopay_response;
+};
+$cf_woopay_retrieve_filter = function ( $result, $intent_id ) use ( &$cf_woopay_retrieve ) {
+	return $cf_woopay_retrieve;
+};
+add_filter( 'checkflow_woopayments_create_intent', $cf_woopay_create_filter, 10, 5 );
+add_filter( 'checkflow_woopayments_retrieve_intent', $cf_woopay_retrieve_filter, 10, 2 );
+
+$cf_woopay_calls    = array();
+$cf_woopay_response = array(
+	'id'     => 'pi_wcpay_123',
+	'status' => 'succeeded',
+	'charge' => 'ch_wcpay_123',
+);
+$cf_woopay_order = $product ? $cf_make_woopayments_order( $product ) : null;
+if ( $cf_woopay_order ) {
+	$cf_woopay_offer = array(
+		'id'         => 'cfwcpay-ok',
+		'product_id' => $product->get_id(),
+		'price'      => 5,
+		'quantity'   => 1,
+		'title'      => 'WooPayments upsell',
+		'charge'     => '1',
+	);
+	$cf_woopay_result = $cf_apply_offer->invoke( null, $cf_woopay_order, $cf_woopay_offer );
+	cf_test_assert( 'a charged WooPayments offer stays on the order', true === $cf_woopay_result, is_wp_error( $cf_woopay_result ) ? $cf_woopay_result->get_error_message() : '' );
+	cf_test_eq( 'the WooPayments charge is recorded on the order', $cf_woopay_order->get_meta( '_checkflow_offer_charge' ), 'charged' );
+	$cf_woopay_records = $cf_woopay_order->get_meta( '_checkflow_offer_charges' );
+	cf_test_eq( 'the WooPayments PaymentIntent is stored with the offer', isset( $cf_woopay_records['cfwcpay-ok']['intent'] ) ? $cf_woopay_records['cfwcpay-ok']['intent'] : '', 'pi_wcpay_123' );
+	cf_test_eq( 'the WooPayments record names its gateway', isset( $cf_woopay_records['cfwcpay-ok']['gateway'] ) ? $cf_woopay_records['cfwcpay-ok']['gateway'] : '', 'woopayments' );
+	cf_test_eq( 'the charged WooPayments offer keeps its line item', count( $cf_woopay_order->get_items() ), 2 );
+	cf_test_eq( 'one WooPayments request is made', count( $cf_woopay_calls ), 1 );
+	$cf_woopay_sent = $cf_woopay_calls ? $cf_woopay_calls[0]['params'] : array();
+	cf_test_eq( 'the WooPayments amount is sent in cents', isset( $cf_woopay_sent['amount'] ) ? $cf_woopay_sent['amount'] : '', 500 );
+	cf_test_eq( 'the WooPayments charge is off-session', ! empty( $cf_woopay_sent['off_session'] ) ? 'yes' : 'no', 'yes' );
+	cf_test_eq( 'the WooPayments charge uses the saved payment method', isset( $cf_woopay_sent['payment_method'] ) ? $cf_woopay_sent['payment_method'] : '', 'pm_wcpay_card' );
+	cf_test_eq( 'the WooPayments charge carries the customer', isset( $cf_woopay_sent['customer'] ) ? $cf_woopay_sent['customer'] : '', 'cus_wcpay' );
+	cf_test_eq( 'the WooPayments metadata names the Checkflow offer', isset( $cf_woopay_sent['metadata']['checkflow_offer'] ) ? $cf_woopay_sent['metadata']['checkflow_offer'] : '', 'cfwcpay-ok' );
+	cf_test_assert( 'the WooPayments request is idempotent per order and offer', isset( $cf_woopay_calls[0]['idempotency'] ) && false !== strpos( $cf_woopay_calls[0]['idempotency'], 'cfwcpay-ok' ), wp_json_encode( $cf_woopay_calls ) );
+	$cf_woopay_notes = '';
+	foreach ( wc_get_order_notes( array( 'order_id' => $cf_woopay_order->get_id() ) ) as $cf_note ) {
+		$cf_woopay_notes .= ' ' . $cf_note->content;
+	}
+	cf_test_assert( 'the order note records the WooPayments charge', false !== strpos( $cf_woopay_notes, 'WooPayments charged' ) && false !== strpos( $cf_woopay_notes, 'ch_wcpay_123' ) && false !== strpos( $cf_woopay_notes, 'test mode' ), $cf_woopay_notes );
+
+	$cf_before_repeat = count( $cf_woopay_calls );
+	Checkflow_WooPayments_Charging::charge( true, $cf_woopay_order, $cf_woopay_offer );
+	cf_test_eq( 'a second WooPayments charge request for the same offer is ignored', count( $cf_woopay_calls ), $cf_before_repeat );
+	$cf_woopay_order->delete( true );
+} else {
+	cf_test_assert( 'the WooPayments test order is creatable', false );
+}
+
+$cf_woopay_calls    = array();
+$cf_woopay_response = new WP_Error( 'checkflow_woopayments_declined', 'Your card was declined.' );
+$cf_woopay_decline_order = $product ? $cf_make_woopayments_order( $product ) : null;
+if ( $cf_woopay_decline_order ) {
+	$cf_woopay_total = $cf_woopay_decline_order->get_total();
+	$cf_woopay_offer = array(
+		'id'         => 'cfwcpay-decline',
+		'product_id' => $product->get_id(),
+		'price'      => 5,
+		'quantity'   => 1,
+		'title'      => 'Declined WooPayments upsell',
+		'charge'     => '1',
+	);
+	$cf_woopay_decline = $cf_apply_offer->invoke( null, $cf_woopay_decline_order, $cf_woopay_offer );
+	cf_test_assert( 'a declined WooPayments charge returns an error', is_wp_error( $cf_woopay_decline ) && 'checkflow_offer_charge_failed' === $cf_woopay_decline->get_error_code(), is_wp_error( $cf_woopay_decline ) ? $cf_woopay_decline->get_error_code() : 'no error' );
+	cf_test_eq( 'the declined WooPayments charge is recorded as failed', $cf_woopay_decline_order->get_meta( '_checkflow_offer_charge' ), 'failed' );
+	cf_test_eq( 'the declined WooPayments offer is removed from the order', count( $cf_woopay_decline_order->get_items() ), 1 );
+	cf_test_eq( 'the WooPayments decline restores the order total', $cf_woopay_decline_order->get_total(), $cf_woopay_total );
+	$cf_woopay_decline_notes = '';
+	foreach ( wc_get_order_notes( array( 'order_id' => $cf_woopay_decline_order->get_id() ) ) as $cf_note ) {
+		$cf_woopay_decline_notes .= ' ' . $cf_note->content;
+	}
+	cf_test_assert( 'the WooPayments decline note explains the failure and rollback', false !== strpos( $cf_woopay_decline_notes, 'WooPayments could not charge' ) && false !== strpos( $cf_woopay_decline_notes, 'Your card was declined.' ) && false !== strpos( $cf_woopay_decline_notes, 'removed from the order' ), $cf_woopay_decline_notes );
+
+	$cf_woopay_calls    = array();
+	$cf_woopay_response = array(
+		'id'     => 'pi_wcpay_retry',
+		'status' => 'succeeded',
+		'charge' => 'ch_wcpay_retry',
+	);
+	$cf_woopay_retry = $cf_apply_offer->invoke( null, $cf_woopay_decline_order, $cf_woopay_offer );
+	cf_test_assert( 'the shopper can accept the same WooPayments offer again', true === $cf_woopay_retry, is_wp_error( $cf_woopay_retry ) ? $cf_woopay_retry->get_error_message() : '' );
+	cf_test_eq( 'the WooPayments retry is charged', $cf_woopay_decline_order->get_meta( '_checkflow_offer_charge' ), 'charged' );
+	$cf_woopay_retry_key = $cf_woopay_calls ? $cf_woopay_calls[0]['idempotency'] : '';
+	cf_test_assert( 'a WooPayments retry uses a fresh idempotency key', '-2' === substr( $cf_woopay_retry_key, -2 ), $cf_woopay_retry_key );
+	$cf_woopay_decline_order->delete( true );
+} else {
+	cf_test_assert( 'the WooPayments decline test order is creatable', false );
+}
+
+$cf_woopay_calls    = array();
+$cf_woopay_response = null;
+$cf_woopay_nocard  = $product ? $cf_make_woopayments_order( $product, 'woocommerce_payments', '' ) : null;
+if ( $cf_woopay_nocard ) {
+	$cf_woopay_nocard_result = $cf_apply_offer->invoke(
+		null,
+		$cf_woopay_nocard,
+		array(
+			'id'         => 'cfwcpay-nocard',
+			'product_id' => $product->get_id(),
+			'price'      => 5,
+			'quantity'   => 1,
+			'title'      => 'No card WooPayments upsell',
+			'charge'     => '1',
+		)
+	);
+	cf_test_assert( 'a WooPayments order without a saved card fails', is_wp_error( $cf_woopay_nocard_result ) && 'checkflow_offer_charge_failed' === $cf_woopay_nocard_result->get_error_code(), is_wp_error( $cf_woopay_nocard_result ) ? $cf_woopay_nocard_result->get_error_code() : 'no error' );
+	cf_test_eq( 'the missing WooPayments card is recorded as failed', $cf_woopay_nocard->get_meta( '_checkflow_offer_charge' ), 'failed' );
+	cf_test_eq( 'no WooPayments request is sent without a card', count( $cf_woopay_calls ), 0 );
+	cf_test_eq( 'the uncharged WooPayments offer is removed from the order', count( $cf_woopay_nocard->get_items() ), 1 );
+	$cf_woopay_nocard->delete( true );
+} else {
+	cf_test_assert( 'the missing WooPayments card test order is creatable', false );
+}
+
+$cf_woopay_calls    = array();
+$cf_woopay_response = array(
+	'id'     => 'pi_wcpay_pending',
+	'status' => 'processing',
+);
+$cf_woopay_retrieve  = null;
+$cf_woopay_pending   = $product ? $cf_make_woopayments_order( $product ) : null;
+if ( $cf_woopay_pending ) {
+	$cf_woopay_pending_id = $cf_woopay_pending->get_id();
+	$cf_woopay_pending_result = $cf_apply_offer->invoke(
+		null,
+		$cf_woopay_pending,
+		array(
+			'id'         => 'cfwcpay-pending',
+			'product_id' => $product->get_id(),
+			'price'      => 5,
+			'quantity'   => 1,
+			'title'      => 'Pending WooPayments upsell',
+			'charge'     => '1',
+		)
+	);
+	cf_test_assert( 'a processing WooPayments charge keeps the offer', true === $cf_woopay_pending_result, is_wp_error( $cf_woopay_pending_result ) ? $cf_woopay_pending_result->get_error_message() : '' );
+	cf_test_eq( 'a processing WooPayments charge is recorded as pending', $cf_woopay_pending->get_meta( '_checkflow_offer_charge' ), 'processing' );
+
+	$cf_woopay_retrieve = array(
+		'id'     => 'pi_wcpay_pending',
+		'status' => 'succeeded',
+		'charge' => 'ch_wcpay_pending',
+	);
+	delete_transient( 'checkflow_woopayments_reconcile_lock' );
+	Checkflow_WooPayments_Charging::reconcile();
+	$cf_woopay_pending_reloaded = wc_get_order( $cf_woopay_pending_id );
+	cf_test_eq( 'a succeeded WooPayments intent settles as charged', $cf_woopay_pending_reloaded->get_meta( '_checkflow_offer_charge' ), 'charged' );
+	$cf_woopay_pending_records = $cf_woopay_pending_reloaded->get_meta( '_checkflow_offer_charges' );
+	cf_test_eq( 'the settled WooPayments record stores the charge id', isset( $cf_woopay_pending_records['cfwcpay-pending']['charge'] ) ? $cf_woopay_pending_records['cfwcpay-pending']['charge'] : '', 'ch_wcpay_pending' );
+	cf_test_eq( 'the settled WooPayments offer keeps its line item', count( $cf_woopay_pending_reloaded->get_items() ), 2 );
+	$cf_woopay_pending->delete( true );
+} else {
+	cf_test_assert( 'the pending WooPayments charge test order is creatable', false );
+}
+
+$cf_woopay_calls    = array();
+$cf_woopay_response = array(
+	'id'     => 'pi_wcpay_cancel',
+	'status' => 'processing',
+);
+$cf_woopay_retrieve  = null;
+$cf_woopay_cancel    = $product ? $cf_make_woopayments_order( $product ) : null;
+if ( $cf_woopay_cancel ) {
+	$cf_woopay_cancel_id    = $cf_woopay_cancel->get_id();
+	$cf_woopay_cancel_total = $cf_woopay_cancel->get_total();
+	$cf_apply_offer->invoke(
+		null,
+		$cf_woopay_cancel,
+		array(
+			'id'         => 'cfwcpay-cancel',
+			'product_id' => $product->get_id(),
+			'price'      => 5,
+			'quantity'   => 1,
+			'title'      => 'Canceled WooPayments upsell',
+			'charge'     => '1',
+		)
+	);
+	$cf_woopay_retrieve = array(
+		'id'                 => 'pi_wcpay_cancel',
+		'status'             => 'canceled',
+		'last_payment_error' => array( 'message' => 'The payment was canceled.' ),
+	);
+	delete_transient( 'checkflow_woopayments_reconcile_lock' );
+	Checkflow_WooPayments_Charging::reconcile();
+	$cf_woopay_cancel_reloaded = wc_get_order( $cf_woopay_cancel_id );
+	cf_test_eq( 'a canceled WooPayments intent is recorded as failed', $cf_woopay_cancel_reloaded->get_meta( '_checkflow_offer_charge' ), 'failed' );
+	cf_test_eq( 'the canceled WooPayments offer is removed from the order', count( $cf_woopay_cancel_reloaded->get_items() ), 1 );
+	cf_test_eq( 'the canceled WooPayments order total is restored', $cf_woopay_cancel_reloaded->get_total(), $cf_woopay_cancel_total );
+	$cf_woopay_cancel_notes = '';
+	foreach ( wc_get_order_notes( array( 'order_id' => $cf_woopay_cancel_id ) ) as $cf_note ) {
+		$cf_woopay_cancel_notes .= ' ' . $cf_note->content;
+	}
+	cf_test_assert( 'the WooPayments canceled note keeps the reason and rollback wording', false !== strpos( $cf_woopay_cancel_notes, 'The payment was canceled.' ) && false !== strpos( $cf_woopay_cancel_notes, 'removed from the order' ), $cf_woopay_cancel_notes );
+	$cf_woopay_cancel->delete( true );
+} else {
+	cf_test_assert( 'the canceled WooPayments charge test order is creatable', false );
+}
+
+$cf_woopay_calls    = array();
+$cf_woopay_response = new WP_Error( 'checkflow_woopayments_error', 'WooPayments could not be reached: timeout' );
+$cf_woopay_unknown = $product ? $cf_make_woopayments_order( $product ) : null;
+if ( $cf_woopay_unknown ) {
+	$cf_woopay_unknown_id = $cf_woopay_unknown->get_id();
+	$cf_woopay_unknown_offer = array(
+		'id'         => 'cfwcpay-timeout',
+		'product_id' => $product->get_id(),
+		'price'      => 5,
+		'quantity'   => 1,
+		'title'      => 'Timed out WooPayments upsell',
+		'charge'     => '1',
+	);
+	$cf_woopay_unknown_result = $cf_apply_offer->invoke( null, $cf_woopay_unknown, $cf_woopay_unknown_offer );
+	cf_test_assert( 'a timed out WooPayments request does not remove the offer', true === $cf_woopay_unknown_result, is_wp_error( $cf_woopay_unknown_result ) ? $cf_woopay_unknown_result->get_error_message() : '' );
+	cf_test_eq( 'a timed out WooPayments charge is recorded as unknown', $cf_woopay_unknown->get_meta( '_checkflow_offer_charge' ), 'unknown' );
+	$cf_woopay_unknown_records = $cf_woopay_unknown->get_meta( '_checkflow_offer_charges' );
+	$cf_woopay_unknown_key     = 'checkflow-upsell-' . $cf_woopay_unknown_id . '-cfwcpay-timeout';
+	cf_test_eq( 'the unknown WooPayments attempt keeps its idempotency key', isset( $cf_woopay_unknown_records['cfwcpay-timeout']['idempotency'] ) ? $cf_woopay_unknown_records['cfwcpay-timeout']['idempotency'] : '', $cf_woopay_unknown_key );
+	$cf_woopay_unknown_notes = '';
+	foreach ( wc_get_order_notes( array( 'order_id' => $cf_woopay_unknown_id ) ) as $cf_note ) {
+		$cf_woopay_unknown_notes .= ' ' . $cf_note->content;
+	}
+	cf_test_assert( 'the WooPayments unknown note says the card may have been charged', false !== strpos( $cf_woopay_unknown_notes, 'may or may not have been charged' ), $cf_woopay_unknown_notes );
+
+	$cf_woopay_calls    = array();
+	$cf_woopay_response = array(
+		'id'     => 'pi_wcpay_replayed',
+		'status' => 'succeeded',
+		'charge' => 'ch_wcpay_replayed',
+	);
+	$cf_woopay_cancel    = null;
+	delete_transient( 'checkflow_woopayments_reconcile_lock' );
+	Checkflow_WooPayments_Charging::reconcile();
+	cf_test_eq( 'the unknown WooPayments charge is replayed once', count( $cf_woopay_calls ), 1 );
+	cf_test_eq( 'the WooPayments replay reuses the stored idempotency key', isset( $cf_woopay_calls[0]['idempotency'] ) ? $cf_woopay_calls[0]['idempotency'] : '', $cf_woopay_unknown_key );
+	$cf_woopay_unknown_reloaded = wc_get_order( $cf_woopay_unknown_id );
+	cf_test_eq( 'the settled unknown WooPayments charge becomes charged', $cf_woopay_unknown_reloaded->get_meta( '_checkflow_offer_charge' ), 'charged' );
+	cf_test_eq( 'the settled unknown WooPayments offer keeps its line item', count( $cf_woopay_unknown_reloaded->get_items() ), 2 );
+	$cf_woopay_unknown->delete( true );
+} else {
+	cf_test_assert( 'the unknown WooPayments test order is creatable', false );
+}
+
+remove_filter( 'checkflow_woopayments_create_intent', $cf_woopay_create_filter, 10 );
+remove_filter( 'checkflow_woopayments_retrieve_intent', $cf_woopay_retrieve_filter, 10 );
+
 remove_filter( 'pre_http_request', $cf_http_stub, 10 );
 if ( null === $cf_stripe_settings_before ) {
 	delete_option( 'woocommerce_stripe_settings' );
@@ -2579,7 +2895,8 @@ cf_test_assert( 'a cart step alone hides the checkout takeover switch', false ==
 cf_test_assert( 'a cart step alone hides the checkout pill', false === strpos( $cf_cart_html, 'Controls WooCommerce checkout' ), substr( $cf_cart_html, 0, 300 ) );
 cf_test_assert( 'a cart step alone hides the checkout email policy', false === strpos( $cf_cart_html, 'auth[email_policy]' ), substr( $cf_cart_html, 0, 300 ) );
 cf_test_assert( 'a cart step alone keeps the cart takeover switch', false !== strpos( $cf_cart_html, 'settings[override_cart]' ), substr( $cf_cart_html, 0, 300 ) );
-cf_test_assert( 'a cart step alone shows the cart card, not the checkout card', false !== strpos( $cf_cart_html, '> WooCommerce cart</h2>' ) && false === strpos( $cf_cart_html, '> WooCommerce checkout</h2>' ) && false === strpos( $cf_cart_html, 'checkflow-takeoverstate' ), substr( $cf_cart_html, 0, 300 ) );
+cf_test_assert( 'a cart step alone shows the cart card, not the checkout card', false !== strpos( $cf_cart_html, '> WooCommerce cart</h2>' ) && false === strpos( $cf_cart_html, '> WooCommerce checkout</h2>' ) && false !== strpos( $cf_cart_html, 'checkflow-takeoverstate' ), substr( $cf_cart_html, 0, 300 ) );
+cf_test_assert( 'the cart takeover switch is marked for the confirmation script', false !== strpos( $cf_cart_html, 'data-cart-takeover' ), 'markup' );
 
 $cf_checkout_html = $cf_render_editor( $cf_checkout_funnel_id );
 cf_test_assert( 'a checkout step offers the takeover switch', false !== strpos( $cf_checkout_html, 'settings[override_checkout]' ), substr( $cf_checkout_html, 0, 300 ) );
@@ -3091,6 +3408,82 @@ cf_test_eq( 'the step before it still reaches it', $cf_end_before ? $cf_end_befo
 $cf_end_blank = $cf_end_funnel->next_step( $cf_end_funnel->steps['blank'] );
 cf_test_eq( 'a step with no next step still follows the list', $cf_end_blank ? $cf_end_blank->key : '', 'extra' );
 cf_test_assert( 'the last step still ends the journey', null === $cf_end_funnel->next_step( $cf_end_funnel->steps['extra'] ) );
+
+// ---------------------------------------------------------------------------
+// The cart override has one owner, like the checkout override.
+// ---------------------------------------------------------------------------
+wp_set_current_user( 1 );
+$cf_cart_owner_before = Checkflow_Repository::cart_override_funnel();
+$cf_cart_owner_data   = $cf_cart_owner_before ? $cf_cart_owner_before : null;
+
+$cf_cart_a = Checkflow_Repository::save(
+	array(
+		'name'     => 'Cart owner A',
+		'slug'     => 'cart-owner-a-' . wp_rand( 1000, 9999 ),
+		'status'   => 'active',
+		'settings' => array( 'override_cart' => 1 ),
+	)
+);
+Checkflow_Repository::save_steps( $cf_cart_a, array( array( 'key' => 'cart', 'type' => 'cart', 'title' => 'Cart', 'settings' => array() ) ) );
+Checkflow_Repository::set_cart_override( $cf_cart_a );
+Checkflow_Repository::flush_cache();
+
+$cf_cart_b = Checkflow_Repository::save(
+	array(
+		'name'     => 'Cart owner B',
+		'slug'     => 'cart-owner-b-' . wp_rand( 1000, 9999 ),
+		'status'   => 'draft',
+		'settings' => array( 'auth' => array( 'mode' => 'guest', 'providers' => array(), 'require_verified_phone' => 0, 'email_policy' => 'optional' ) ),
+	)
+);
+Checkflow_Repository::save_steps( $cf_cart_b, array( array( 'key' => 'cart', 'type' => 'cart', 'title' => 'Cart', 'settings' => array() ) ) );
+
+$cf_cart_b_steps = array( 'cart' => array( 'key' => 'cart', 'type' => 'cart', 'title' => 'Cart', 'variants' => array() ) );
+$cf_cart_b_deny  = $cf_save_funnel(
+	$cf_cart_b,
+	array(
+		'status'   => 'draft',
+		'settings' => array( 'progress' => '0', 'override_checkout' => '0', 'override_cart' => '1' ),
+		'steps'    => $cf_cart_b_steps,
+	)
+);
+cf_test_assert( 'taking the cart over without the confirmation is refused', false !== strpos( $cf_cart_b_deny, 'checkflow_msg=error' ) && false !== strpos( rawurldecode( $cf_cart_b_deny ), 'Cart owner A' ), $cf_cart_b_deny );
+cf_test_eq( 'a refused cart takeover keeps the flag off', (int) Checkflow_Repository::get( $cf_cart_b )->setting( 'override_cart', 0 ), 0 );
+
+$cf_cart_b_allow = $cf_save_funnel(
+	$cf_cart_b,
+	array(
+		'status'   => 'draft',
+		'settings' => array( 'progress' => '0', 'override_checkout' => '0', 'override_cart' => '1', 'confirm_cart_takeover' => '1' ),
+		'steps'    => $cf_cart_b_steps,
+	)
+);
+cf_test_assert( 'taking the cart over with the confirmation saves', false !== strpos( $cf_cart_b_allow, 'checkflow_msg=saved' ), $cf_cart_b_allow );
+cf_test_eq( 'the confirmed cart takeover turns the flag on', (int) Checkflow_Repository::get( $cf_cart_b )->setting( 'override_cart', 0 ), 1 );
+cf_test_eq( 'the cart takeover clears the flag on the previous owner', (int) Checkflow_Repository::get( $cf_cart_a )->setting( 'override_cart', 1 ), 0 );
+
+// Restore the owner this site had before the test.
+Checkflow_Repository::delete( $cf_cart_a );
+Checkflow_Repository::delete( $cf_cart_b );
+if ( $cf_cart_owner_data ) {
+	$cf_cart_restore_settings                      = is_array( $cf_cart_owner_data->settings ) ? $cf_cart_owner_data->settings : array();
+	$cf_cart_restore_settings['override_cart']     = 1;
+	Checkflow_Repository::save(
+		array(
+			'id'       => $cf_cart_owner_data->id,
+			'name'     => $cf_cart_owner_data->name,
+			'slug'     => $cf_cart_owner_data->slug,
+			'status'   => $cf_cart_owner_data->status,
+			'priority' => $cf_cart_owner_data->priority,
+			'settings' => $cf_cart_restore_settings,
+		)
+	);
+	Checkflow_Repository::set_cart_override( $cf_cart_owner_data->id );
+	Checkflow_Repository::flush_cache();
+	$cf_restored_owner = Checkflow_Repository::cart_override_funnel();
+			cf_test_assert( 'the cart override owner is restored after the test', $cf_restored_owner && $cf_restored_owner->id === $cf_cart_owner_data->id, $cf_restored_owner ? $cf_restored_owner->name : 'none' );
+	}
+wp_set_current_user( 0 );
 
 // ---------------------------------------------------------------------------
 // Output.

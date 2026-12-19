@@ -25,6 +25,7 @@ class Checkflow_Health {
 		$checks[] = self::tables();
 		$checks[] = self::rewrites();
 		$checks[] = self::override();
+		$checks[] = self::cart_override();
 		$checks[] = self::pages();
 		$checks[] = self::block_checkout();
 		$checks[] = self::page_cache();
@@ -126,6 +127,31 @@ class Checkflow_Health {
 			return self::check( 'override', __( 'Checkout override', 'checkflow' ), 'fail', __( 'A funnel has the override flag but no checkout step, so nothing can replace checkout.', 'checkflow' ) );
 		}
 		return self::check( 'override', __( 'Checkout override', 'checkflow' ), 'pass', sprintf( /* translators: %s funnel name */ __( '%s is serving its checkout step at the native /checkout/ URL.', 'checkflow' ), $funnel->name ) );
+	}
+
+	/**
+	 * Exactly one funnel owns the cart override.
+	 *
+	 * @return array
+	 */
+	protected static function cart_override() {
+		$owners = array();
+		foreach ( Checkflow_Repository::all( 'active' ) as $funnel ) {
+			if ( $funnel->overrides( 'cart' ) ) {
+				$owners[] = $funnel->name;
+			}
+		}
+		if ( count( $owners ) > 1 ) {
+			return self::check( 'cart-override', __( 'Cart override', 'checkflow' ), 'fail', sprintf( /* translators: %s funnel names */ __( 'More than one active funnel replaces the cart (%s). Re-save one funnel so the flag is cleared on the others.', 'checkflow' ), implode( ', ', $owners ) ) );
+		}
+		if ( ! $owners ) {
+			return self::check( 'cart-override', __( 'Cart override', 'checkflow' ), 'warn', __( 'No funnel replaces the cart, so the store is running the native WooCommerce cart. That is correct if you do not want the cart takeover.', 'checkflow' ) );
+		}
+		$funnel = Checkflow_Repository::cart_override_funnel();
+		if ( ! $funnel || ! $funnel->step_of_type( 'cart' ) ) {
+			return self::check( 'cart-override', __( 'Cart override', 'checkflow' ), 'fail', __( 'A funnel has the cart override flag but no cart step, so nothing can replace the cart.', 'checkflow' ) );
+		}
+		return self::check( 'cart-override', __( 'Cart override', 'checkflow' ), 'pass', sprintf( /* translators: %s funnel name */ __( '%s is serving its cart step at the native /cart/ URL.', 'checkflow' ), $funnel->name ) );
 	}
 
 	/**

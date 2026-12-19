@@ -87,6 +87,61 @@
 	margin-top: auto;
 }
 
+.checkflow-template-filters {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: 12px;
+	margin: 16px 0 4px;
+}
+
+.checkflow-template-filters label {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	font-size: 12px;
+	font-weight: 600;
+	color: #344054;
+}
+
+.checkflow-template-filters input[type="search"],
+.checkflow-template-filters select {
+	min-width: 180px;
+	border-radius: 6px;
+	border-color: #d0d5dd;
+}
+
+.checkflow-template-filters__actions {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin: 0;
+}
+
+.checkflow-template-count {
+	margin: 6px 0 14px;
+	color: #667085;
+}
+
+.checkflow-template-meta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.checkflow-template-tags {
+	font-size: 12px;
+	color: #667085;
+}
+
+.checkflow-template-catalogue-note {
+	max-width: 780px;
+}
+
+.checkflow-template-catalogue-note--error {
+	color: #b42318;
+}
+
 .checkflow-grid label,
 .checkflow-textarea,
 .checkflow-repeater-row label {

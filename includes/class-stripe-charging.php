@@ -131,6 +131,12 @@ class Checkflow_Stripe_Charging {
 		}
 
 		if ( ! self::is_stripe_order( $order ) ) {
+			if ( Checkflow_WooPayments_Charging::is_woopayments_order( $order ) ) {
+				return;
+			}
+			if ( Checkflow_PayPal_Charging::is_paypal_order( $order ) ) {
+				return;
+			}
 			self::finish(
 				$order,
 				$offer,
@@ -528,8 +534,14 @@ class Checkflow_Stripe_Charging {
 				if ( ! is_a( $order, 'WC_Order' ) || ! in_array( (string) $order->get_meta( self::META ), array( 'processing', 'unknown' ), true ) ) {
 					continue;
 				}
+				if ( ! self::is_stripe_order( $order ) ) {
+					continue;
+				}
 				foreach ( self::records( $order ) as $offer_id => $record ) {
 					if ( ! is_array( $record ) || ! in_array( isset( $record['status'] ) ? (string) $record['status'] : '', array( 'processing', 'unknown' ), true ) ) {
+						continue;
+					}
+					if ( isset( $record['gateway'] ) && in_array( $record['gateway'], array( 'woopayments', 'paypal' ), true ) ) {
 						continue;
 					}
 					$intent = isset( $record['intent'] ) ? (string) $record['intent'] : '';
@@ -736,6 +748,7 @@ class Checkflow_Stripe_Charging {
 				'message'  => $message,
 				'intent'   => '',
 				'charge'   => '',
+				'gateway'  => 'stripe',
 				'test'     => self::is_test_mode(),
 				'time'     => time(),
 			),

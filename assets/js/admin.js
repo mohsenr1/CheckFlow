@@ -1684,6 +1684,21 @@
 				errors.push( { message: t( 'takeover', 'Tick the takeover confirmation in Funnel settings before replacing checkout.' ), control: takeover, pane: 'settings' } );
 			}
 		}
+		var cartTakeover = root.querySelector( '[data-cart-takeover]' );
+		var hasCart = panels().some( function ( panel ) {
+			var type = panel.querySelector( 'select[data-step-type]' );
+			return type && 'cart' === type.value;
+		} );
+		if ( cartTakeover && cartTakeover.checked && ! hasCart ) {
+			errors.push( { message: t( 'takeoverCartNoStep', 'This funnel has no Cart step, so it cannot replace the WooCommerce cart. Add a Cart step, or turn the takeover off.' ), pane: 'settings' } );
+		}
+		var cartConfirmWrap = root.querySelector( '[data-cart-takeover-confirm]' );
+		if ( cartTakeover && cartTakeover.checked && cartConfirmWrap && ! cartConfirmWrap.hidden ) {
+			var cartConfirmInput = cartConfirmWrap.querySelector( '[data-cart-takeover-confirm-input]' );
+			if ( cartConfirmInput && ! cartConfirmInput.checked ) {
+				errors.push( { message: t( 'takeoverCart', 'Tick the takeover confirmation in Funnel settings before replacing the cart.' ), control: cartTakeover, pane: 'settings' } );
+			}
+		}
 
 		return errors;
 	}
@@ -2038,7 +2053,7 @@
 				filterFields();
 			}
 
-			if ( target.matches && target.matches( '[data-takeover]' ) ) {
+			if ( target.matches && ( target.matches( '[data-takeover]' ) || target.matches( '[data-cart-takeover]' ) ) ) {
 				syncTakeover();
 			}
 		} );
@@ -2141,16 +2156,18 @@
 	}
 
 	function syncTakeover() {
-		var takeover = root.querySelector( '[data-takeover]' );
-		var confirmWrap = root.querySelector( '[data-takeover-confirm]' );
-		if ( ! takeover || ! confirmWrap ) {
-			return;
-		}
-		confirmWrap.hidden = ! takeover.checked;
-		var input = confirmWrap.querySelector( '[data-takeover-confirm-input]' );
-		if ( input && ! takeover.checked ) {
-			input.checked = false;
-		}
+		[ [ '[data-takeover]', '[data-takeover-confirm]', '[data-takeover-confirm-input]' ], [ '[data-cart-takeover]', '[data-cart-takeover-confirm]', '[data-cart-takeover-confirm-input]' ] ].forEach( function ( pair ) {
+			var takeover = root.querySelector( pair[ 0 ] );
+			var wrap = root.querySelector( pair[ 1 ] );
+			if ( ! takeover || ! wrap ) {
+				return;
+			}
+			wrap.hidden = ! takeover.checked;
+			var input = wrap.querySelector( pair[ 2 ] );
+			if ( input && ! takeover.checked ) {
+				input.checked = false;
+			}
+		} );
 	}
 
 	function syncStartNote() {

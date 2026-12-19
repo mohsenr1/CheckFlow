@@ -313,10 +313,11 @@ class Checkflow_Offers {
 		/**
 		 * Charge the additional amount (gateway dependent).
 		 *
-		 * The bundled Checkflow_Stripe_Charging listener charges a Stripe order
-		 * off-session and sets _checkflow_offer_charge to charged, processing,
-		 * failed or unavailable. A store with its own gateway integration can
-		 * replace it.
+		 * The bundled Checkflow_Stripe_Charging, Checkflow_WooPayments_Charging and
+		 * Checkflow_PayPal_Charging listeners charge a Stripe, WooPayments or
+		 * PayPal order off-session and set
+		 * _checkflow_offer_charge to charged, processing, failed or unavailable.
+		 * A store with its own gateway integration can replace them.
 		 *
 		 * @param bool     $charge Whether to charge the customer again.
 		 * @param WC_Order $order  Order.

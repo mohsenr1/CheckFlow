@@ -3,7 +3,7 @@ Contributors: virtualwave
 Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
-Stable tag: 0.10.104
+Stable tag: 0.10.109
 Requires PHP: 7.4
 License: GPLv2 or later
 
@@ -32,7 +32,7 @@ Checkflow turns the WooCommerce cart → checkout → thank-you flow into an edi
 * **Branch email destinations** — a branch can email the lead to your CRM or inbox as well as post a webhook, with `{{step}}`, `{{funnel}}` and `{{data.key}}` tokens in the subject and body; the same tokens feed both.
 * **Rule tester** — “Test show rules” and “Test skip rules” in a step’s Conditions evaluate the rules you are editing against the current request, before the funnel is saved.
 * **Scheduled variants** — give an A/B variant a start and end date so a test can run for a fixed window.
-* **Funnel export and import** — move a journey between staging and live as one JSON file, or start from the template library: three checkout starters plus lead-capture, webinar and waitlist starters, with a filter template packs use to add their own, or a template-pack URL that is fetched, validated and cached.
+* **Funnel export and import** — move a journey between staging and live as one JSON file, or start from the template library: three checkout starters plus lead-capture, webinar and waitlist starters, with a filter template packs use to add their own, or a template-pack URL that is fetched, validated and cached. Checkflow → Templates lets you search and filter those starters, add-on templates and catalogue packs by category and source.
 * **Traffic-source attribution** — the first visit's `utm_source`/`utm_medium` or external referrer is remembered for 30 days, recorded on every event, reported as revenue per source, and available to rules as `visitor.source`.
 
 == Installation ==
@@ -72,6 +72,21 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.109 =
+* Feature: post-purchase offers with “Charge the saved payment method after purchase” now charge PayPal Payments orders too, off-session against the saved payment method. A declined or failed PayPal charge rolls the offer back and restores the order total, and order notes and the pending-charge sweep match the Stripe and WooPayments flow.
+
+= 0.10.108 =
+* Feature: post-purchase offers with “Charge the saved payment method after purchase” now charge WooPayments orders too, off-session against the saved card. A declined or failed WooPayments charge rolls the offer back and restores the order total, and order notes and the pending-charge sweep match the Stripe flow.
+
+= 0.10.107 =
+* Feature: the template library now has its own Templates screen under Checkflow with search, category filters and source filters for built-in starters, add-on templates and the configured remote catalogue. Catalogue packs can add an optional category and tags to each template for search, and template results show their category and source.
+
+= 0.10.106 =
+* Fix: the cart takeover is now single-owner like the checkout takeover. Turning it on for another funnel needs the confirmation in Funnel settings and clears the flag on every other funnel; the editor names the current cart owner, Health reports more than one cart owner or a cart flag without a cart step, and imports clear the cart override.
+
+= 0.10.105 =
+* Fix: the cart takeover now replaces the WooCommerce cart page in place at /cart/, like the checkout takeover does. The native cart and checkout pages serve the funnel step directly, and the funnel's own cart and checkout step URLs forward to the native pages with a 301.
 
 = 0.10.104 =
 * Fix: the link choice box keeps an 8 px margin on both sides of a phone pane instead of touching the right edge.

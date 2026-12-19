@@ -109,9 +109,10 @@ class Checkflow_Portability {
 			Checkflow_Segments::repoint( $settings, $segment_map );
 		}
 
-		// Importing never takes the checkout override: that is a deliberate,
-		// store-specific decision and two funnels cannot both hold it.
+		// Importing never takes the cart or checkout override: that is a
+		// deliberate, store-specific decision and two funnels cannot both hold it.
 		$settings['override_checkout'] = 0;
+		$settings['override_cart']     = 0;
 		if ( empty( $settings['entry_step'] ) ) {
 			$settings['entry_step'] = 'cart';
 		}
@@ -245,6 +246,7 @@ class Checkflow_Portability {
 		$templates = array(
 			'single-product' => array(
 				'label'       => __( 'Single-product checkout', 'checkflow' ),
+				'category'    => 'checkout',
 				'description' => __( 'Cart → checkout → thank you with the progress bar, ready for a one-product store.', 'checkflow' ),
 				'funnel'      => array(
 					'name'     => __( 'Single-product checkout', 'checkflow' ),
@@ -255,6 +257,7 @@ class Checkflow_Portability {
 			),
 			'phone-gate'     => array(
 				'label'       => __( 'Phone-gated checkout', 'checkflow' ),
+				'category'    => 'checkout',
 				'description' => __( 'Login required before checkout, phone OTP sign-in, email field hidden — the cash-on-delivery pattern.', 'checkflow' ),
 				'funnel'      => array(
 					'name'     => __( 'Phone-gated checkout', 'checkflow' ),
@@ -274,6 +277,7 @@ class Checkflow_Portability {
 			),
 			'upsell'         => array(
 				'label'       => __( 'Checkout with post-purchase upsell', 'checkflow' ),
+				'category'    => 'checkout',
 				'description' => __( 'Cart → checkout → offer → thank you, with the offer step placed after the order exists.', 'checkflow' ),
 				'funnel'      => array(
 					'name'     => __( 'Checkout with upsell', 'checkflow' ),
@@ -304,6 +308,7 @@ class Checkflow_Portability {
 			),
 			'lead-capture'   => array(
 				'label'       => __( 'Lead-capture landing page', 'checkflow' ),
+				'category'    => 'lead-capture',
 				'description' => __( 'A landing page with an email form, then a confirmation. No cart or checkout — for guides, waitlists and lead magnets.', 'checkflow' ),
 				'funnel'      => array(
 					'name'     => __( 'Lead capture', 'checkflow' ),
@@ -349,6 +354,7 @@ class Checkflow_Portability {
 			),
 			'webinar'        => array(
 				'label'       => __( 'Webinar registration', 'checkflow' ),
+				'category'    => 'lead-capture',
 				'description' => __( 'A registration form for a live session, with name and email, followed by a confirmation step.', 'checkflow' ),
 				'funnel'      => array(
 					'name'     => __( 'Webinar registration', 'checkflow' ),
@@ -391,6 +397,7 @@ class Checkflow_Portability {
 			),
 			'waitlist'       => array(
 				'label'       => __( 'Waitlist with a survey', 'checkflow' ),
+				'category'    => 'lead-capture',
 				'description' => __( 'Collect an email and one multiple-choice answer, then confirm. Handy for a launch waitlist that also tells you what people want.', 'checkflow' ),
 				'funnel'      => array(
 					'name'     => __( 'Waitlist', 'checkflow' ),
@@ -434,13 +441,178 @@ class Checkflow_Portability {
 			),
 		);
 
+		$bundled = $templates;
 		$templates = apply_filters( 'checkflow_funnel_templates', $templates );
 		if ( ! is_array( $templates ) ) {
 			$templates = array();
 		}
+		$filtered = array();
+		foreach ( $templates as $id => $template ) {
+			if ( ! is_array( $template ) ) {
+				continue;
+			}
+			if ( isset( $bundled[ $id ] ) ) {
+				$template['source'] = 'bundled';
+			} elseif ( ! isset( $template['source'] ) || ! in_array( $template['source'], array( 'bundled', 'pack', 'catalogue' ), true ) ) {
+				$template['source'] = 'pack';
+			}
+			$filtered[ $id ] = $template;
+		}
 
 		// A catalogue entry never replaces a bundled or filtered starter.
-		return $templates + self::catalogue_templates();
+		return $filtered + self::catalogue_templates();
+	}
+
+	/**
+	 * Human label for a template category.
+	 *
+	 * Bundled categories use stable keys; a catalogue or pack can use its own
+	 * readable category string, which is shown as written.
+	 *
+	 * @param string $category Category key or label.
+	 * @return string
+	 */
+	public static function category_label( $category ) {
+		$category = (string) $category;
+		$labels   = array(
+			'checkout'     => __( 'Checkout', 'checkflow' ),
+			'lead-capture' => __( 'Lead capture', 'checkflow' ),
+			'other'        => __( 'Other', 'checkflow' ),
+		);
+		return isset( $labels[ $category ] ) ? $labels[ $category ] : $category;
+	}
+
+	/**
+	 * Human label for where a template came from.
+	 *
+	 * @param string $source bundled, pack or catalogue.
+	 * @return string
+	 */
+	public static function source_label( $source ) {
+		$labels = array(
+			'bundled'   => __( 'Built in', 'checkflow' ),
+			'pack'      => __( 'Add-on', 'checkflow' ),
+			'catalogue' => __( 'Catalogue', 'checkflow' ),
+		);
+		return isset( $labels[ $source ] ) ? $labels[ $source ] : $labels['pack'];
+	}
+
+	/**
+	 * Category key for a template.
+	 *
+	 * @param array $template Template definition.
+	 * @return string
+	 */
+	public static function template_category( $template ) {
+		if ( is_array( $template ) && isset( $template['category'] ) && is_string( $template['category'] ) && '' !== trim( $template['category'] ) ) {
+			return trim( $template['category'] );
+		}
+		return 'other';
+	}
+
+	/**
+	 * Categories in a template library with their template counts.
+	 *
+	 * @param array $templates Template map.
+	 * @return array<string,array{key:string,label:string,count:int}>
+	 */
+	public static function categories( $templates ) {
+		$categories = array();
+		foreach ( (array) $templates as $template ) {
+			if ( ! is_array( $template ) ) {
+				continue;
+			}
+			$key = self::template_category( $template );
+			if ( ! isset( $categories[ $key ] ) ) {
+				$categories[ $key ] = array(
+					'key'   => $key,
+					'label' => self::category_label( $key ),
+					'count' => 0,
+				);
+			}
+			$categories[ $key ]['count']++;
+		}
+		uasort(
+			$categories,
+			function ( $a, $b ) {
+				return strcasecmp( $a['label'], $b['label'] );
+			}
+		);
+		return $categories;
+	}
+
+	/**
+	 * Narrow the template library by search text, category and source.
+	 *
+	 * Search reads labels, descriptions, tags, funnel names and step titles,
+	 * keys and types. Every word in the search must match somewhere in the
+	 * template.
+	 *
+	 * @param array  $templates Template map.
+	 * @param string $search    Search text.
+	 * @param string $category  Category key, or empty for all.
+	 * @param string $source    Source key, or empty for all.
+	 * @return array
+	 */
+	public static function filter_templates( $templates, $search = '', $category = '', $source = '' ) {
+		$search   = trim( sanitize_text_field( (string) $search ) );
+		$category = sanitize_text_field( (string) $category );
+		$source   = sanitize_key( (string) $source );
+		$lower    = function_exists( 'mb_strtolower' ) ? 'mb_strtolower' : 'strtolower';
+		$terms    = '' !== $search ? preg_split( '/\s+/u', $lower( $search ) ) : array();
+		$terms    = is_array( $terms ) ? array_values( array_filter( $terms, 'strlen' ) ) : array();
+		$matches  = array();
+
+		foreach ( (array) $templates as $id => $template ) {
+			if ( ! is_array( $template ) ) {
+				continue;
+			}
+			if ( '' !== $category && self::template_category( $template ) !== $category ) {
+				continue;
+			}
+			$template_source = isset( $template['source'] ) ? (string) $template['source'] : 'bundled';
+			if ( '' !== $source && $template_source !== $source ) {
+				continue;
+			}
+			if ( $terms ) {
+				$haystack = array(
+					isset( $template['label'] ) ? (string) $template['label'] : '',
+					isset( $template['description'] ) ? (string) $template['description'] : '',
+					self::category_label( self::template_category( $template ) ),
+					isset( $template['funnel']['name'] ) ? (string) $template['funnel']['name'] : '',
+					(string) $id,
+				);
+				if ( ! empty( $template['tags'] ) && is_array( $template['tags'] ) ) {
+					$haystack = array_merge( $haystack, array_map( 'strval', $template['tags'] ) );
+				}
+				if ( ! empty( $template['steps'] ) && is_array( $template['steps'] ) ) {
+					foreach ( $template['steps'] as $step ) {
+						if ( ! is_array( $step ) ) {
+							continue;
+						}
+						foreach ( array( 'title', 'key', 'type' ) as $field ) {
+							if ( ! empty( $step[ $field ] ) ) {
+								$haystack[] = (string) $step[ $field ];
+							}
+						}
+					}
+				}
+				$text  = $lower( implode( ' ', $haystack ) );
+				$found = true;
+				foreach ( $terms as $term ) {
+					if ( false === strpos( $text, $term ) ) {
+						$found = false;
+						break;
+					}
+				}
+				if ( ! $found ) {
+					continue;
+				}
+			}
+			$matches[ $id ] = $template;
+		}
+
+		return $matches;
 	}
 
 	/**
@@ -641,6 +813,33 @@ class Checkflow_Portability {
 			$template['description'] = sanitize_text_field( $template['description'] );
 			if ( '' === $template['label'] || '' === $template['description'] ) {
 				continue;
+			}
+			if ( isset( $template['category'] ) && is_string( $template['category'] ) ) {
+				$template['category'] = sanitize_text_field( $template['category'] );
+				if ( '' === $template['category'] ) {
+					unset( $template['category'] );
+				}
+			}
+			if ( isset( $template['tags'] ) ) {
+				$raw_tags = is_array( $template['tags'] ) ? $template['tags'] : explode( ',', (string) $template['tags'] );
+				$tags     = array();
+				foreach ( $raw_tags as $tag ) {
+					if ( ! is_scalar( $tag ) ) {
+						continue;
+					}
+					$tag = sanitize_text_field( (string) $tag );
+					if ( '' !== $tag ) {
+						$tags[] = $tag;
+					}
+					if ( count( $tags ) >= 10 ) {
+						break;
+					}
+				}
+				if ( $tags ) {
+					$template['tags'] = $tags;
+				} else {
+					unset( $template['tags'] );
+				}
 			}
 			$template['source']      = 'catalogue';
 			$templates[ $id ]        = $template;

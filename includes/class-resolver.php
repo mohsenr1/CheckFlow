@@ -27,6 +27,9 @@ class Checkflow_Resolver {
 	/** @var bool */
 	protected static $native_checkout = false;
 
+	/** @var bool */
+	protected static $native_cart = false;
+
 	/**
 	 * Register hooks.
 	 *
@@ -111,6 +114,21 @@ class Checkflow_Resolver {
 			}
 		}
 
+		// The funnel that replaces the cart serves its cart step on the
+		// native WooCommerce cart URL instead of its own slug.
+		if ( ! self::$step && function_exists( 'wc_get_page_id' ) ) {
+			$cart_page = (int) wc_get_page_id( 'cart' );
+			if ( $cart_page > 0 && is_page( $cart_page ) ) {
+				$override_funnel = Checkflow_Repository::cart_override_funnel();
+				$override_step   = $override_funnel ? $override_funnel->step_of_type( 'cart' ) : null;
+				if ( $override_step ) {
+					self::$funnel      = $override_funnel;
+					self::$step        = $override_step;
+					self::$native_cart = true;
+				}
+			}
+		}
+
 		if ( self::$funnel ) {
 			checkflow_set_cookie( 'checkflow_funnel', self::$funnel->slug, 7 );
 		}
@@ -135,8 +153,8 @@ class Checkflow_Resolver {
 	}
 
 	/**
-	 * Whether the current request is the native checkout page rendered by a
-	 * funnel that overrides checkout.
+	 * Whether the current request is a native WooCommerce cart or checkout
+	 * page rendered by a funnel that overrides it.
 	 *
 	 * @return bool
 	 */
@@ -144,7 +162,7 @@ class Checkflow_Resolver {
 		if ( ! self::$resolved && did_action( 'wp' ) ) {
 			self::resolve();
 		}
-		return self::$native_checkout;
+		return self::$native_checkout || self::$native_cart;
 	}
 
 	/**

@@ -457,23 +457,61 @@ class Checkflow_Repository {
 	}
 
 	/**
+	 * Active funnel that replaces the native WooCommerce cart page.
+	 *
+	 * Only one funnel may do this; @see set_cart_override() keeps it unique.
+	 *
+	 * @return Checkflow_Funnel|null
+	 */
+	public static function cart_override_funnel() {
+		foreach ( self::all( 'active' ) as $funnel ) {
+			if ( $funnel->overrides( 'cart' ) && $funnel->step_of_type( 'cart' ) ) {
+				return $funnel;
+			}
+		}
+		return null;
+	}
+
+	/**
 	 * Make one funnel the only checkout override.
 	 *
 	 * @param int $id Funnel id that keeps the override.
 	 * @return void
 	 */
 	public static function set_checkout_override( $id ) {
+		self::set_override_flag( $id, 'checkout' );
+	}
+
+	/**
+	 * Make one funnel the only cart override.
+	 *
+	 * @param int $id Funnel id that keeps the override.
+	 * @return void
+	 */
+	public static function set_cart_override( $id ) {
+		self::set_override_flag( $id, 'cart' );
+	}
+
+	/**
+	 * Clear an override flag on every funnel except one.
+	 *
+	 * @param int    $id   Funnel id that keeps the override.
+	 * @param string $type Step type: cart or checkout.
+	 * @return void
+	 */
+	protected static function set_override_flag( $id, $type ) {
 		global $wpdb;
 		$id    = (int) $id;
+		$key   = 'override_' . ( 'cart' === $type ? 'cart' : 'checkout' );
 		$table = Checkflow_Schema::table( 'funnels' );
 		$now   = current_time( 'mysql' );
 
 		foreach ( self::all() as $funnel ) {
-			if ( $funnel->id === $id || ! $funnel->overrides( 'checkout' ) ) {
+			if ( $funnel->id === $id || ! $funnel->overrides( $type ) ) {
 				continue;
 			}
-			$settings                      = $funnel->settings;
-			$settings['override_checkout'] = 0;
+			$settings         = $funnel->settings;
+			$settings[ $key ] = 0;
 			$wpdb->update(
 				$table,
 				array(
