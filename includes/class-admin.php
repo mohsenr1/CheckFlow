@@ -122,6 +122,7 @@ class Checkflow_Admin {
 					'autoNext'       => __( 'Next step in order: %1$s', 'checkflow' ),
 					'autoEnd'        => __( 'End of journey (last step)', 'checkflow' ),
 					'startAt'        => __( 'Customers start at %1$s.', 'checkflow' ),
+					'removeStep'     => __( 'Remove this step?', 'checkflow' ),
 					'removeTitle'    => __( 'Remove “%1$s”?', 'checkflow' ),
 					'removeEntry'    => __( 'This is where customers start.', 'checkflow' ),
 					'removeRefs'     => __( '%1$d step(s) go here by explicit routing: %2$s. They fall back to the next step in order.', 'checkflow' ),
@@ -172,6 +173,8 @@ class Checkflow_Admin {
 					'empty'        => __( 'Add a step to start drawing the journey.', 'checkflow' ),
 					'removeLink'   => __( 'Remove this link?', 'checkflow' ),
 					'linked'       => __( 'Linked. Save the funnel to keep it.', 'checkflow' ),
+					'moved'        => __( 'Step moved. Save the funnel to keep it.', 'checkflow' ),
+					'blocked'      => __( 'That move would break the journey order. Keep cart before checkout and before thank you.', 'checkflow' ),
 					'branch'       => __( 'Branch', 'checkflow' ),
 					'next'         => __( 'Next', 'checkflow' ),
 					'entry'        => __( 'Entry', 'checkflow' ),
@@ -357,6 +360,7 @@ class Checkflow_Admin {
 					<p><?php esc_html_e( 'No funnels yet. Create your first one to build a journey.', 'checkflow' ); ?></p>
 				</div>
 			<?php else : ?>
+				<div class="checkflow-table-wrap">
 				<table class="widefat striped checkflow-table">
 					<thead>
 						<tr>
@@ -406,6 +410,7 @@ class Checkflow_Admin {
 					<?php endforeach; ?>
 					</tbody>
 				</table>
+				</div>
 			<?php endif; ?>
 
 			<div class="checkflow-card">
@@ -570,13 +575,12 @@ class Checkflow_Admin {
 					<div class="checkflow-grid">
 						<?php foreach ( $filtered as $template_id => $template ) : ?>
 							<?php
-							$template_source   = isset( $template['source'] ) ? (string) $template['source'] : 'bundled';
-							$template_category = Checkflow_Portability::template_category( $template );
+							$template_source = isset( $template['source'] ) ? (string) $template['source'] : 'bundled';
 							?>
 							<div class="checkflow-template">
 								<h3><?php echo esc_html( isset( $template['label'] ) ? $template['label'] : $template_id ); ?></h3>
 								<p class="checkflow-template-meta">
-									<span class="checkflow-pill"><?php echo esc_html( Checkflow_Portability::category_label( $template_category ) ); ?></span>
+									<span class="checkflow-pill"><?php echo esc_html( Checkflow_Portability::template_category_label( $template ) ); ?></span>
 									<span class="checkflow-pill"><?php echo esc_html( Checkflow_Portability::source_label( $template_source ) ); ?></span>
 								</p>
 								<p class="description"><?php echo esc_html( isset( $template['description'] ) ? $template['description'] : '' ); ?></p>
@@ -1063,7 +1067,7 @@ class Checkflow_Admin {
 									<button type="button" class="button" data-flow-action="layout"><?php esc_html_e( 'Auto-arrange', 'checkflow' ); ?></button>
 									<button type="button" class="button" data-flow-action="add"><?php esc_html_e( 'Add step', 'checkflow' ); ?></button>
 									<button type="button" class="button" data-journey-nav="journey"><?php esc_html_e( 'Back to journey', 'checkflow' ); ?></button>
-									<span class="description"><?php esc_html_e( 'The boxes follow the journey from the start step, and each one says where the shopper goes next. Drag a box to move that step in the journey list: the boxes then follow the new order, and the list decides every route that follows it. Cart stays before checkout and before thank you, so a move that would break that order is refused. Drag from the dot on a box onto another step to change where it goes, or drop it on a later step to choose between linking past the steps in between and skipping one when a rule matches. Double-click a line to remove it. Keyboard: focus a box and press Enter, then Enter on the next step.', 'checkflow' ); ?></span>
+									<span class="description"><?php esc_html_e( 'The boxes follow the journey from the start step, and each one says where the shopper goes next. Drag a box to move that step in the journey list: the boxes then follow the new order, and the list decides every route that follows it. Cart stays before checkout and before thank you, so a move that would break that order is refused. Drag from the dot on a box onto another step to change where it goes, or drop it on a later step to choose between linking past the steps in between and skipping one when a rule matches. Double-click a line to remove it. Keyboard: focus a box and press Alt+↑ or Alt+↓ to move that step, Enter then Enter on the next step to link it, and Delete to remove its link.', 'checkflow' ); ?></span>
 								</div>
 							</div>
 							<div class="checkflow-flow__key">
@@ -1534,7 +1538,7 @@ class Checkflow_Admin {
 		<div class="checkflow-card checkflow-step<?php echo 0 === $position ? ' is-active' : ''; ?>" data-index="<?php echo esc_attr( (string) $i ); ?>" data-step-type="<?php echo esc_attr( $type ); ?>">
 			<div class="checkflow-step__head">
 				<span class="checkflow-step__index"><?php echo is_numeric( $i ) ? esc_html( (string) ( (int) $i + 1 ) ) : '&ndash;'; ?></span>
-				<span class="dashicons dashicons-menu checkflow-drag" draggable="true" role="button" tabindex="0" aria-label="<?php esc_attr_e( 'Drag to reorder step', 'checkflow' ); ?>" title="<?php esc_attr_e( 'Drag to reorder', 'checkflow' ); ?>"></span>
+				<span class="dashicons dashicons-menu checkflow-drag" draggable="true" role="button" tabindex="0" aria-label="<?php esc_attr_e( 'Drag to reorder step, or press Arrow Up or Arrow Down', 'checkflow' ); ?>" title="<?php esc_attr_e( 'Drag to reorder', 'checkflow' ); ?>"></span>
 				<strong class="checkflow-step__name" data-panel-name><?php echo esc_html( $name ); ?></strong>
 				<span class="checkflow-pill" data-panel-type><?php echo esc_html( isset( $types[ $type ] ) ? $types[ $type ] : $type ); ?></span>
 				<span class="checkflow-step__tools">
@@ -2165,6 +2169,7 @@ class Checkflow_Admin {
 	protected static function section_identity( $i, $step ) {
 		ob_start();
 		?>
+		<input type="hidden" name="steps[<?php echo esc_attr( (string) $i ); ?>][id]" value="<?php echo esc_attr( $step ? (string) $step->id : '' ); ?>">
 		<label class="checkflow-step__key"><?php esc_html_e( 'Step key', 'checkflow' ); ?>
 			<input type="text" class="checkflow-mono" name="steps[<?php echo esc_attr( (string) $i ); ?>][key]" value="<?php echo esc_attr( $step ? $step->key : '' ); ?>" placeholder="checkout" pattern="[a-z0-9_\-]+" data-step-key>
 		</label>
@@ -2228,7 +2233,7 @@ class Checkflow_Admin {
 			<label><?php esc_html_e( 'Discount %', 'checkflow' ); ?><input type="number" step="1" min="0" max="100" name="steps[<?php echo esc_attr( (string) $i ); ?>][bumps][{{b}}][discount_percent]" value="<?php echo esc_attr( isset( $bump['discount_percent'] ) ? $bump['discount_percent'] : '' ); ?>"></label>
 			<label class="checkflow-wide"><?php esc_html_e( 'Description', 'checkflow' ); ?><input type="text" name="steps[<?php echo esc_attr( (string) $i ); ?>][bumps][{{b}}][description]" value="<?php echo esc_attr( isset( $bump['description'] ) ? $bump['description'] : '' ); ?>"></label>
 			<label class="checkflow-wide"><?php esc_html_e( 'Rules (JSON, optional)', 'checkflow' ); ?><input type="text" class="checkflow-mono" name="steps[<?php echo esc_attr( (string) $i ); ?>][bumps][{{b}}][rules]" value="<?php echo esc_attr( isset( $bump['rules'] ) ? self::json_text( $bump['rules'] ) : '' ); ?>"></label>
-			<button type="button" class="button-link checkflow-remove-row"><span class="dashicons dashicons-trash" aria-hidden="true"></span></button>
+			<button type="button" class="button-link checkflow-remove-row"><span class="dashicons dashicons-trash" aria-hidden="true"></span><span class="screen-reader-text"><?php esc_html_e( 'Remove bump', 'checkflow' ); ?></span></button>
 		</div>
 		<?php
 		echo str_replace( '{{b}}', esc_attr( (string) $b ), ob_get_clean() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
@@ -2255,13 +2260,13 @@ class Checkflow_Admin {
 			<label><?php esc_html_e( 'Title', 'checkflow' ); ?><input type="text" name="steps[<?php echo esc_attr( (string) $i ); ?>][offers][{{o}}][title]" value="<?php echo esc_attr( isset( $offer['title'] ) ? $offer['title'] : '' ); ?>"></label>
 			<label><?php esc_html_e( 'Price', 'checkflow' ); ?><input type="number" step="0.01" name="steps[<?php echo esc_attr( (string) $i ); ?>][offers][{{o}}][price]" value="<?php echo esc_attr( isset( $offer['price'] ) ? $offer['price'] : '' ); ?>" placeholder="<?php esc_attr_e( 'product price', 'checkflow' ); ?>"></label>
 			<label class="checkflow-wide"><input type="checkbox" name="steps[<?php echo esc_attr( (string) $i ); ?>][offers][{{o}}][charge]" value="1" <?php checked( ! empty( $offer['charge'] ) ); ?>> <?php esc_html_e( 'Charge the saved payment method after purchase', 'checkflow' ); ?>
-				<span class="description"><?php esc_html_e( 'Stripe, WooPayments and PayPal orders are charged off-session against the payment method they were paid with. If the gateway declines it the offer is removed and the shopper sees a notice; orders paid with another gateway keep the item for the store to charge.', 'checkflow' ); ?></span>
+				<span class="description"><?php esc_html_e( 'Stripe, WooPayments, PayPal, Square and Mollie orders are charged off-session against the payment method they were paid with. If the gateway declines it the offer is removed and the shopper sees a notice. Orders paid with any other gateway keep the item, and the order note says the charge must be done by hand.', 'checkflow' ); ?></span>
 			</label>
 			<label><?php esc_html_e( 'Accept → step', 'checkflow' ); ?><?php echo self::step_select( 'steps[' . $i . '][offers][{{o}}][accept_step]', isset( $offer['accept_step'] ) ? (string) $offer['accept_step'] : '', __( '— Next step —', 'checkflow' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></label>
 			<label><?php esc_html_e( 'Decline → step', 'checkflow' ); ?><?php echo self::step_select( 'steps[' . $i . '][offers][{{o}}][decline_step]', isset( $offer['decline_step'] ) ? (string) $offer['decline_step'] : '', __( '— Next step —', 'checkflow' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></label>
 			<label class="checkflow-wide"><?php esc_html_e( 'Description', 'checkflow' ); ?><input type="text" name="steps[<?php echo esc_attr( (string) $i ); ?>][offers][{{o}}][description]" value="<?php echo esc_attr( isset( $offer['description'] ) ? $offer['description'] : '' ); ?>"></label>
 			<label class="checkflow-wide"><?php esc_html_e( 'Rules (JSON, optional)', 'checkflow' ); ?><input type="text" class="checkflow-mono" name="steps[<?php echo esc_attr( (string) $i ); ?>][offers][{{o}}][rules]" value="<?php echo esc_attr( isset( $offer['rules'] ) ? self::json_text( $offer['rules'] ) : '' ); ?>"></label>
-			<button type="button" class="button-link checkflow-remove-row"><span class="dashicons dashicons-trash" aria-hidden="true"></span></button>
+			<button type="button" class="button-link checkflow-remove-row"><span class="dashicons dashicons-trash" aria-hidden="true"></span><span class="screen-reader-text"><?php esc_html_e( 'Remove offer', 'checkflow' ); ?></span></button>
 		</div>
 		<?php
 		echo str_replace( '{{o}}', esc_attr( (string) $o ), ob_get_clean() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
@@ -2290,20 +2295,20 @@ class Checkflow_Admin {
 			<div class="checkflow-variant__head">
 				<input type="hidden" name="steps[<?php echo esc_attr( (string) $i ); ?>][variants][{{v}}][id]" value="<?php echo esc_attr( $variant ? (string) $variant->id : '' ); ?>">
 				<span class="checkflow-variant__dot" aria-hidden="true"></span>
-				<input type="text" class="checkflow-variant__name" name="steps[<?php echo esc_attr( (string) $i ); ?>][variants][{{v}}][label]" value="<?php echo esc_attr( $variant ? $variant->label : '' ); ?>" placeholder="<?php esc_attr_e( 'Variant name (e.g. Short copy)', 'checkflow' ); ?>">
+				<input type="text" class="checkflow-variant__name" name="steps[<?php echo esc_attr( (string) $i ); ?>][variants][{{v}}][label]" value="<?php echo esc_attr( $variant ? $variant->label : '' ); ?>" placeholder="<?php esc_attr_e( 'Variant name (e.g. Short copy)', 'checkflow' ); ?>" aria-label="<?php esc_attr_e( 'Variant name', 'checkflow' ); ?>">
 				<span class="checkflow-variant__share" data-share>—</span>
 				<span class="checkflow-variant__actions">
 					<?php if ( $preview ) : ?>
 						<a class="button button-small" target="_blank" rel="noopener" href="<?php echo esc_url( $preview ); ?>"><?php esc_html_e( 'Preview', 'checkflow' ); ?></a>
 					<?php endif; ?>
 					<button type="button" class="button button-small checkflow-duplicate-variant"><?php esc_html_e( 'Duplicate', 'checkflow' ); ?></button>
-					<button type="button" class="button-link checkflow-remove-row" title="<?php esc_attr_e( 'Remove variant', 'checkflow' ); ?>"><span class="dashicons dashicons-trash" aria-hidden="true"></span></button>
+					<button type="button" class="button-link checkflow-remove-row" title="<?php esc_attr_e( 'Remove variant', 'checkflow' ); ?>"><span class="dashicons dashicons-trash" aria-hidden="true"></span><span class="screen-reader-text"><?php esc_html_e( 'Remove variant', 'checkflow' ); ?></span></button>
 				</span>
 			</div>
 			<div class="checkflow-variant__weight">
 				<label><?php esc_html_e( 'Traffic weight', 'checkflow' ); ?></label>
 				<input type="range" min="0" max="100" step="1" value="<?php echo esc_attr( (string) $weight ); ?>" data-variant-range aria-label="<?php esc_attr_e( 'Traffic weight slider', 'checkflow' ); ?>">
-				<input type="number" min="0" step="1" name="steps[<?php echo esc_attr( (string) $i ); ?>][variants][{{v}}][weight]" value="<?php echo esc_attr( (string) $weight ); ?>" data-variant-number>
+				<input type="number" min="0" step="1" name="steps[<?php echo esc_attr( (string) $i ); ?>][variants][{{v}}][weight]" value="<?php echo esc_attr( (string) $weight ); ?>" data-variant-number aria-label="<?php esc_attr_e( 'Traffic weight', 'checkflow' ); ?>">
 			</div>
 			<label class="checkflow-textarea checkflow-variant__body"><?php esc_html_e( 'Variant content override (HTML or shortcodes)', 'checkflow' ); ?>
 				<textarea name="steps[<?php echo esc_attr( (string) $i ); ?>][variants][{{v}}][body]" rows="2" placeholder="<?php esc_attr_e( 'Leave empty to inherit the step content.', 'checkflow' ); ?>"><?php echo esc_textarea( $body ); ?></textarea>
@@ -2320,7 +2325,7 @@ class Checkflow_Admin {
 			<details class="checkflow-details checkflow-details--small">
 				<summary><?php esc_html_e( 'More overrides (JSON)', 'checkflow' ); ?></summary>
 				<p class="description"><?php esc_html_e( 'Optional: override bumps, offers, field/payment/shipping rules for this variant.', 'checkflow' ); ?></p>
-				<input type="text" class="checkflow-mono checkflow-wide" name="steps[<?php echo esc_attr( (string) $i ); ?>][variants][{{v}}][settings]" value="<?php echo esc_attr( self::json_text( $extra ) ); ?>" placeholder='<?php esc_attr_e( '{"bumps":[...]}', 'checkflow' ); ?>'>
+				<input type="text" class="checkflow-mono checkflow-wide" name="steps[<?php echo esc_attr( (string) $i ); ?>][variants][{{v}}][settings]" value="<?php echo esc_attr( self::json_text( $extra ) ); ?>" placeholder='<?php esc_attr_e( '{"bumps":[...]}', 'checkflow' ); ?>' aria-label="<?php esc_attr_e( 'More overrides (JSON)', 'checkflow' ); ?>">
 			</details>
 		</div>
 		<?php
@@ -2351,7 +2356,7 @@ class Checkflow_Admin {
 					<?php endforeach; ?>
 				</select>
 			</label>
-			<button type="button" class="button-link checkflow-remove-row"><span class="dashicons dashicons-trash" aria-hidden="true"></span></button>
+			<button type="button" class="button-link checkflow-remove-row"><span class="dashicons dashicons-trash" aria-hidden="true"></span><span class="screen-reader-text"><?php esc_html_e( 'Remove field mapping', 'checkflow' ); ?></span></button>
 		</div>
 		<?php
 		echo str_replace( '{{f}}', esc_attr( (string) $f ), ob_get_clean() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
@@ -2421,7 +2426,7 @@ class Checkflow_Admin {
 				<input type="text" name="steps[<?php echo esc_attr( (string) $i ); ?>][form_fields][{{ff}}][show_if_value]" value="<?php echo esc_attr( isset( $field['show_if']['value'] ) ? $field['show_if']['value'] : '' ); ?>">
 			</label>
 			<label class="checkflow-check"><input type="checkbox" name="steps[<?php echo esc_attr( (string) $i ); ?>][form_fields][{{ff}}][required]" value="1" <?php checked( ! empty( $field['required'] ) ); ?>> <?php esc_html_e( 'Required', 'checkflow' ); ?></label>
-			<button type="button" class="button-link checkflow-remove-row"><span class="dashicons dashicons-trash" aria-hidden="true"></span></button>
+			<button type="button" class="button-link checkflow-remove-row"><span class="dashicons dashicons-trash" aria-hidden="true"></span><span class="screen-reader-text"><?php esc_html_e( 'Remove field', 'checkflow' ); ?></span></button>
 		</div>
 		<?php
 		echo str_replace( '{{ff}}', esc_attr( (string) $ff ), ob_get_clean() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
@@ -2460,7 +2465,7 @@ class Checkflow_Admin {
 			<label><?php esc_html_e( 'Field selector or name', 'checkflow' ); ?>
 				<input type="text" class="checkflow-mono" name="steps[<?php echo esc_attr( (string) $i ); ?>][prefill][{{p}}][target]" value="<?php echo esc_attr( isset( $rule['target'] ) ? $rule['target'] : '' ); ?>" placeholder="#billing_phone">
 			</label>
-			<button type="button" class="button-link checkflow-remove-row"><span class="dashicons dashicons-trash" aria-hidden="true"></span></button>
+			<button type="button" class="button-link checkflow-remove-row"><span class="dashicons dashicons-trash" aria-hidden="true"></span><span class="screen-reader-text"><?php esc_html_e( 'Remove prefill rule', 'checkflow' ); ?></span></button>
 		</div>
 		<?php
 		echo str_replace( '{{p}}', esc_attr( (string) $p ), ob_get_clean() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
@@ -2509,7 +2514,7 @@ class Checkflow_Admin {
 			<label class="checkflow-wide"><?php esc_html_e( 'Payload override (JSON)', 'checkflow' ); ?>
 				<input type="text" class="checkflow-mono" name="steps[<?php echo esc_attr( (string) $i ); ?>][branches][{{br}}][payload]" value="<?php echo esc_attr( isset( $branch['payload'] ) ? self::json_text( $branch['payload'] ) : '' ); ?>" placeholder='{"crm":{"email":"{{data.email}}"}}'>
 			</label>
-			<button type="button" class="button-link checkflow-remove-row"><span class="dashicons dashicons-trash" aria-hidden="true"></span></button>
+			<button type="button" class="button-link checkflow-remove-row"><span class="dashicons dashicons-trash" aria-hidden="true"></span><span class="screen-reader-text"><?php esc_html_e( 'Remove branch', 'checkflow' ); ?></span></button>
 		</div>
 		<?php
 		echo str_replace( '{{br}}', esc_attr( (string) $br ), ob_get_clean() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
@@ -3233,6 +3238,7 @@ class Checkflow_Admin {
 							<span class="checkflow-stat"><?php echo esc_html( number_format_i18n( $row['orders'] ) ); ?> <?php esc_html_e( 'orders', 'checkflow' ); ?></span>
 							<span class="checkflow-stat"><?php echo wp_kses_post( checkflow_price( $row['revenue'] ) ); ?></span>
 						</div>
+						<div class="checkflow-table-wrap">
 						<table class="widefat checkflow-table">
 							<thead>
 								<tr>
@@ -3291,6 +3297,7 @@ class Checkflow_Admin {
 							<?php endforeach; ?>
 							</tbody>
 						</table>
+						</div>
 					</div>
 				<?php endforeach; ?>
 				<?php endif; ?>
@@ -3302,6 +3309,7 @@ class Checkflow_Admin {
 							<strong><?php esc_html_e( 'Revenue by traffic source', 'checkflow' ); ?></strong>
 							<span class="checkflow-stat"><?php esc_html_e( 'First touch, 30-day cookie', 'checkflow' ); ?></span>
 						</div>
+						<div class="checkflow-table-wrap">
 						<table class="widefat checkflow-table">
 							<thead>
 								<tr>
@@ -3324,6 +3332,7 @@ class Checkflow_Admin {
 							<?php endforeach; ?>
 							</tbody>
 						</table>
+						</div>
 						<p class="description"><?php esc_html_e( 'utm_source/medium or the external referrer of the first visit. Use “Traffic source (first touch)” in any rule to target these visitors later in the journey.', 'checkflow' ); ?></p>
 					</div>
 				<?php endif; ?>
@@ -3341,7 +3350,13 @@ class Checkflow_Admin {
 		if ( ! current_user_can( 'manage_woocommerce' ) ) {
 			return;
 		}
-		$settings = checkflow_settings();
+		$settings      = checkflow_settings();
+		$saved_secrets = array(
+			'sms_api_key' => '' !== (string) $settings['sms_api_key'],
+			'sms_secret'  => '' !== (string) $settings['sms_secret'],
+			'jwt_secret'  => '' !== (string) $settings['jwt_secret'],
+			'ai_api_key'  => '' !== (string) $settings['ai_api_key'],
+		);
 		self::notice();
 		?>
 		<div class="wrap checkflow-admin">
@@ -3388,11 +3403,17 @@ class Checkflow_Admin {
 							</select>
 						</label>
 						<label><?php esc_html_e( 'API key / account SID', 'checkflow' ); ?>
-							<input type="text" name="settings[sms_api_key]" value="<?php echo esc_attr( $settings['sms_api_key'] ); ?>" autocomplete="off">
+							<input type="text" name="settings[sms_api_key]" value="" placeholder="<?php echo esc_attr( $saved_secrets['sms_api_key'] ? __( 'Saved — leave empty to keep', 'checkflow' ) : '' ); ?>" autocomplete="off">
 						</label>
+						<?php if ( $saved_secrets['sms_api_key'] ) : ?>
+							<label class="checkflow-check"><input type="checkbox" name="settings[remove_sms_api_key]" value="1"> <?php esc_html_e( 'Remove the saved key', 'checkflow' ); ?></label>
+						<?php endif; ?>
 						<label><?php esc_html_e( 'API secret (Twilio auth token)', 'checkflow' ); ?>
-							<input type="password" name="settings[sms_secret]" value="<?php echo esc_attr( $settings['sms_secret'] ); ?>" autocomplete="new-password">
+							<input type="password" name="settings[sms_secret]" value="" placeholder="<?php echo esc_attr( $saved_secrets['sms_secret'] ? __( 'Saved — leave empty to keep', 'checkflow' ) : '' ); ?>" autocomplete="new-password">
 						</label>
+						<?php if ( $saved_secrets['sms_secret'] ) : ?>
+							<label class="checkflow-check"><input type="checkbox" name="settings[remove_sms_secret]" value="1"> <?php esc_html_e( 'Remove the saved key', 'checkflow' ); ?></label>
+						<?php endif; ?>
 						<label><?php esc_html_e( 'Sender / from number', 'checkflow' ); ?>
 							<input type="text" name="settings[sms_from]" value="<?php echo esc_attr( $settings['sms_from'] ); ?>" placeholder="+15551234567">
 						</label>
@@ -3417,8 +3438,11 @@ class Checkflow_Admin {
 							</select>
 						</label>
 						<label><?php esc_html_e( 'Shared secret', 'checkflow' ); ?>
-							<input type="password" name="settings[jwt_secret]" value="<?php echo esc_attr( $settings['jwt_secret'] ); ?>" autocomplete="new-password">
+							<input type="password" name="settings[jwt_secret]" value="" placeholder="<?php echo esc_attr( $saved_secrets['jwt_secret'] ? __( 'Saved — leave empty to keep', 'checkflow' ) : '' ); ?>" autocomplete="new-password">
 						</label>
+						<?php if ( $saved_secrets['jwt_secret'] ) : ?>
+							<label class="checkflow-check"><input type="checkbox" name="settings[remove_jwt_secret]" value="1"> <?php esc_html_e( 'Remove the saved key', 'checkflow' ); ?></label>
+						<?php endif; ?>
 						<label><?php esc_html_e( 'Issuer (optional)', 'checkflow' ); ?>
 							<input type="text" name="settings[jwt_issuer]" value="<?php echo esc_attr( $settings['jwt_issuer'] ); ?>">
 						</label>
@@ -3557,7 +3581,7 @@ class Checkflow_Admin {
 							<a class="button" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=checkflow_refresh_catalogue' ), 'checkflow_refresh_catalogue' ) ); ?>"><?php esc_html_e( 'Refresh catalogue', 'checkflow' ); ?></a>
 						</div>
 					<?php endif; ?>
-					<p class="description"><?php esc_html_e( 'A template pack is a JSON document shaped like {"format":1,"templates":{"id":{"label":"…","description":"…","funnel":{…},"steps":[…]}}}. A template may also have "category" and "tags" for the Templates browser. Its valid templates appear under Checkflow → Templates next to the bundled ones and import as drafts; an id that already exists keeps the existing template. The response is cached for 12 hours; use Refresh catalogue to reload the same URL after it changes. Leave empty to use only bundled templates.', 'checkflow' ); ?></p>
+					<p class="description"><?php esc_html_e( 'A template pack is a JSON document shaped like {"format":1,"categories":{"holiday":"Holiday sales"},"templates":{"id":{"label":"…","description":"…","category":"holiday","tags":["gift"],"funnel":{…},"steps":[…]}}}. A template may also have "category" and "tags" for the Templates browser; the optional "categories" map gives pack category keys a readable label. Its valid templates appear under Checkflow → Templates next to the bundled ones and import as drafts; an id that already exists keeps the existing template. The response is cached for 12 hours; use Refresh catalogue to reload the same URL after it changes. Leave empty to use only bundled templates.', 'checkflow' ); ?></p>
 				</div>
 
 				<div class="checkflow-card">
@@ -3571,8 +3595,11 @@ class Checkflow_Admin {
 							<input type="text" class="checkflow-mono" name="settings[ai_model]" value="<?php echo esc_attr( $settings['ai_model'] ); ?>" placeholder="gpt-4o-mini">
 						</label>
 						<label><?php esc_html_e( 'API key', 'checkflow' ); ?>
-							<input type="password" class="checkflow-mono" name="settings[ai_api_key]" value="<?php echo esc_attr( $settings['ai_api_key'] ); ?>" autocomplete="off">
+							<input type="password" class="checkflow-mono" name="settings[ai_api_key]" value="" placeholder="<?php echo esc_attr( $saved_secrets['ai_api_key'] ? __( 'Saved — leave empty to keep', 'checkflow' ) : '' ); ?>" autocomplete="off">
 						</label>
+						<?php if ( $saved_secrets['ai_api_key'] ) : ?>
+							<label class="checkflow-check"><input type="checkbox" name="settings[remove_ai_api_key]" value="1"> <?php esc_html_e( 'Remove the saved key', 'checkflow' ); ?></label>
+						<?php endif; ?>
 					</div>
 					<p class="description"><?php esc_html_e( 'Leave the endpoint or the key empty to turn the feature off; the button in the editor stays disabled until both are set.', 'checkflow' ); ?></p>
 				</div>
@@ -3850,6 +3877,7 @@ class Checkflow_Admin {
 			}
 
 			$steps[] = array(
+				'id'       => isset( $row['id'] ) ? (int) $row['id'] : 0,
 				'key'      => sanitize_key( $row['key'] ),
 				'type'     => isset( $row['type'] ) ? sanitize_key( $row['type'] ) : 'custom',
 				'title'    => isset( $row['title'] ) ? sanitize_text_field( $row['title'] ) : '',
@@ -4029,13 +4057,15 @@ class Checkflow_Admin {
 		$can_stripe      = '' !== Checkflow_Stripe_Charging::secret_key();
 		$can_woopayments = Checkflow_WooPayments_Charging::is_available();
 		$can_paypal      = Checkflow_PayPal_Charging::is_available();
-		if ( ! $can_stripe && ! $can_woopayments && ! $can_paypal ) {
+		$can_square      = Checkflow_Square_Charging::is_available();
+		$can_mollie      = Checkflow_Mollie_Charging::is_available();
+		if ( ! $can_stripe && ! $can_woopayments && ! $can_paypal && ! $can_square && ! $can_mollie ) {
 			wp_safe_redirect(
 				checkflow_admin_url(
 					array(
 						'page'             => 'checkflow-health',
 						'checkflow_msg'    => 'error',
-						'checkflow_detail' => rawurlencode( __( 'Stripe, WooPayments and PayPal are not configured, so pending charges cannot be settled.', 'checkflow' ) ),
+						'checkflow_detail' => rawurlencode( __( 'Stripe, WooPayments, PayPal, Square and Mollie are not configured, so pending charges cannot be settled.', 'checkflow' ) ),
 					)
 				)
 			);
@@ -4051,6 +4081,12 @@ class Checkflow_Admin {
 		}
 		if ( $can_paypal ) {
 			$settled += Checkflow_PayPal_Charging::reconcile( true );
+		}
+		if ( $can_square ) {
+			$settled += Checkflow_Square_Charging::reconcile( true );
+		}
+		if ( $can_mollie ) {
+			$settled += Checkflow_Mollie_Charging::reconcile( true );
 		}
 		$remaining = Checkflow_Stripe_Charging::pending_count();
 		$detail    = $settled
@@ -4107,7 +4143,6 @@ class Checkflow_Admin {
 			'sms_body'             => isset( $input['sms_body'] ) ? wp_kses_post( $input['sms_body'] ) : '',
 			'default_country'      => isset( $input['default_country'] ) ? strtoupper( substr( preg_replace( '/[^A-Za-z]/', '', $input['default_country'] ), 0, 2 ) ) : '',
 			'jwt_alg'              => isset( $input['jwt_alg'] ) ? sanitize_text_field( $input['jwt_alg'] ) : 'HS256',
-			'jwt_secret'           => isset( $input['jwt_secret'] ) ? sanitize_text_field( $input['jwt_secret'] ) : '',
 			'jwt_issuer'           => isset( $input['jwt_issuer'] ) ? sanitize_text_field( $input['jwt_issuer'] ) : '',
 			'jwt_audience'         => isset( $input['jwt_audience'] ) ? sanitize_text_field( $input['jwt_audience'] ) : '',
 			'jwt_claim'            => isset( $input['jwt_claim'] ) ? sanitize_text_field( $input['jwt_claim'] ) : 'sub',
@@ -4115,8 +4150,6 @@ class Checkflow_Admin {
 			'jwt_require_exp'      => ! empty( $input['jwt_require_exp'] ) ? 1 : 0,
 			'guest_email_domain'   => isset( $input['guest_email_domain'] ) ? sanitize_text_field( $input['guest_email_domain'] ) : 'no-email.invalid',
 			'sms_preset'           => isset( $input['sms_preset'] ) ? sanitize_key( $input['sms_preset'] ) : '',
-			'sms_api_key'          => isset( $input['sms_api_key'] ) ? sanitize_text_field( $input['sms_api_key'] ) : '',
-			'sms_secret'           => isset( $input['sms_secret'] ) ? sanitize_text_field( $input['sms_secret'] ) : '',
 			'sms_from'             => isset( $input['sms_from'] ) ? sanitize_text_field( $input['sms_from'] ) : '',
 			'recovery_enabled'     => ! empty( $input['recovery_enabled'] ) ? 1 : 0,
 			'recovery_delay'       => isset( $input['recovery_delay'] ) ? max( 5, (int) $input['recovery_delay'] ) : 60,
@@ -4134,12 +4167,25 @@ class Checkflow_Admin {
 			'invoice_accent'       => isset( $input['invoice_accent'] ) && preg_match( '/^#[0-9a-fA-F]{6}$/', (string) $input['invoice_accent'] ) ? (string) $input['invoice_accent'] : '#0b5cff',
 			'invoice_show_logo'    => ! empty( $input['invoice_show_logo'] ) ? 1 : 0,
 			'invoice_show_sku'     => ! empty( $input['invoice_show_sku'] ) ? 1 : 0,
-						'delete_data'          => ! empty( $input['delete_data'] ) ? 1 : 0,
+			'delete_data'          => ! empty( $input['delete_data'] ) ? 1 : 0,
 			'template_catalogue_url' => esc_url_raw( $catalogue_url ),
 			'ai_endpoint'          => esc_url_raw( $ai_endpoint ),
 			'ai_model'             => isset( $input['ai_model'] ) ? sanitize_text_field( $input['ai_model'] ) : '',
-			'ai_api_key'           => isset( $input['ai_api_key'] ) ? sanitize_text_field( trim( $input['ai_api_key'] ) ) : '',
 			);
+
+		// Secret fields are never printed back into the Settings screen. An
+		// empty field keeps the stored value; the per-field remove checkbox
+		// clears it.
+		foreach ( array( 'sms_api_key', 'sms_secret', 'jwt_secret', 'ai_api_key' ) as $secret_key ) {
+			$posted_secret = isset( $input[ $secret_key ] ) && is_string( $input[ $secret_key ] ) ? trim( $input[ $secret_key ] ) : '';
+			if ( '' !== $posted_secret ) {
+				$values[ $secret_key ] = sanitize_text_field( $posted_secret );
+			} elseif ( ! empty( $input[ 'remove_' . $secret_key ] ) ) {
+				$values[ $secret_key ] = '';
+			} else {
+				$values[ $secret_key ] = (string) checkflow_setting( $secret_key, '' );
+			}
+		}
 
 		if ( $errors ) {
 			wp_safe_redirect(
@@ -4929,7 +4975,7 @@ class Checkflow_Admin {
 
 			<div class="checkflow-card">
 				<h2><span class="dashicons dashicons-update" aria-hidden="true"></span> <?php esc_html_e( 'Offer charges waiting for the payment gateway', 'checkflow' ); ?></h2>
-				<p class="description"><?php esc_html_e( 'A charge Stripe, WooPayments or PayPal left in processing, or one whose request timed out, is settled by a sweep every fifteen minutes that reads the payment back from the gateway. If WP-Cron is disabled on this store, that sweep never runs: use this button after a checkout, and again a minute later until nothing is waiting.', 'checkflow' ); ?></p>
+				<p class="description"><?php esc_html_e( 'A charge Stripe, WooPayments, PayPal, Square or Mollie left in processing, or one whose request timed out, is settled by a sweep every fifteen minutes that reads the payment back from the gateway. If WP-Cron is disabled on this store, that sweep never runs: use this button after a checkout, and again a minute later until nothing is waiting.', 'checkflow' ); ?></p>
 				<p>
 					<?php
 					if ( $pending_charges ) {

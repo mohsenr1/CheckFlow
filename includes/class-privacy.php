@@ -108,17 +108,33 @@ class Checkflow_Privacy {
 		$recoveries = Checkflow_Schema::table( 'recoveries' );
 		$exists     = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $recoveries ) );
 		if ( $exists ) {
-			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$recoveries} WHERE email = %s ORDER BY id DESC LIMIT 50", $email ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$phones = self::recovery_phones( $email, $user );
+			$sql    = "SELECT * FROM {$recoveries} WHERE email = %s";
+			$args   = array( $email );
+			if ( $phones ) {
+				$sql   .= " OR ( email = '' AND phone IN (" . implode( ',', array_fill( 0, count( $phones ), '%s' ) ) . ') )';
+				$args   = array_merge( $args, $phones );
+			}
+			$rows = $wpdb->get_results( $wpdb->prepare( $sql . ' ORDER BY id DESC LIMIT 50', ...$args ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			foreach ( (array) $rows as $row ) {
+				$fields = array();
+				if ( ! empty( $row->email ) ) {
+					$fields[] = array( 'name' => __( 'Email', 'checkflow' ), 'value' => (string) $row->email );
+				}
+				if ( ! empty( $row->phone ) ) {
+					$fields[] = array( 'name' => __( 'Phone number', 'checkflow' ), 'value' => (string) $row->phone );
+				}
+				if ( ! empty( $row->name ) ) {
+					$fields[] = array( 'name' => __( 'Name', 'checkflow' ), 'value' => (string) $row->name );
+				}
+				$fields[] = array( 'name' => __( 'Cart captured at', 'checkflow' ), 'value' => (string) $row->updated_at );
+				$fields[] = array( 'name' => __( 'Cart total', 'checkflow' ), 'value' => (string) $row->total );
+				$fields[] = array( 'name' => __( 'Reminder sent', 'checkflow' ), 'value' => $row->reminded_at ? (string) $row->reminded_at : __( 'No', 'checkflow' ) );
 				$data[] = array(
 					'group_id'    => 'checkflow',
 					'group_label' => __( 'Checkflow', 'checkflow' ),
 					'item_id'     => 'checkflow-recovery-' . (int) $row->id,
-					'data'        => array(
-						array( 'name' => __( 'Cart captured at', 'checkflow' ), 'value' => (string) $row->updated_at ),
-						array( 'name' => __( 'Cart total', 'checkflow' ), 'value' => (string) $row->total ),
-						array( 'name' => __( 'Reminder sent', 'checkflow' ), 'value' => $row->reminded_at ? (string) $row->reminded_at : __( 'No', 'checkflow' ) ),
-					),
+					'data'        => $fields,
 				);
 			}
 		}
@@ -166,13 +182,23 @@ class Checkflow_Privacy {
 		$removed = false;
 		$user    = get_user_by( 'email', $email );
 		$messages = array();
+		// Read the phone before the account meta and email rows are removed.
+		$recovery_phones = self::recovery_phones( $email, $user );
 
 		if ( $user ) {
-			$phone = (string) get_user_meta( $user->ID, 'checkflow_phone', true );
+			$phone    = (string) get_user_meta( $user->ID, 'checkflow_phone', true );
+			$verified = (string) get_user_meta( $user->ID, 'checkflow_phone_verified', true );
 			delete_user_meta( $user->ID, 'checkflow_phone' );
 			delete_user_meta( $user->ID, 'checkflow_phone_verified' );
 			delete_user_meta( $user->ID, 'checkflow_otp' );
-			$removed    = true;
+			if ( '' !== $phone ) {
+				// A pending one-time code is a transient keyed by the phone.
+				$normalized = checkflow_normalize_phone( $phone, (string) checkflow_setting( 'default_country', '' ) );
+				delete_transient( 'checkflow_otp_' . md5( $normalized ? $normalized : $phone ) );
+			}
+			if ( '' !== $phone || '' !== $verified ) {
+				$removed = true;
+			}
 			$messages[] = $phone ? __( 'Removed the stored phone number.', 'checkflow' ) : __( 'No stored phone number.', 'checkflow' );
 
 			// Session ids belonging to this account can be dropped with their events.
@@ -190,6 +216,10 @@ class Checkflow_Privacy {
 		$recoveries = Checkflow_Schema::table( 'recoveries' );
 		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $recoveries ) ) ) {
 			$deleted = (int) $wpdb->delete( $recoveries, array( 'email' => $email ), array( '%s' ) );
+			if ( $recovery_phones ) {
+				$extra = $wpdb->query( $wpdb->prepare( "DELETE FROM {$recoveries} WHERE email = '' AND phone IN (" . implode( ',', array_fill( 0, count( $recovery_phones ), '%s' ) ) . ')', ...$recovery_phones ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$deleted += (int) $extra;
+			}
 			if ( $deleted ) {
 				$removed    = true;
 				$messages[] = __( 'Removed captured abandoned checkout records.', 'checkflow' );
@@ -224,6 +254,45 @@ class Checkflow_Privacy {
 			'messages'       => $messages,
 			'done'           => true,
 		);
+	}
+
+	/**
+	 * Normalized phone numbers tied to an email address.
+	 *
+	 * Uses the phone stored on the customer account and the phones captured
+	 * on recovery rows with this email, so a recovery row whose email is
+	 * empty but whose phone was captured can still be found.
+	 *
+	 * @param string       $email Email.
+	 * @param WP_User|null $user  User for the email, when one exists.
+	 * @return string[]
+	 */
+	protected static function recovery_phones( $email, $user = null ) {
+		global $wpdb;
+		$phones  = array();
+		$country = (string) checkflow_setting( 'default_country', '' );
+		$add     = function ( $phone ) use ( &$phones, $country ) {
+			$phone = trim( (string) $phone );
+			if ( '' === $phone ) {
+				return;
+			}
+			$phones[] = $phone;
+			$normalized = checkflow_normalize_phone( $phone, $country );
+			if ( '' !== $normalized ) {
+				$phones[] = $normalized;
+			}
+		};
+		if ( $user ) {
+			$add( get_user_meta( $user->ID, 'checkflow_phone', true ) );
+		}
+		$recoveries = Checkflow_Schema::table( 'recoveries' );
+		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $recoveries ) ) ) {
+			$rows = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT phone FROM {$recoveries} WHERE email = %s AND phone <> ''", $email ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			foreach ( (array) $rows as $phone ) {
+				$add( $phone );
+			}
+		}
+		return array_values( array_unique( $phones ) );
 	}
 
 	/**

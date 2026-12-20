@@ -511,6 +511,27 @@ class Checkflow_Portability {
 	}
 
 	/**
+	 * Human label for the category of one template.
+	 *
+	 * Bundled category keys keep their translated labels. A remote pack can
+	 * give its own category keys readable labels in the pack's "categories"
+	 * map; those labels are stored on the template as "category_label".
+	 *
+	 * @param array $template Template definition.
+	 * @return string
+	 */
+	public static function template_category_label( $template ) {
+		$category = self::template_category( $template );
+		if ( in_array( $category, array( 'checkout', 'lead-capture', 'other' ), true ) ) {
+			return self::category_label( $category );
+		}
+		if ( is_array( $template ) && isset( $template['category_label'] ) && is_string( $template['category_label'] ) && '' !== trim( $template['category_label'] ) ) {
+			return $template['category_label'];
+		}
+		return self::category_label( $category );
+	}
+
+	/**
 	 * Categories in a template library with their template counts.
 	 *
 	 * @param array $templates Template map.
@@ -526,7 +547,7 @@ class Checkflow_Portability {
 			if ( ! isset( $categories[ $key ] ) ) {
 				$categories[ $key ] = array(
 					'key'   => $key,
-					'label' => self::category_label( $key ),
+					'label' => self::template_category_label( $template ),
 					'count' => 0,
 				);
 			}
@@ -578,7 +599,7 @@ class Checkflow_Portability {
 				$haystack = array(
 					isset( $template['label'] ) ? (string) $template['label'] : '',
 					isset( $template['description'] ) ? (string) $template['description'] : '',
-					self::category_label( self::template_category( $template ) ),
+					self::template_category_label( $template ),
 					isset( $template['funnel']['name'] ) ? (string) $template['funnel']['name'] : '',
 					(string) $id,
 				);
@@ -799,6 +820,24 @@ class Checkflow_Portability {
 			return new WP_Error( 'checkflow_catalogue_shape', __( 'That URL is not a version 1 Checkflow template pack.', 'checkflow' ) );
 		}
 
+		$labels = array();
+		if ( isset( $pack['categories'] ) && is_array( $pack['categories'] ) ) {
+			$label_count = 0;
+			foreach ( $pack['categories'] as $key => $label ) {
+				if ( ++$label_count > 50 ) {
+					break;
+				}
+				if ( ! is_string( $key ) || ! is_scalar( $label ) ) {
+					continue;
+				}
+				$key   = sanitize_key( $key );
+				$label = sanitize_text_field( (string) $label );
+				if ( '' !== $key && '' !== $label && ! isset( $labels[ $key ] ) ) {
+					$labels[ $key ] = $label;
+				}
+			}
+		}
+
 		$templates = array();
 		$count     = 0;
 		foreach ( $pack['templates'] as $id => $template ) {
@@ -818,6 +857,11 @@ class Checkflow_Portability {
 				$template['category'] = sanitize_text_field( $template['category'] );
 				if ( '' === $template['category'] ) {
 					unset( $template['category'] );
+				} else {
+					$label_key = sanitize_key( $template['category'] );
+					if ( isset( $labels[ $label_key ] ) ) {
+						$template['category_label'] = $labels[ $label_key ];
+					}
 				}
 			}
 			if ( isset( $template['tags'] ) ) {

@@ -240,7 +240,10 @@ class Checkflow_Auth {
 			return $user;
 		}
 		update_user_meta( $user->ID, 'checkflow_phone_verified', time() );
-		update_user_meta( $user->ID, 'billing_phone', $user->get( 'checkflow_phone' ) ? $user->get( 'checkflow_phone' ) : $phone );
+		// Do not overwrite a billing phone the customer already gave at checkout.
+		if ( '' === (string) get_user_meta( $user->ID, 'billing_phone', true ) ) {
+			update_user_meta( $user->ID, 'billing_phone', $user->get( 'checkflow_phone' ) ? $user->get( 'checkflow_phone' ) : $phone );
+		}
 		return $user;
 	}
 

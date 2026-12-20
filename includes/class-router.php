@@ -19,6 +19,7 @@ class Checkflow_Router {
 	 */
 	public static function boot() {
 		add_action( 'init', array( __CLASS__, 'rewrites' ) );
+		add_action( 'init', array( __CLASS__, 'maybe_flush_rewrites' ), 99 );
 		add_filter( 'query_vars', array( __CLASS__, 'query_vars' ) );
 		add_action( 'template_redirect', array( __CLASS__, 'maybe_redirect_funnel_steps' ), 1 );
 		add_action( 'template_redirect', array( __CLASS__, 'maybe_render' ), 20 );
@@ -41,6 +42,22 @@ class Checkflow_Router {
 	}
 
 	/**
+	 * Flush the rewrite rules once on the first request after this plugin
+	 * version boots, so the funnel URL rules exist on an upgrade and after
+	 * activation (activation flushes before the plugin's rules are added).
+	 *
+	 * @return bool True when the rules were flushed.
+	 */
+	public static function maybe_flush_rewrites() {
+		if ( get_option( 'checkflow_rewrites_version' ) === CHECKFLOW_VERSION ) {
+			return false;
+		}
+		flush_rewrite_rules( false );
+		update_option( 'checkflow_rewrites_version', CHECKFLOW_VERSION );
+		return true;
+	}
+
+	/**
 	 * Public query vars.
 	 *
 	 * @param array $vars Vars.
@@ -59,7 +76,7 @@ class Checkflow_Router {
 	 * @return void
 	 */
 	public static function maybe_redirect_funnel_steps() {
-		if ( is_admin() || wp_doing_ajax() || self::is_post() ) {
+		if ( self::is_bypassed_request() || self::is_post() ) {
 			return;
 		}
 		if ( Checkflow_Resolver::is_native_override() || checkflow_is_preview_request() || isset( $_GET['cf_variant'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
@@ -83,13 +100,29 @@ class Checkflow_Router {
 	 * @return void
 	 */
 	public static function maybe_render() {
+		if ( ! self::should_render() ) {
+			return;
+		}
+		Checkflow_Steps::render_standalone();
+	}
+
+	/**
+	 * Whether the request is a funnel step or an overridden WooCommerce page
+	 * that Checkflow must render in place.
+	 *
+	 * @return bool
+	 */
+	public static function should_render() {
+		if ( self::is_bypassed_request() ) {
+			return false;
+		}
 		$step = Checkflow_Resolver::step();
 		if ( ! $step ) {
-			return;
+			return false;
 		}
 		$native = Checkflow_Resolver::is_native_override();
 		if ( ! $step->is_virtual() && ! $native ) {
-			return;
+			return false;
 		}
 		// A step button posting forward is the funnel sending a shopper on, so
 		// the checkout step renders here. Every other POST to the native
@@ -97,9 +130,22 @@ class Checkflow_Router {
 		// validation errors) and must stay on its page. Native cart POSTs
 		// (quantity update, coupon) stay in the funnel cart step.
 		if ( $native && 'checkout' === $step->type && ! self::is_step_handoff() ) {
-			return;
+			return false;
 		}
-		Checkflow_Steps::render_standalone();
+		return true;
+	}
+
+	/**
+	 * Whether this request is not a shopper page view: admin, AJAX, cron or
+	 * REST requests must never be redirected or rendered by the router.
+	 *
+	 * @return bool
+	 */
+	protected static function is_bypassed_request() {
+		if ( is_admin() || wp_doing_ajax() || wp_doing_cron() ) {
+			return true;
+		}
+		return defined( 'REST_REQUEST' ) && REST_REQUEST;
 	}
 
 	/**
@@ -253,7 +299,7 @@ class Checkflow_Router {
 	 * @return string|false
 	 */
 	public static function canonical( $redirect ) {
-		if ( get_query_var( 'cf_funnel' ) ) {
+		if ( get_query_var( 'cf_funnel' ) || get_query_var( 'cf_step' ) ) {
 			return false;
 		}
 		return $redirect;

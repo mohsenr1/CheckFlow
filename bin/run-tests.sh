@@ -40,6 +40,50 @@ add_action(
 );
 PHP
 
+# Static checks first: every plugin PHP file and every admin script must parse.
+PHP_BIN="${CHECKFLOW_PHP:-}"
+if [ -z "$PHP_BIN" ]; then
+	if command -v php >/dev/null 2>&1; then
+		PHP_BIN="php"
+	elif [ -x "C:/Program Files (x86)/Local/resources/extraResources/lightning-services/php-8.2.29+0/bin/win64/php.exe" ]; then
+		PHP_BIN="C:/Program Files (x86)/Local/resources/extraResources/lightning-services/php-8.2.29+0/bin/win64/php.exe"
+	fi
+fi
+
+php_status=0
+js_status=0
+
+echo "Running PHP syntax checks…"
+if [ -z "$PHP_BIN" ]; then
+	echo "FAIL: no PHP binary found (set CHECKFLOW_PHP)"
+	php_status=1
+else
+	php_count=0
+	while IFS= read -r file; do
+		php_count=$((php_count + 1))
+		if ! "$PHP_BIN" -l "$file" >/dev/null 2>&1; then
+			echo "FAIL: php -l $file"
+			"$PHP_BIN" -l "$file" || true
+			php_status=1
+		fi
+	done < <(find "$PLUGIN_DIR" -maxdepth 2 -name '*.php' -not -path '*/includes/lib/*' -not -path '*/node_modules/*' -not -path '*/vendor/*' | sort)
+	echo "$php_count PHP files checked"
+fi
+
+echo
+echo "Running JS syntax checks…"
+js_count=0
+for js in "$PLUGIN_DIR"/assets/js/*.js; do
+	[ -e "$js" ] || continue
+	js_count=$((js_count + 1))
+	if ! node --check "$js"; then
+		echo "FAIL: node --check $js"
+		js_status=1
+	fi
+done
+echo "$js_count JS files checked"
+
+echo
 echo "Running harness at $SITE_URL (token $TOKEN)…"
 code=$(curl -s -o "$OUT" -w '%{http_code}' --max-time 120 "$SITE_URL/?cf_test=$TOKEN")
 echo "HTTP $code"
@@ -97,6 +141,14 @@ echo "Running flow touch checks…"
 node "$PLUGIN_DIR/tests/flow-touch.js"
 touch_status=$?
 
-if [ "$harness_status" -ne 0 ] || [ "$text_status" -ne 0 ] || [ "$layout_status" -ne 0 ] || [ "$link_status" -ne 0 ] || [ "$touch_status" -ne 0 ]; then
+flow_status=0
+if [ "$text_status" -ne 0 ] || [ "$layout_status" -ne 0 ] || [ "$link_status" -ne 0 ] || [ "$touch_status" -ne 0 ]; then
+	flow_status=1
+fi
+
+echo
+echo "Summary: harness=$harness_status flow=$flow_status php-l=$php_status node-check=$js_status"
+if [ "$harness_status" -ne 0 ] || [ "$flow_status" -ne 0 ] || [ "$php_status" -ne 0 ] || [ "$js_status" -ne 0 ]; then
 	exit 1
 fi
+exit 0

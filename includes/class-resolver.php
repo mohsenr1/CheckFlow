@@ -82,7 +82,7 @@ class Checkflow_Resolver {
 
 		if ( $slug ) {
 			$funnel = Checkflow_Repository::get_by_slug( $slug );
-			if ( $funnel ) {
+			if ( $funnel && self::is_visible( $funnel ) ) {
 				self::$funnel = $funnel;
 				if ( $key ) {
 					self::$step = $funnel->step( $key );
@@ -94,7 +94,7 @@ class Checkflow_Resolver {
 
 		if ( ! self::$funnel && isset( $_COOKIE['checkflow_funnel'] ) ) {
 			$cookie_funnel = Checkflow_Repository::get_by_slug( sanitize_title( wp_unslash( $_COOKIE['checkflow_funnel'] ) ) );
-			if ( $cookie_funnel ) {
+			if ( $cookie_funnel && self::is_visible( $cookie_funnel ) ) {
 				self::$funnel = $cookie_funnel;
 			}
 		}
@@ -138,6 +138,19 @@ class Checkflow_Resolver {
 
 		self::$resolved = true;
 		self::$resolving = false;
+	}
+
+	/**
+	 * Whether a funnel may serve this request.
+	 *
+	 * A draft or archived funnel is hidden from visitors, but a manager with
+	 * preview on can still open it to check the journey before publishing.
+	 *
+	 * @param Checkflow_Funnel $funnel Funnel.
+	 * @return bool
+	 */
+	protected static function is_visible( $funnel ) {
+		return 'active' === $funnel->status || checkflow_is_previewing();
 	}
 
 	/**

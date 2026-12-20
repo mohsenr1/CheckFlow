@@ -34,6 +34,7 @@ class Checkflow_Health {
 		$checks[] = self::lead_email_failures();
 		$checks[] = self::volume();
 		$checks[] = self::recovery();
+		$checks[] = self::upsell_charging();
 
 		return array_values( array_filter( $checks ) );
 	}
@@ -359,6 +360,47 @@ class Checkflow_Health {
 			return self::check( 'recovery', __( 'Abandoned checkout recovery', 'checkflow' ), 'warn', $detail . ' ' . __( 'The scan event is not scheduled yet; it is scheduled on the next admin request.', 'checkflow' ) );
 		}
 		return self::check( 'recovery', __( 'Abandoned checkout recovery', 'checkflow' ), 'pass', $detail );
+	}
+
+	/**
+	 * Enabled gateways have an offer charge listener.
+	 *
+	 * @return array|null
+	 */
+	protected static function upsell_charging() {
+		if ( ! function_exists( 'WC' ) || ! WC()->payment_gateways() ) {
+			return null;
+		}
+		/**
+		 * Gateway ids that never need a one-click charge listener.
+		 *
+		 * @param string[] $ids Offline gateway ids.
+		 */
+		$offline = (array) apply_filters( 'checkflow_charge_offline_gateways', array( 'cod', 'cheque', 'bacs' ) );
+		$missing = array();
+		foreach ( (array) WC()->payment_gateways()->payment_gateways() as $gateway ) {
+			if ( ! is_object( $gateway ) || ! method_exists( $gateway, 'is_available' ) || ! $gateway->is_available() ) {
+				continue;
+			}
+			$id = isset( $gateway->id ) ? (string) $gateway->id : '';
+			if ( '' === $id || in_array( $id, $offline, true ) || Checkflow_Charging::has_listener( $id ) ) {
+				continue;
+			}
+			$missing[] = isset( $gateway->method_title ) && '' !== (string) $gateway->method_title ? (string) $gateway->method_title : $id;
+		}
+		if ( $missing ) {
+			return self::check(
+				'upsell-charging',
+				__( 'Offer one-click charging', 'checkflow' ),
+				'warn',
+				sprintf(
+					/* translators: %s gateway names */
+					__( 'No automatic charge listener handles %s yet. Orders paid with it keep the accepted offer on the order, and the order note says the store must charge it by hand.', 'checkflow' ),
+					implode( ', ', $missing )
+				)
+			);
+		}
+		return self::check( 'upsell-charging', __( 'Offer one-click charging', 'checkflow' ), 'pass', __( 'Every enabled online gateway has an automatic offer charge listener (Stripe, WooPayments, PayPal, Square or Mollie), or is an offline method that needs none.', 'checkflow' ) );
 	}
 
 	/**

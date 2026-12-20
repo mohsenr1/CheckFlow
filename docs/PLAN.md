@@ -743,15 +743,19 @@ classic checkout, because that API only adds fields (§26).
   filter a pack registers through; 0.10.1 adds the remote catalogue, where a
   configurable pack URL is fetched, validated and cached and its templates
   join the gallery; 0.10.107 adds the plugin-side Templates browser with
-  search, category and source filters (§72). The hosted service and its
-  public catalogue pack are still to come.
+  search, category and source filters (§72); 0.10.111 adds the public
+  catalogue pack, the pack-level category labels and the pack format
+  documentation (§76). The hosted service itself is still to come.
 * ~~AI copy variants~~ — shipped in 0.10.33 (§31), with the merchant bringing an OpenAI-compatible endpoint and key.
-* One-click post-purchase charging for gateways other than Stripe and
-  WooPayments. 0.10.9 charges a Stripe order off-session against the card it
-  was paid with, rolls a declined offer back off the order and shows the
-  shopper a notice; 0.10.108 adds WooPayments with the same rollback, order
-  notes and pending-charge sweep; 0.10.109 adds PayPal with the same flow; other
-  gateways still need their own `checkflow_charge_upsell` listener.
+* One-click post-purchase charging for gateways other than Stripe,
+  WooPayments, PayPal, Square and Mollie. 0.10.9 charges a Stripe order
+  off-session against the card it was paid with, rolls a declined offer back
+  off the order and shows the shopper a notice; 0.10.108 adds WooPayments with
+  the same rollback, order notes and pending-charge sweep; 0.10.109 adds PayPal
+  with the same flow; 0.10.110 adds Square and marks any gateway with no
+  listener as unavailable with an order note instead of leaving the charge
+  requested forever; 0.10.112 adds Mollie with the same flow. Other gateways
+  still need their own `checkflow_charge_upsell` listener.
 * ~~Apple/Google Pay optimised layouts~~ — shipped in 0.10.32 (§30).
 * ~~Drag-to-connect on the diagram writing `skip_conditions` directly~~ — shipped in 0.10.30 (§29).
 * ~~Server-side PDF generation~~ — shipped in 0.10.8; Persian and Arabic addresses print shaped and right-to-left since 0.10.9, and since 0.10.10 invisible marks are dropped (tFPDF measured them 65535 units wide, which pushed a line off the page), unprintable glyphs print as `?` and are logged, and pre-shaped input is shaped again.
@@ -759,8 +763,7 @@ classic checkout, because that API only adds fields (§26).
 Shipped from this list: one-click Stripe charging and Persian/Arabic invoice PDFs in 0.10.9, server-side invoice PDFs in 0.10.8, add-on step types and self-stopping experiments
 in 0.9.0, audience segments in 0.9.4, branch email destinations and the
 editor rule tester in 0.9.5, store-wide audience segments in 0.9.6, the segment blast radius in 0.9.7, the segment review in 0.9.8, the custom
-and conditional checkout fields in the Checkout block in 0.9.9, the template
-library in 0.10.0, the remote template catalogue in 0.10.1, the template marketplace browser in 0.10.107 (§72), and WooPayments one-click charging in 0.10.108 (§73).
+and conditional checkout fields in the Checkout block in 0.9.9, the template library in 0.10.0, the remote template catalogue in 0.10.1, the template marketplace browser in 0.10.107 (§72), WooPayments one-click charging in 0.10.108 (§73), and the public catalogue pack and pack format in 0.10.111 (§76).
 
 Branch email destinations and the editor rule tester were re-verified after
 the interrupted turn: `php -l` is clean on the touched PHP files,
@@ -2518,6 +2521,412 @@ API.
   reconciliation skips PayPal records, and the offer editor, Health and PLAN
   notes mention all three gateways. Filters `checkflow_paypal_charge_enabled`,
   `checkflow_paypal_gateway_ids`, `checkflow_paypal_credentials`,
-  `checkflow_paypal_payment_token`, `checkflow_paypal_create_order` and
+  `checkflow_paypal_payment_token`,   `checkflow_paypal_create_order` and
   `checkflow_paypal_retrieve_order` let a store configure or replace the
   transport.
+
+
+## 75. 0.10.110 — Square one-click charging and the no-listener fallback
+
+Post-purchase offers with "Charge the saved payment method after purchase"
+now charge Square for WooCommerce orders too, and an order paid with a gateway
+that has no listener is marked as unavailable with a clear note instead of
+being left in the requested state.
+
+### What changed
+
+* New `Checkflow_Square_Charging` listener hooks `checkflow_charge_upsell` and
+  `checkflow_reconcile_offer_charges`. It reads the Square customer id and card
+  on file from `_wc_square_credit_card_customer_id` and
+  `_wc_square_credit_card_payment_token` (or the customer's Square payment
+  token), takes the access token from the Square plugin settings (or
+  `checkflow_square_credentials`), and creates a Square payment with the card
+  as `source_id` and `autocomplete` on. It stores the outcome in the shared
+  `_checkflow_offer_charge` / `_checkflow_offer_charges` meta with
+  `gateway => 'square'`.
+* Square uses the same rollback, order notes and pending-charge sweep as
+  Stripe, WooPayments and PayPal: a failed payment removes the offer and
+  restores the order total, a pending or approved payment stays on the order
+  until the sweep reads it back, and an ambiguous timeout is recorded as
+  `unknown` and replayed with the stored idempotency key. Filters
+  `checkflow_square_charge_enabled`, `checkflow_square_gateway_ids`,
+  `checkflow_square_credentials`, `checkflow_square_payment_token`,
+  `checkflow_square_create_payment` and `checkflow_square_retrieve_payment`
+  let a store configure or replace the transport.
+* New `Checkflow_Charging` runs last on `checkflow_charge_upsell` (priority
+  99). If the order is still `requested` after every listener, it records the
+  offer as `unavailable` with the payment method id, keeps the line item and
+  adds an order note that names the gateway and says to charge the extra
+  amount by hand. `Checkflow_Charging::listeners()` and `has_listener()` are
+  the one registry used by the fallback and by Health.
+* Health adds an “Offer one-click charging” check: an enabled online gateway
+  with no listener is a warning that names it, while offline methods (`cod`,
+  `cheque`, `bacs`, filterable through `checkflow_charge_offline_gateways`)
+  need no listener. The pending-charge card and the manual settle button cover
+  Square too, and the offer editor help text names all four gateways and the
+  manual fallback.
+* The Stripe listener no longer writes the unsupported-gateway record itself;
+  it returns for non-Stripe orders and leaves that to the shared fallback.
+
+### Checked
+
+`php -l` is clean on the changed PHP files, `node --check` is clean on
+`admin.js`, the translation template is regenerated, and the harness proves a
+Square charge succeeds, a decline rolls the offer back and the shopper can
+retry with a fresh idempotency key, a missing card fails without a request, a
+pending Square payment settles as charged or rolls back when it fails, a
+timed-out Square charge stays unknown until the sweep replays it with the same
+key, and an order paid with a gateway that has no listener is marked
+unavailable with an order note that names the gateway.
+
+## 76. 0.10.111 — hosted catalogue pack and pack format
+
+Phase 4's hosted template marketplace needed a public pack and a documented
+format. The plugin now ships the public catalogue pack and reads pack-level
+category labels, so the Templates source and category filters show remote
+templates with readable categories.
+
+### What changed
+
+* New `catalogue/checkflow-templates.json` is the public version 1 catalogue
+  pack: four remote starters (holiday gift checkout, subscription trial,
+  wholesale order form and booking request) with categories and tags under
+  the pack categories “Holiday sales”, “Subscriptions”, “Wholesale” and
+  “Bookings”. It can be hosted as a static file and entered under Checkflow →
+  Settings → Template catalogue.
+* Version 1 of the pack format now accepts an optional top-level `categories`
+  map (category key → readable label, up to 50 entries).
+  `Checkflow_Portability::parse_catalogue()` sanitizes it and stores the
+  matching label on each remote template as `category_label`. Built-in keys
+  (`checkout`, `lead-capture`, `other`) keep their translated labels.
+* New `Checkflow_Portability::template_category_label()` is used by the
+  Templates category counts, filter search and template cards, so a remote
+  template shows its pack category label in the category filter and on its
+  card. Remote templates keep the `catalogue` source, so the source filter
+  shows them.
+* The full pack format is documented in `docs/template-pack-format.md`, and
+  the Settings → Template catalogue help text mentions the `categories` map.
+
+### Checked
+
+`php -l` is clean on the changed PHP files, `node --check` is clean on
+`admin.js`, `languages/checkflow.pot` is regenerated, and the harness proves
+the shipped pack is valid, adds remote templates with the `catalogue` source,
+shows its pack category labels in category counts, search and cards, filters
+by category and source, renders the matching remote template on the Templates
+screen and imports one as a draft.
+
+## 77. 0.10.112 — Mollie one-click charging
+
+Post-purchase offers with "Charge the saved payment method after purchase"
+now charge Mollie orders too, through a recurring payment against the saved
+Mollie customer and mandate.
+
+### What changed
+
+* New `Checkflow_Mollie_Charging` listener hooks `checkflow_charge_upsell` and
+  `checkflow_reconcile_offer_charges`. It reads the Mollie customer id from
+  the order (`_mollie_customer_id` / `mollie_customer_id`) or the customer’s
+  `mollie_customer_id` user meta, the optional mandate id from
+  `_mollie_mandate_id` / `mollie_mandate_id`, and the API key from the Mollie
+  Payments for WooCommerce settings options
+  (`mollie-payments-for-woocommerce_live_api_key` or
+  `mollie-payments-for-woocommerce_test_api_key`, with the test-mode toggle).
+  It creates a `POST https://api.mollie.com/v2/payments` payment with
+  `sequenceType: recurring`, the saved `customerId`, the optional `mandateId`,
+  the amount as a decimal string, and an `Idempotency-Key` header. The outcome
+  is stored in the shared `_checkflow_offer_charge` / `_checkflow_offer_charges`
+  meta with `gateway => 'mollie'`.
+* Mollie uses the same rollback, order notes and pending-charge sweep as
+  Stripe, WooPayments, PayPal and Square: a failed, canceled or expired payment
+  removes the offer and restores the order total, a pending or open payment is
+  settled by the fifteen-minute sweep or Health’s manual button, and an
+  ambiguous timeout is recorded as `unknown` and replayed with the stored
+  idempotency key. Filters `checkflow_mollie_charge_enabled`,
+  `checkflow_mollie_gateway_ids`, `checkflow_mollie_credentials`,
+  `checkflow_mollie_payment_token`, `checkflow_mollie_create_payment` and
+  `checkflow_mollie_retrieve_payment` let a store configure or replace the
+  transport. The default gateway id `mollie_wc_gateway` matches every
+  `mollie_wc_gateway_*` gateway.
+* `Checkflow_Charging::listeners()`, the fallback docblock, Health’s pending
+  charge card and the offer editor help text name Mollie too. Health’s manual
+  settle button covers Mollie charges.
+
+### Checked
+
+`php -l` is clean on the changed PHP files, `node --check` is clean on
+`admin.js`, `languages/checkflow.pot` is regenerated, and the harness proves a
+Mollie charge succeeds and records its payment id and order note, a decline
+rolls the offer back and the shopper can retry with a fresh idempotency key, a
+missing customer fails without a request, a pending payment settles as charged
+or rolls back when canceled, a timed-out charge stays unknown until the sweep
+replays it with the same key, and a gateway with no listener still gets the
+unavailable fallback state.
+
+## 78. 0.10.113 — P0 audit: privacy cleanup, uninstall and the SMS log
+
+The audit plan in `docs/AUDIT-PLAN.md` starts with a clean baseline and a
+static pass over privacy, uninstall and sign-in. Four real defects came out of
+that pass; this release fixes them.
+
+### What changed
+
+* `Checkflow_Privacy::erase()` deletes the pending one-time code for the
+  customer's phone. The code is a transient keyed by `md5( phone )`, so the
+  eraser used to delete a user meta key (`checkflow_otp`) that no code writes
+  and left the transient alone. It also sets `items_removed` only when a phone
+  number or verification flag was actually stored, so an empty account no
+  longer reports a removal.
+* `uninstall.php`, with “Delete all Checkflow data” on, deletes the
+  `checkflow_phone`, `checkflow_phone_verified` and legacy `checkflow_otp`
+  user meta, and every `_transient_checkflow_*` / `_site_transient_checkflow_*`
+  row. Pending codes, request throttles, the catalogue cache and the charge
+  reconcile locks were left behind before.
+* `Checkflow_Sms::send()` masks the one-time code in the `log` gateway outside
+  `wp_get_environment_type() === 'local'`. The default gateway is `log`, so a
+  store that had not configured SMS wrote every sign-in code to the
+  WooCommerce log in clear text.
+* `Checkflow_Auth::verify_otp()` writes `billing_phone` only when the customer
+  has no billing phone yet, instead of overwriting one entered at checkout on
+  every phone sign-in.
+
+### Checked
+
+`php -l` is clean on the changed PHP files. The harness reports 626 passed,
+0 failed: the new cases prove that erasing a customer removes the phone meta,
+the verification flag and the pending code, and that an empty account reports
+nothing removed; every earlier case still passes. The flow checks pass (9 text,
+5 layout, 15 links, 3 touch). `languages/checkflow.pot` is regenerated. The
+remaining audit defects are listed in `docs/AUDIT-PLAN.md`.
+
+## 79. 0.10.114 — UI/UX pass: unsaved-state tracking, translated confirm and editor labels
+
+The browser pass over the five Checkflow screens (Funnels, Templates,
+Statistics, Settings, Health) and the funnel editor found four real defects.
+This release fixes them.
+
+### What changed
+
+* Adding a step, removing a step or repeating row, duplicating a variant,
+  adding a segment rule and dragging a step to reorder it did not set the
+  editor's “Saved” badge to “Unsaved changes” and did not arm the
+  `beforeunload` guard. Those actions live in a different script block from
+  the save state, so they now send a `checkflow:dirty` event that the journey
+  workspace listens for.
+* The confirm text for removing a step in the editor was a hardcoded English
+  string. It now reads a translated `removeStep` string from `CheckflowAdmin`.
+* The A/B variant name, traffic-weight number field and the “More overrides
+  (JSON)” field had no programmatic label. They now have `aria-label`
+  attributes.
+* Icon-only remove buttons for bumps, offers, field mappings, form fields,
+  prefill rules and branches had no accessible name. Each now has a
+  `screen-reader-text` label (“Remove bump”, “Remove offer”, and so on).
+
+### Checked
+
+`node --check assets/js/admin.js` is clean, `php -l` is clean on
+`includes/class-admin.php`, and the harness and flow checks pass.
+`languages/checkflow.pot` is regenerated. Screenshots of all five screens
+at desktop and 390 px width showed no horizontal overflow or clipped controls.
+
+## 80. 0.10.115 — P4.9 secret fields are not printed back
+
+The Settings screen printed the saved SMS API key, SMS secret, JWT shared
+secret and AI API key into the input `value` attribute, although the AI copy
+help text promised the key “is never printed back”. This release fixes D5
+from `docs/AUDIT-PLAN.md`.
+
+### What changed
+
+* `Checkflow_Admin::screen_settings()` renders the four secret fields with an
+  empty `value`. When a secret is stored the field shows the placeholder
+  “Saved — leave empty to keep” and a “Remove the saved key” checkbox
+  (`settings[remove_<key>]`). The account SID stays a text field; the other
+  three stay password fields.
+* `Checkflow_Admin::save_settings()` keeps the stored value for each secret
+  when the posted field is empty and its remove checkbox is off. A new
+  non-empty value is sanitized and saved as before; a ticked remove checkbox
+  clears that secret only.
+* `assets/css/admin.css` keeps the remove checkbox on one line inside a
+  `.checkflow-grid` (`.checkflow-grid label.checkflow-check`).
+
+### Checked
+
+`php -l` is clean on `includes/class-admin.php` and `tests/harness.php`. The
+harness adds section 79: the rendered Settings HTML contains none of the four
+saved secret values, each field renders empty with a remove checkbox, an
+empty field keeps the stored value, a new value replaces only its own key,
+and a ticked remove checkbox clears only its own key. The pot template is
+regenerated.
+
+## 81. 0.10.118 — P3 close-out: keyboard drag paths, RTL and 360 px layouts
+
+This release closes the last open UI/UX checks in `docs/AUDIT-PLAN.md`:
+P3.4 (keyboard path for every drag action), P3.8 (RTL) and P3.9 (360, 768
+and 1440 px on all five screens).
+
+### What changed
+
+* `assets/js/flow.js`: Alt+↑ / Alt+↓ on a focused flow box moves that step in
+  the journey list through `checkflow:move-step`; a refused move reports the
+  order rule and returns focus to the same box. After a link or Delete the
+  focus returns to the box that was acted on, so several edits need no Tab
+  trip. The keyboard help text in `Checkflow_Admin::screen_editor()` now names
+  all three keys.
+* `assets/js/admin.js`: moving a step with Alt+↑ / Alt+↓ in the journey list
+  keeps focus on the same rail button and does not switch to the step view;
+  the drag handle in a step card (already a focusable button) now answers
+  ↑ and ↓ with the same move and keeps focus on the handle.
+* `includes/class-admin.php`: the Funnels table and both Statistics tables
+  are wrapped in `.checkflow-table-wrap` so a narrow screen scrolls the table
+  inside its card. New flow strings `moved` and `blocked` are translated, and
+  the drag handle label mentions the arrow keys.
+* `assets/css/admin.css`: margins, borders and insets that were physical
+  `left`/`right` are now logical (`margin-inline-start`, `margin-inline-end`,
+  `margin-inline`, `inset-inline`, `border-inline-start`). The Statistics
+  filters wrap and are allowed to shrink (`flex: 1 1 180px; min-width: 0`),
+  `.checkflow-step__head` wraps, and `.checkflow-flow svg { direction: ltr }
+  keeps the diagram's own left-to-right coordinates so card labels stay inside
+  their boxes in an RTL locale.
+
+### Checked
+
+* Keyboard, in the browser: Alt+↑ on the last rail item moves the step and
+  keeps focus on the rail button; ↑/↓ on the drag handle moves the step and
+  keeps focus; a refused move shows the order rule. In the flow diagram:
+  Alt+↑ moves the step and focuses its new box, a refused move keeps focus on
+  the box and shows the rule, Enter then Enter links (`next_step` set) and
+  keeps focus, Delete clears it and keeps focus, and the skip-choice dialog
+  focuses its first button, closes with Escape and returns focus to the box.
+* RTL: the five screens and the editor were loaded with the plugin container
+  in right-to-left direction at 1280 px; no horizontal overflow or clipped
+  label was measured. Screenshots of the editor step view, flow diagram,
+  Statistics and Settings showed a mirrored layout. The first RTL screenshot
+  showed the flow card labels drawn backwards and outside their boxes; the
+  SVG direction rule fixed it and a bounding-box check confirmed every text
+  sits inside its 216 px card.
+* Width sweep: 360, 768 and 1440 px on Funnels, Templates, Statistics,
+  Settings, Health and the editor. At 360 px the Funnels table scrolled
+  inside its wrapper (no page scroll), and Statistics no longer scrolled the
+  page (document width 345 px at a 360 px viewport). All other screens were
+  clean at all three widths.
+
+## 82. 0.10.119 — P1 runtime audit, part 1: schema, repository, resolver
+
+First three P1 microtasks from `docs/AUDIT-PLAN.md`, each with harness
+coverage in `tests/harness.php` §80–§82.
+
+### P1.1 `Checkflow_Schema` (§80)
+
+* `required_tables()` and `missing_tables()` list the six plugin tables.
+  `maybe_upgrade()` now runs `install()` when the stored version is behind
+  **or** any table is missing, so a dropped table is repaired at the current
+  version. One `SHOW TABLES LIKE` query runs per request.
+* Tests: upgrade from 1.0, 1.1 and 1.2 to 1.3.0, a real dropped-table repair
+  (the recoveries table is renamed aside, recreated and restored), calling
+  `activate()` twice (no second seeded funnel, no duplicate cron), and a
+  file check that `uninstall.php` drops every required table behind the
+  `delete_data` opt-in and clears options and crons.
+
+### P1.2 `Checkflow_Models` / `Checkflow_Repository` (§81)
+
+* **Defect fixed:** `save()` returned `null` for `status` when the caller did
+  not send one, and the insert failed with “Column 'status' cannot be null”.
+  It now defaults to `active`; an unknown status also becomes `active`.
+* `update_settings()` now merges with the stored settings. Keyed arrays merge
+  recursively and lists replace as a whole, so unknown keys are kept.
+* `save_steps()` keeps unknown settings keys on every save (not only the
+  auto-stop winner key), and accepts a step `id`. When the editor renames a
+  step key, the row keeps its id and variants, so the unknown settings and
+  variant ids survive. A key that collides with another step or another row
+  in the same save gets a suffix. The editor renders a hidden `steps[i][id]`
+  and sends it with the save.
+* Tests: hydrate by id and slug, slug uniqueness, update keeps own slug,
+  settings merge (nested keys kept, list replaced), unknown step settings
+  kept, key rename keeps id/settings/variants, duplicate keys, delete clears
+  steps and variants from cache, and checkout/cart overrides stay single
+  owner without touching the other flag or other settings.
+
+### P1.3 `Checkflow_Resolver` (§82)
+
+* **Defect fixed:** a draft or archived funnel resolved by slug for any
+  visitor, and a remembered cookie could resolve it too. `is_visible()` now
+  requires `status === 'active'`, or a manager with preview on.
+* Tests: entry step from settings, step by key, missing step leaves no step,
+  step by page id through a singular query, draft hidden for a visitor and
+  visible with `cf_preview=1`, native checkout and cart override steps, and
+  priority tie-break (lower number wins, then lower id).
+
+## 83. 0.10.120 — D6–D9 decisions and fixes
+
+Harness §83 covers all four.
+
+### D6 — Recovery rows with no email are matched by captured phone
+
+`Checkflow_Privacy::recovery_phones()` collects the customer account phone
+(`checkflow_phone`) and every phone captured on recovery rows with the
+customer's email. Export now includes `email = ''` recovery rows whose phone
+matches one of those numbers (and shows the captured email, phone and name
+in the export item). Erasure deletes those rows too, before the account meta
+and email rows are removed so the phone list is still available. A row with
+a different phone is never matched.
+
+### D7 — Order meta is kept on uninstall
+
+Decision: `uninstall.php` deletes `_checkflow_step` post meta (page
+assignments belong to the funnel editor), but keeps the order meta
+`_checkflow_offer_charge` and `_checkflow_offer_charges`. Past orders must
+stay readable after the plugin is removed. A comment in `uninstall.php` and
+a harness check now lock this in; no data is deleted.
+
+### D8 — `manage_checkflow` capability removed
+
+Every Checkflow screen and handler already checks `manage_woocommerce`, and
+a shop manager with that capability already has access, so the separate
+capability was unused. `Checkflow_Schema::activate()` no longer adds it;
+`remove_unused_capability()` removes it from the administrator role once
+(option `checkflow_capability_cleanup`, run from `maybe_upgrade()` and
+activation), and uninstall deletes that option. Administrators keep
+`manage_woocommerce`.
+
+### D9 — Settings save keeps unknown keys
+
+No code change was needed: `save_settings()` builds the known keys and
+`Checkflow_Settings::update()` merges them over `all()`. Harness §83 writes a
+`future_setting_*` key into the option, saves the screen's fields and checks
+the key is still stored.
+
+## 84. 0.10.121 — P1.4 `Checkflow_Router` audit
+
+Harness §84 covers the router's normal and failure paths.
+
+### What changed
+
+* `Checkflow_Router::maybe_flush_rewrites()` now owns the one-time rewrite
+  flush after a plugin version change. It runs on `init` priority 99, after
+  the funnel rules register, returns `true` when it flushed and `false` when
+  the stored version already matches. The inline closure in
+  `Checkflow_Plugin::boot()` is removed.
+* `Checkflow_Router::is_bypassed_request()` covers `is_admin()`,
+  `wp_doing_ajax()`, `wp_doing_cron()` and `REST_REQUEST`. Both the 301
+  forward and the render decision use it.
+* `Checkflow_Router::should_render()` holds the in-place takeover decision
+  (a virtual step, or the native cart/checkout override on a GET or a step
+  handoff, never on a WooCommerce order POST) so the paths are testable.
+  `maybe_render()` calls it.
+* `canonical()` also blocks the canonical redirect when only `cf_step` is
+  present, so a funnel query var is not stripped.
+
+### Checked
+
+`php -l` is clean on the changed PHP files, `languages/checkflow.pot` is
+regenerated, and the harness proves the query vars and pretty rules are
+registered, the rewrite rules flush once per version, canonical redirects
+stop for `cf_funnel` and `cf_step`, an override funnel's cart and checkout
+steps forward with a 301 to the native URLs, and no forward happens without
+the override flag or on preview, POST, AJAX or cron requests. It also proves
+the render decision accepts a virtual step and the native checkout override,
+refuses a missing step, a page-assigned step on its own page and a native
+checkout order POST, renders a step handoff POST, blocks the Store API
+checkout POST while previewing, and leaves plain requests and non-preview
+requests alone.

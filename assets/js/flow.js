@@ -1759,6 +1759,42 @@
 		}
 		var id = g.getAttribute( 'data-id' );
 
+		// Alt + arrow moves the step in the journey list, the same move the
+		// mouse makes by dragging the box onto another row.
+		if ( event.altKey && ( 'ArrowUp' === event.key || 'ArrowDown' === event.key ) ) {
+			event.preventDefault();
+			var moving = null;
+			nodes.forEach( function ( node ) {
+				if ( node.id === id ) {
+					moving = node;
+				}
+			} );
+			if ( ! moving ) {
+				return;
+			}
+			var target = moving.index + ( 'ArrowUp' === event.key ? -1 : 1 );
+			if ( target < 0 || target >= cards().length ) {
+				return;
+			}
+			document.dispatchEvent( new CustomEvent( 'checkflow:move-step', { detail: { from: id, to: target } } ) );
+			window.setTimeout( function () {
+				if ( String( moving.card.getAttribute( 'data-index' ) ) !== String( target ) ) {
+					status( i18n.blocked || 'That move would break the journey order.' );
+					var stayed = flow.querySelector( '.checkflow-flow__node[data-id="' + id + '"]' );
+					if ( stayed ) {
+						stayed.focus();
+					}
+					return;
+				}
+				status( i18n.moved || 'Step moved. Save the funnel to keep it.' );
+				var moved = flow.querySelector( '.checkflow-flow__node[data-id="' + target + '"]' );
+				if ( moved ) {
+					moved.focus();
+				}
+			}, 60 );
+			return;
+		}
+
 		if ( 'Escape' === event.key ) {
 			if ( keyboardFrom && keyboardFrom.group ) {
 				keyboardFrom.group.classList.remove( 'is-linking' );
@@ -1782,6 +1818,10 @@
 			} );
 			status( i18n.linkRemoved || 'Link removed.' );
 			render();
+			var afterRemove = flow.querySelector( '.checkflow-flow__node[data-id="' + id + '"]' );
+			if ( afterRemove ) {
+				afterRemove.focus();
+			}
 			return;
 		}
 
@@ -1832,6 +1872,10 @@
 		setNext( from.id, to.id );
 		status( i18n.linked || 'Linked. Save the funnel to keep it.' );
 		render();
+		var afterLink = flow.querySelector( '.checkflow-flow__node[data-id="' + id + '"]' );
+		if ( afterLink ) {
+			afterLink.focus();
+		}
 	} );
 
 	flow.addEventListener( 'click', function ( event ) {

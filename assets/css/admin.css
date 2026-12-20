@@ -18,7 +18,7 @@
 }
 
 .checkflow-title .page-title-action {
-	margin-left: 12px;
+	margin-inline-start: 12px;
 }
 
 .checkflow-back {
@@ -256,6 +256,7 @@
 
 .checkflow-step__head {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 10px;
 	padding: 14px 18px;
@@ -271,8 +272,7 @@
 .checkflow-step > .checkflow-textarea,
 .checkflow-step > .checkflow-switch,
 .checkflow-step > .checkflow-details {
-	margin-left: 18px;
-	margin-right: 18px;
+	margin-inline: 18px;
 }
 
 .checkflow-step > .checkflow-grid {
@@ -420,6 +420,7 @@
 
 .checkflow-filters {
 	display: flex;
+	flex-wrap: wrap;
 	gap: 16px;
 	align-items: flex-end;
 	margin: 16px 0;
@@ -428,9 +429,25 @@
 .checkflow-filters label {
 	display: flex;
 	flex-direction: column;
+	flex: 1 1 180px;
+	min-width: 0;
+	max-width: 100%;
 	gap: 4px;
 	font-size: 12px;
 	font-weight: 600;
+}
+
+.checkflow-filters select {
+	max-width: 100%;
+}
+
+.checkflow-table-wrap {
+	max-width: 100%;
+	overflow-x: auto;
+}
+
+.checkflow-table-wrap .checkflow-table {
+	min-width: 100%;
 }
 
 .checkflow-stat {
@@ -502,7 +519,7 @@
 	background: #eef2f6;
 	border-radius: 999px;
 	vertical-align: middle;
-	margin-right: 8px;
+	margin-inline-end: 8px;
 	overflow: hidden;
 }
 
@@ -513,7 +530,7 @@
 }
 
 .checkflow-preview-link {
-	margin-left: 8px;
+	margin-inline-start: 8px;
 	font-size: 11px;
 }
 
@@ -597,8 +614,7 @@
 	.checkflow-step > .checkflow-textarea,
 	.checkflow-step > .checkflow-switch,
 	.checkflow-step > .checkflow-details {
-		margin-left: 12px;
-		margin-right: 12px;
+		margin-inline: 12px;
 	}
 }
 
@@ -640,7 +656,7 @@
 	display: flex;
 	align-items: center;
 	gap: 2px;
-	margin-left: auto;
+	margin-inline-start: auto;
 }
 
 .checkflow-step__tools .button-link {
@@ -663,8 +679,7 @@
 .checkflow-step.is-drop-after::after {
 	content: "";
 	position: absolute;
-	left: 0;
-	right: 0;
+	inset-inline: 0;
 	height: 3px;
 	background: #0b5cff;
 	border-radius: 3px;
@@ -738,7 +753,7 @@
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	margin-left: auto;
+	margin-inline-start: auto;
 }
 
 .checkflow-variant__weight {
@@ -787,7 +802,7 @@
 	}
 	.checkflow-variant__actions {
 		width: 100%;
-		margin-left: 0;
+		margin-inline-start: 0;
 	}
 }
 
@@ -1099,6 +1114,13 @@
 }
 
 /* The drop choice when a link would skip steps between its ends. */
+/* The diagram lays out its own coordinates left to right. Keeping the SVG
+   text direction left to right stops right-to-left locales from drawing card
+   labels backwards, outside their boxes. */
+.checkflow-flow svg {
+	direction: ltr;
+}
+
 .checkflow-flow__choice {
 	position: absolute;
 	z-index: 5;
@@ -1185,7 +1207,7 @@
 /* Keyboard linking in the flow diagram. */
 .checkflow-flow__node.is-linking rect { stroke: #2271b1; stroke-width: 3; }
 .checkflow-flow__status { min-height: 1.4em; margin-top: 6px; }
-.checkflow-export { margin-left: 8px; }
+.checkflow-export { margin-inline-start: 8px; }
 
 /* --------------------------------------------------------------------------
  * Condition builder: one sentence per rule, picked from lists.
@@ -1770,7 +1792,7 @@
 .checkflow-journey__notice {
 	margin: 8px 0 0;
 	padding: 6px 10px;
-	border-left: 3px solid #dba617;
+	border-inline-start: 3px solid #dba617;
 	background: #fcf9e8;
 	color: #6b5a00;
 	font-size: 12px;
@@ -2069,6 +2091,12 @@
 	accent-color: #0b5cff;
 }
 
+.checkflow-grid label.checkflow-check {
+	flex-direction: row;
+	align-items: center;
+	gap: 6px;
+}
+
 .checkflow-fieldgroup__title {
 	margin: 14px 0 4px;
 }
@@ -2275,7 +2303,7 @@
 	align-items: flex-start;
 	margin: 10px 0 0;
 	padding: 8px 10px;
-	border-left: 3px solid #b32d2e;
+	border-inline-start: 3px solid #b32d2e;
 	background: #fcf0f1;
 	color: #8a1f11;
 	font-size: 12px;

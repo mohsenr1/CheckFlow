@@ -24,6 +24,34 @@ class Checkflow_Schema {
 	}
 
 	/**
+	 * Every table the plugin needs, without the site prefix.
+	 *
+	 * @return string[]
+	 */
+	public static function required_tables() {
+		return array( 'funnels', 'steps', 'variants', 'events', 'visitors', 'recoveries' );
+	}
+
+	/**
+	 * Tables the plugin needs that are missing from the database.
+	 *
+	 * @return string[] Short table names.
+	 */
+	public static function missing_tables() {
+		global $wpdb;
+		$prefix   = $wpdb->prefix . 'checkflow_';
+		$existing = $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $prefix ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$existing = is_array( $existing ) ? $existing : array();
+		$missing  = array();
+		foreach ( self::required_tables() as $name ) {
+			if ( ! in_array( $prefix . $name, $existing, true ) ) {
+				$missing[] = $name;
+			}
+		}
+		return $missing;
+	}
+
+	/**
 	 * Create or migrate tables.
 	 *
 	 * @return void
@@ -189,11 +217,7 @@ class Checkflow_Schema {
 	public static function activate() {
 		self::install();
 		Checkflow_Seeder::run();
-
-		$role = get_role( 'administrator' );
-		if ( $role ) {
-			$role->add_cap( 'manage_checkflow' );
-		}
+		self::remove_unused_capability();
 
 		if ( ! wp_next_scheduled( 'checkflow_daily_maintenance' ) ) {
 			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', 'checkflow_daily_maintenance' );
@@ -226,9 +250,31 @@ class Checkflow_Schema {
 	 * @return void
 	 */
 	public static function maybe_upgrade() {
-		if ( get_option( 'checkflow_db_version' ) !== CHECKFLOW_DB_VERSION ) {
-			self::install();
+		self::remove_unused_capability();
+		if ( get_option( 'checkflow_db_version' ) === CHECKFLOW_DB_VERSION && ! self::missing_tables() ) {
+			return;
 		}
+		self::install();
+	}
+
+	/**
+	 * Remove the old manage_checkflow capability once.
+	 *
+	 * Every screen and handler checks manage_woocommerce, so the separate
+	 * capability gave nobody extra access. Administrators who received it
+	 * from an earlier activation lose it.
+	 *
+	 * @return void
+	 */
+	public static function remove_unused_capability() {
+		if ( '1' === (string) get_option( 'checkflow_capability_cleanup' ) ) {
+			return;
+		}
+		$role = get_role( 'administrator' );
+		if ( $role && $role->has_cap( 'manage_checkflow' ) ) {
+			$role->remove_cap( 'manage_checkflow' );
+		}
+		update_option( 'checkflow_capability_cleanup', '1', false );
 	}
 }
 

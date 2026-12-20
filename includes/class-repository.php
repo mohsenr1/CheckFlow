@@ -104,17 +104,52 @@ class Checkflow_Repository {
 	public static function update_settings( $funnel_id, $settings ) {
 		global $wpdb;
 		$table = Checkflow_Schema::table( 'funnels' );
+		$funnel_id = (int) $funnel_id;
+		$stored = $wpdb->get_var( $wpdb->prepare( "SELECT settings FROM {$table} WHERE id = %d", $funnel_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$merged = self::merge_settings( checkflow_json_decode( $stored ), is_array( $settings ) ? $settings : array() );
 		$wpdb->update(
 			$table,
 			array(
-				'settings'   => wp_json_encode( $settings ),
+				'settings'   => wp_json_encode( $merged ),
 				'updated_at' => current_time( 'mysql' ),
 			),
-			array( 'id' => (int) $funnel_id ),
+			array( 'id' => $funnel_id ),
 			array( '%s', '%s' ),
 			array( '%d' )
 		);
-		unset( self::$cache[ (int) $funnel_id ] );
+		unset( self::$cache[ $funnel_id ] );
+	}
+
+	/**
+	 * Merge settings so keys the caller does not send stay.
+	 *
+	 * Keyed arrays merge recursively; lists replace each other as a whole.
+	 *
+	 * @param mixed $existing Existing settings.
+	 * @param mixed $incoming New settings.
+	 * @return array
+	 */
+	protected static function merge_settings( $existing, $incoming ) {
+		$existing = is_array( $existing ) ? $existing : array();
+		$incoming = is_array( $incoming ) ? $incoming : array();
+		foreach ( $incoming as $key => $value ) {
+			if ( is_array( $value ) && isset( $existing[ $key ] ) && is_array( $existing[ $key ] ) && ! self::is_list( $value ) && ! self::is_list( $existing[ $key ] ) ) {
+				$existing[ $key ] = self::merge_settings( $existing[ $key ], $value );
+			} else {
+				$existing[ $key ] = $value;
+			}
+		}
+		return $existing;
+	}
+
+	/**
+	 * Whether an array is a plain list.
+	 *
+	 * @param array $value Array.
+	 * @return bool
+	 */
+	protected static function is_list( $value ) {
+		return array() === $value || array_keys( $value ) === range( 0, count( $value ) - 1 );
 	}
 
 	/**
@@ -210,12 +245,16 @@ class Checkflow_Repository {
 		if ( '' === $slug ) {
 			$slug = 'funnel-' . wp_rand( 1000, 9999 );
 		}
-		$slug = self::unique_slug( $slug, isset( $data['id'] ) ? (int) $data['id'] : 0 );
+		$slug   = self::unique_slug( $slug, isset( $data['id'] ) ? (int) $data['id'] : 0 );
+		$status = isset( $data['status'] ) ? (string) $data['status'] : 'active';
+		if ( ! in_array( $status, array( 'active', 'draft', 'archived' ), true ) ) {
+			$status = 'active';
+		}
 
 		$fields = array(
 			'slug'       => $slug,
 			'name'       => isset( $data['name'] ) ? sanitize_text_field( $data['name'] ) : $slug,
-			'status'     => in_array( isset( $data['status'] ) ? $data['status'] : 'active', array( 'active', 'draft', 'archived' ), true ) ? $data['status'] : 'active',
+			'status'     => $status,
 			'priority'   => isset( $data['priority'] ) ? (int) $data['priority'] : 10,
 			'settings'   => wp_json_encode( isset( $data['settings'] ) && is_array( $data['settings'] ) ? $data['settings'] : array() ),
 			'updated_at' => $now,
@@ -270,23 +309,39 @@ class Checkflow_Repository {
 		$table     = Checkflow_Schema::table( 'steps' );
 		$existing          = array();
 		$existing_settings = array();
+		$existing_id_keys  = array();
 		foreach ( (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, step_key, settings FROM {$table} WHERE funnel_id = %d", $funnel_id ) ) as $row ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			$existing[ $row->step_key ]          = (int) $row->id;
 			$existing_settings[ $row->step_key ] = checkflow_json_decode( $row->settings );
+			$existing_id_keys[ (int) $row->id ]   = (string) $row->step_key;
 		}
 
-		$keep = array();
-		$pos  = 0;
+		$keep      = array();
+		$kept_ids  = array();
+		$pos       = 0;
 		foreach ( (array) $steps as $step ) {
+			$requested_id = isset( $step['id'] ) ? (int) $step['id'] : 0;
+			$matched_key  = '';
+			if ( $requested_id && isset( $existing_id_keys[ $requested_id ] ) ) {
+				$matched_key = $existing_id_keys[ $requested_id ];
+			} elseif ( ! $requested_id && isset( $existing[ sanitize_key( isset( $step['key'] ) ? $step['key'] : '' ) ] ) ) {
+				$matched_key = sanitize_key( $step['key'] );
+			}
 			$key = sanitize_key( isset( $step['key'] ) && '' !== $step['key'] ? $step['key'] : 'step-' . ( $pos + 1 ) );
-			if ( isset( $keep[ $key ] ) ) {
+			if ( '' === $key ) {
+				$key = 'step-' . ( $pos + 1 );
+			}
+			$claimed_id = $matched_key && isset( $existing[ $matched_key ] ) ? $existing[ $matched_key ] : 0;
+			while ( isset( $keep[ $key ] ) || ( isset( $existing[ $key ] ) && $existing[ $key ] !== $claimed_id ) ) {
 				$key .= '-' . wp_rand( 10, 99 );
 			}
 			$keep[ $key ] = true;
 
 			$settings = isset( $step['settings'] ) && is_array( $step['settings'] ) ? $step['settings'] : array();
-			if ( isset( $existing_settings[ $key ] ) && is_array( $existing_settings[ $key ] ) ) {
-				$old = $existing_settings[ $key ];
+			$old      = array();
+			if ( $matched_key && isset( $existing_settings[ $matched_key ] ) && is_array( $existing_settings[ $matched_key ] ) ) {
+				$old      = $existing_settings[ $matched_key ];
+				$settings = self::merge_settings( $old, $settings );
 				if ( ! empty( $settings['variant_autostop'] ) && empty( $settings['variant_autostop_winner'] ) && ! empty( $old['variant_autostop_winner'] ) ) {
 					$settings['variant_autostop_winner'] = $old['variant_autostop_winner'];
 				}
@@ -306,8 +361,8 @@ class Checkflow_Repository {
 			);
 			$pos += 10;
 
-			if ( isset( $existing[ $key ] ) ) {
-				$step_id = $existing[ $key ];
+			if ( $claimed_id ) {
+				$step_id = $claimed_id;
 				$wpdb->update( $table, $row, array( 'id' => $step_id ), array( '%d', '%s', '%s', '%s', '%d', '%d', '%s' ), array( '%d' ) );
 			} else {
 				$wpdb->insert( $table, $row, array( '%d', '%s', '%s', '%s', '%d', '%d', '%s' ) );
@@ -315,12 +370,13 @@ class Checkflow_Repository {
 			}
 
 			if ( $step_id ) {
+				$kept_ids[ $step_id ] = true;
 				self::save_variants( $step_id, isset( $step['variants'] ) ? $step['variants'] : array() );
 			}
 		}
 
 		foreach ( $existing as $key => $step_id ) {
-			if ( ! isset( $keep[ $key ] ) ) {
+			if ( ! isset( $kept_ids[ $step_id ] ) ) {
 				$variants = Checkflow_Schema::table( 'variants' );
 				$wpdb->delete( $variants, array( 'step_id' => $step_id ), array( '%d' ) );
 				$wpdb->delete( $table, array( 'id' => $step_id ), array( '%d' ) );

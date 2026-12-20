@@ -44,19 +44,6 @@ class Checkflow_Plugin {
 		// funnels saved before this version into the store-wide list once.
 		Checkflow_Segments::maybe_migrate();
 
-		// Activation flushes rewrite rules before this plugin's rules exist, so
-		// flush once more on the first request after each version change.
-		if ( get_option( 'checkflow_rewrites_version' ) !== CHECKFLOW_VERSION ) {
-			add_action(
-				'init',
-				function () {
-					flush_rewrite_rules( false );
-					update_option( 'checkflow_rewrites_version', CHECKFLOW_VERSION );
-				},
-				99
-			);
-		}
-
 		Checkflow_Attribution::boot();
 		Checkflow_WPML::boot();
 		Checkflow_Resolver::boot();
@@ -73,6 +60,9 @@ class Checkflow_Plugin {
 		Checkflow_Stripe_Charging::boot();
 		Checkflow_WooPayments_Charging::boot();
 		Checkflow_PayPal_Charging::boot();
+		Checkflow_Square_Charging::boot();
+		Checkflow_Mollie_Charging::boot();
+		Checkflow_Charging::boot();
 		Checkflow_Events::boot();
 		Checkflow_Recovery::boot();
 		Checkflow_Blocks::boot();

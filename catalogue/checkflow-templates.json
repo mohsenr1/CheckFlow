@@ -1,0 +1,151 @@
+{
+  "format": 1,
+  "categories": {
+    "holiday": "Holiday sales",
+    "subscription": "Subscriptions",
+    "wholesale": "Wholesale",
+    "booking": "Bookings"
+  },
+  "templates": {
+    "holiday-gift-checkout": {
+      "label": "Holiday gift checkout",
+      "category": "holiday",
+      "tags": [ "gift", "seasonal", "checkout" ],
+      "description": "Cart to checkout to thank you with a seasonal thank-you message, for a gift campaign.",
+      "funnel": {
+        "name": "Holiday gift checkout",
+        "slug": "holiday-gift-checkout",
+        "settings": { "progress": 1, "entry_step": "cart" }
+      },
+      "steps": [
+        {
+          "key": "cart",
+          "type": "cart",
+          "title": "Your gifts",
+          "settings": { "next_step": "checkout" }
+        },
+        {
+          "key": "checkout",
+          "type": "checkout",
+          "title": "Checkout",
+          "settings": { "next_step": "thankyou" }
+        },
+        {
+          "key": "thankyou",
+          "type": "thankyou",
+          "title": "Happy holidays",
+          "settings": {
+            "body": "<h2>Thank you for your order</h2><p>Your gifts are on the way. We will email the tracking link as soon as they leave.</p>"
+          }
+        }
+      ]
+    },
+    "subscription-trial": {
+      "label": "Subscription trial checkout",
+      "category": "subscription",
+      "tags": [ "subscription", "trial", "checkout" ],
+      "description": "Cart to checkout to thank you with the progress bar, ready for a recurring product or trial.",
+      "funnel": {
+        "name": "Subscription trial",
+        "slug": "subscription-trial",
+        "settings": { "progress": 1, "entry_step": "cart" }
+      },
+      "steps": [
+        {
+          "key": "cart",
+          "type": "cart",
+          "title": "Your plan",
+          "settings": { "next_step": "checkout" }
+        },
+        {
+          "key": "checkout",
+          "type": "checkout",
+          "title": "Start your trial",
+          "settings": { "next_step": "thankyou" }
+        },
+        {
+          "key": "thankyou",
+          "type": "thankyou",
+          "title": "Your trial has started",
+          "settings": {
+            "body": "<h2>Your trial has started</h2><p>Manage or cancel the subscription at any time from your account.</p>"
+          }
+        }
+      ]
+    },
+    "wholesale-order-form": {
+      "label": "Wholesale order form",
+      "category": "wholesale",
+      "tags": [ "wholesale", "b2b", "landing" ],
+      "description": "A landing form for a trade or wholesale quote, with company and quantity, then a confirmation.",
+      "funnel": {
+        "name": "Wholesale order form",
+        "slug": "wholesale-order-form",
+        "settings": { "progress": 0, "entry_step": "landing" }
+      },
+      "steps": [
+        {
+          "key": "landing",
+          "type": "landing",
+          "title": "Request wholesale pricing",
+          "settings": {
+            "next_step": "thankyou",
+            "body": "<h2>Wholesale orders</h2><p>Tell us what you need and we will send a quote by email.</p>",
+            "form_fields": [
+              { "name": "name", "label": "Your name", "type": "text", "required": 1, "placeholder": "" },
+              { "name": "email", "label": "Email address", "type": "email", "required": 1, "placeholder": "you@example.com" },
+              { "name": "company", "label": "Company", "type": "text", "required": 1, "placeholder": "" },
+              { "name": "quantity", "label": "Quantity", "type": "text", "required": 1, "placeholder": "e.g. 50 units" }
+            ],
+            "button": { "label": "Request a quote", "method": "post" }
+          }
+        },
+        {
+          "key": "thankyou",
+          "type": "thankyou",
+          "title": "Request received",
+          "settings": {
+            "body": "<h2>Request received</h2><p>We will reply with a quote as soon as we can.</p>"
+          }
+        }
+      ]
+    },
+    "booking-request": {
+      "label": "Booking request",
+      "category": "booking",
+      "tags": [ "booking", "service", "landing" ],
+      "description": "A landing form for a service booking with a preferred date, then a confirmation.",
+      "funnel": {
+        "name": "Booking request",
+        "slug": "booking-request",
+        "settings": { "progress": 0, "entry_step": "landing" }
+      },
+      "steps": [
+        {
+          "key": "landing",
+          "type": "landing",
+          "title": "Book a session",
+          "settings": {
+            "next_step": "thankyou",
+            "body": "<h2>Book a session</h2><p>Pick a service and a date that suits you. We will confirm the time by email.</p>",
+            "form_fields": [
+              { "name": "name", "label": "Your name", "type": "text", "required": 1, "placeholder": "" },
+              { "name": "email", "label": "Email address", "type": "email", "required": 1, "placeholder": "you@example.com" },
+              { "name": "service", "label": "Service", "type": "select", "required": 1, "options": "Consultation, Installation, Repair", "placeholder": "" },
+              { "name": "preferred_date", "label": "Preferred date", "type": "text", "required": 0, "placeholder": "e.g. 2027-01-15" }
+            ],
+            "button": { "label": "Request a booking", "method": "post" }
+          }
+        },
+        {
+          "key": "thankyou",
+          "type": "thankyou",
+          "title": "Booking requested",
+          "settings": {
+            "body": "<h2>Booking requested</h2><p>We will email you to confirm the time.</p>"
+          }
+        }
+      ]
+    }
+  }
+}

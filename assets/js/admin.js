@@ -82,6 +82,7 @@
 		var index = nextId( 's' );
 		var html = template.outerHTML.replace( /__i__/g, index );
 		container.insertAdjacentHTML( 'beforeend', html );
+		markEdited();
 		var card = container.lastElementChild;
 		renumber();
 		refreshVariants( card );
@@ -102,6 +103,7 @@
 		var key = nextId( prefix );
 		var html = template.outerHTML.split( placeholder ).join( key );
 		target.insertAdjacentHTML( 'beforeend', html );
+		markEdited();
 		notifyFlow();
 		return target.lastElementChild;
 	}
@@ -121,6 +123,7 @@
 		var key = nextId( prefix );
 		var html = rowTemplate.outerHTML.split( '{{r}}' ).join( key ).split( '{{fc}}' ).join( key );
 		target.insertAdjacentHTML( 'beforeend', html );
+		markEdited();
 		notifyFlow();
 		return target.lastElementChild;
 	}
@@ -290,6 +293,12 @@
 
 	function notifyFlow() {
 		document.dispatchEvent( new CustomEvent( 'checkflow:steps-changed' ) );
+	}
+
+	// The save state lives in the journey workspace script, so a structural
+	// change here tells it to show “Unsaved changes” and guard the page.
+	function markEdited() {
+		document.dispatchEvent( new CustomEvent( 'checkflow:dirty' ) );
 	}
 
 	// ---------------------------------------------------------------------
@@ -521,6 +530,7 @@
 			name.value = name.value + ' copy';
 		}
 		refreshVariants( card );
+		markEdited();
 	}
 
 	document.addEventListener( 'click', function ( event ) {
@@ -538,9 +548,11 @@
 		if ( target.classList.contains( 'checkflow-remove-step' ) ) {
 			event.preventDefault();
 			var step = target.closest( '.checkflow-step' );
-			if ( step && window.confirm( 'Remove this step?' ) ) {
+			var removeAsk = ( ( window.CheckflowAdmin && CheckflowAdmin.i18n ) || {} ).removeStep || 'Remove this step?';
+			if ( step && window.confirm( removeAsk ) ) {
 				step.remove();
 				renumber();
+				markEdited();
 				notifyFlow();
 			}
 			return;
@@ -569,6 +581,7 @@
 				}
 				row.remove();
 				refreshVariants( owner );
+				markEdited();
 				notifyFlow();
 			}
 			return;
@@ -602,6 +615,7 @@
 			if ( rowTemplate ) {
 				rows.insertAdjacentHTML( 'beforeend', rowTemplate.outerHTML.split( '{{r}}' ).join( nextId( 'sr' ) ) );
 				refreshAllConditions();
+				markEdited();
 				notifyFlow();
 			}
 			return;
@@ -808,6 +822,7 @@
 			}
 			renumber();
 			refreshVariants( dragging );
+			markEdited();
 			dragging.scrollIntoView( { behavior: 'smooth', block: 'nearest' } );
 		}
 		endDrag();
@@ -866,6 +881,10 @@
 	var dirty = false;
 	var submitting = false;
 	var lastCount = 0;
+
+	document.addEventListener( 'checkflow:dirty', function () {
+		markDirty();
+	} );
 
 	function t( key, fallback ) {
 		return i18n[ key ] || fallback;
@@ -1348,7 +1367,7 @@
 		return true;
 	}
 
-	function movePanel( panel, delta ) {
+	function movePanel( panel, delta, focusSelector ) {
 		if ( ! panel ) {
 			return;
 		}
@@ -1366,6 +1385,26 @@
 			return;
 		}
 		clearReorderNotice();
+		if ( focusSelector ) {
+			// Moving from the journey list or the drag handle keeps the keyboard
+			// on the same control, so several moves in a row need no Tab trip.
+			selectPanel( panel, {} );
+			document.dispatchEvent( new CustomEvent( 'checkflow:steps-changed' ) );
+			window.setTimeout( function () {
+				var target = 'rail' === focusSelector
+					? railItemFor( panel.getAttribute( 'data-index' ) )
+					: panel;
+				if ( target && 'rail' === focusSelector ) {
+					target = target.querySelector( '[data-step-select]' );
+				} else if ( target ) {
+					target = target.querySelector( focusSelector );
+				}
+				if ( target ) {
+					target.focus();
+				}
+			}, 30 );
+			return;
+		}
 		selectPanel( panel, { detail: true, focus: panel.querySelector( '.checkflow-move-step[data-direction="' + ( delta < 0 ? 'up' : 'down' ) + '"]' ) } );
 		document.dispatchEvent( new CustomEvent( 'checkflow:steps-changed' ) );
 	}
@@ -1992,7 +2031,17 @@
 			return;
 		}
 		event.preventDefault();
-		movePanel( panelByIndex( rail.getAttribute( 'data-step-select' ) ), event.key === 'ArrowUp' ? -1 : 1 );
+		movePanel( panelByIndex( rail.getAttribute( 'data-step-select' ) ), event.key === 'ArrowUp' ? -1 : 1, 'rail' );
+	} );
+
+	// The drag handle is a button, so the arrow keys move the step from it too.
+	root.addEventListener( 'keydown', function ( event ) {
+		var handle = event.target.closest ? event.target.closest( '.checkflow-drag' ) : null;
+		if ( ! handle || ( event.key !== 'ArrowUp' && event.key !== 'ArrowDown' ) ) {
+			return;
+		}
+		event.preventDefault();
+		movePanel( handle.closest( '.checkflow-step' ), event.key === 'ArrowUp' ? -1 : 1, '.checkflow-drag' );
 	} );
 
 	if ( form ) {

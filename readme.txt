@@ -3,7 +3,7 @@ Contributors: virtualwave
 Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
-Stable tag: 0.10.109
+Stable tag: 0.10.121
 Requires PHP: 7.4
 License: GPLv2 or later
 
@@ -72,6 +72,52 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.121 =
+* Fix: funnel URLs keep their step query var through canonical redirects, and the funnel rewrite rules flush once per plugin version from the router.
+* Fix: the router does not redirect or render funnel steps for admin, AJAX, cron or REST requests.
+* Test: the router now has harness checks for query vars, rewrite rules and version flush, canonical redirects, 301 forwards from overridden steps, native cart and checkout takeover, and preview order guards.
+
+= 0.10.120 =
+* Fix: personal data export and erasure now find abandoned checkout records whose email is empty when their captured phone matches the customer's phone or a phone on another record with that email.
+* Fix: the unused manage_checkflow capability is removed from administrators; Checkflow screens keep using manage_woocommerce. Uninstall keeps order charge meta so past orders stay readable.
+* Test: saving settings now has a harness check that a stored key the screen does not render survives a save.
+
+= 0.10.119 =
+* Fix: a missing database table is now repaired on the next request even when the stored schema version is current, and activation can run twice safely.
+* Fix: saving a funnel without a status now stores it as active instead of failing, and updating funnel settings merges them so keys the caller does not send are kept.
+* Fix: saving steps keeps unknown settings and keeps a step's id and variants when its key is renamed; the editor now sends the step id with each step.
+* Fix: visitors can no longer open a draft or archived funnel by its slug. A manager with preview on can still open it.
+
+= 0.10.118 =
+* Fix: the funnel flow diagram now has a keyboard path for every drag action. Alt+↑ or Alt+↓ on a focused box moves that step in the journey list, Enter then Enter on another step links it, and Delete removes its link. Focus stays on the box after each action, and a refused move says why. The drag handle in a step card also responds to ↑ and ↓, and Alt+↑ or Alt+↓ in the journey list keeps focus on the moved step.
+* Fix: on a 360 px wide screen the Funnels and Statistics tables scroll inside their card instead of widening the page, the Statistics filters wrap, and a Statistics step header wraps its figures.
+* Fix: plugin admin styles use logical margins, borders and insets so right-to-left locales mirror correctly, and the flow diagram keeps its SVG text left to right so card labels stay inside their boxes.
+
+= 0.10.115 =
+* Fix: Checkflow → Settings no longer prints the saved SMS API key, SMS secret, JWT shared secret or AI API key back into the page. The saved key fields are empty with a “Saved — leave empty to keep” hint, a blank field keeps the stored value, and a “Remove the saved key” checkbox clears a stored secret.
+
+= 0.10.114 =
+* Fix: adding, removing, duplicating or dragging a step or repeating row in the funnel editor now marks the funnel as “Unsaved changes” and warns before you leave the page without saving.
+* Fix: the step removal confirmation in the editor is translated.
+* Fix: the A/B variant name, traffic weight and “More overrides (JSON)” fields now have accessible labels, and icon-only remove buttons in the step editor name their action for screen readers.
+
+= 0.10.113 =
+* Fix: erasing a customer's personal data now removes a pending one-time sign-in code, and it reports data as removed only when something was stored, instead of always claiming the phone number was removed.
+* Fix: uninstalling with “Delete all Checkflow data” now also removes the stored phone number, its verification flag and every Checkflow transient (pending codes, request throttles, catalogue cache and charge locks).
+* Fix: the SMS “log” gateway no longer writes a one-time sign-in code in clear text to the WooCommerce log outside a local site; the code is masked.
+* Fix: signing in with a phone one-time code no longer overwrites a billing phone the customer already entered at checkout.
+
+= 0.10.112 =
+* Feature: post-purchase offers with “Charge the saved payment method after purchase” now charge Mollie orders too, off-session as a recurring Mollie payment against the saved customer and mandate. A declined or failed Mollie payment rolls the offer back and restores the order total, and order notes, the pending-charge sweep and Health’s manual settle button match the Stripe, WooPayments, PayPal and Square flow.
+
+= 0.10.111 =
+* Feature: the template catalogue pack format now accepts an optional “categories” map, so a remote pack can give its own category keys a readable label that the Templates category filter, search and template cards show.
+* Feature: ship the public marketplace catalogue pack at catalogue/checkflow-templates.json with four remote templates (holiday gift checkout, subscription trial, wholesale order form and booking request) and document the pack format in docs/template-pack-format.md.
+
+= 0.10.110 =
+* Feature: post-purchase offers with “Charge the saved payment method after purchase” now charge Square for WooCommerce orders too, off-session against the saved card on file. A declined or failed Square charge rolls the offer back and restores the order total, and order notes and the pending-charge sweep match the Stripe, WooPayments and PayPal flow.
+* Fix: an order paid with a gateway that has no automatic charge listener is now marked unavailable with an order note that names the gateway and says to charge the extra amount by hand, instead of staying in the “requested” state. Health adds an “Offer one-click charging” check for enabled online gateways with no listener.
 
 = 0.10.109 =
 * Feature: post-purchase offers with “Charge the saved payment method after purchase” now charge PayPal Payments orders too, off-session against the saved payment method. A declined or failed PayPal charge rolls the offer back and restores the order total, and order notes and the pending-charge sweep match the Stripe and WooPayments flow.

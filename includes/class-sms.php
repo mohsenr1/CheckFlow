@@ -111,7 +111,13 @@ class Checkflow_Sms {
 		}
 
 		if ( 'log' === $gateway ) {
-			checkflow_log( 'SMS to ' . $phone . ': ' . $message, 'info' );
+			// A one-time code is a password: keep it out of the stored log
+			// outside a local development site.
+			$logged = $message;
+			if ( ! empty( $context['code'] ) && 'local' !== wp_get_environment_type() ) {
+				$logged = str_replace( (string) $context['code'], '******', $logged );
+			}
+			checkflow_log( 'SMS to ' . $phone . ': ' . $logged, 'info' );
 			return true;
 		}
 

@@ -131,22 +131,8 @@ class Checkflow_Stripe_Charging {
 		}
 
 		if ( ! self::is_stripe_order( $order ) ) {
-			if ( Checkflow_WooPayments_Charging::is_woopayments_order( $order ) ) {
-				return;
-			}
-			if ( Checkflow_PayPal_Charging::is_paypal_order( $order ) ) {
-				return;
-			}
-			self::finish(
-				$order,
-				$offer,
-				'unavailable',
-				sprintf(
-					/* translators: %s: payment method id */
-					__( 'the order was paid with %s, which Checkflow cannot charge automatically.', 'checkflow' ),
-					$order->get_payment_method() ? $order->get_payment_method() : __( 'an unsupported gateway', 'checkflow' )
-				)
-			);
+			// Other gateways have their own listener; Checkflow_Charging::fallback()
+			// marks an order unavailable when no listener takes it.
 			return;
 		}
 
