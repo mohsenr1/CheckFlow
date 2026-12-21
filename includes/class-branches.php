@@ -85,25 +85,25 @@ class Checkflow_Branches {
 			if ( ! is_array( $row ) ) {
 				continue;
 			}
-			$url      = isset( $row['webhook_url'] ) ? esc_url_raw( trim( (string) $row['webhook_url'] ) ) : '';
-			$redirect = isset( $row['redirect_step'] ) ? sanitize_key( $row['redirect_step'] ) : '';
-			$email    = isset( $row['notify_email'] ) ? sanitize_email( (string) $row['notify_email'] ) : '';
-			if ( '' === $url && '' === $redirect && '' === $email ) {
-				continue;
-			}
-			$schema = $url ? wp_parse_url( $url, PHP_URL_SCHEME ) : '';
+			$url      = isset( $row['webhook_url'] ) && is_scalar( $row['webhook_url'] ) ? esc_url_raw( trim( (string) $row['webhook_url'] ) ) : '';
+			$redirect = isset( $row['redirect_step'] ) && is_scalar( $row['redirect_step'] ) ? sanitize_key( (string) $row['redirect_step'] ) : '';
+			$email    = isset( $row['notify_email'] ) && is_scalar( $row['notify_email'] ) ? sanitize_email( (string) $row['notify_email'] ) : '';
+			$schema   = $url ? wp_parse_url( $url, PHP_URL_SCHEME ) : '';
 			if ( $url && ! in_array( strtolower( (string) $schema ), array( 'http', 'https' ), true ) ) {
 				$url = '';
 			}
+			if ( '' === $url && '' === $redirect && '' === $email ) {
+				continue;
+			}
 			$branches[] = array(
-				'label'          => isset( $row['label'] ) ? sanitize_text_field( $row['label'] ) : '',
+				'label'          => isset( $row['label'] ) && is_scalar( $row['label'] ) ? sanitize_text_field( (string) $row['label'] ) : '',
 				'rules'          => isset( $row['rules'] ) && is_array( $row['rules'] ) ? $row['rules'] : array(),
 				'webhook_url'    => $url,
-				'webhook_method' => isset( $row['webhook_method'] ) && 'GET' === strtoupper( (string) $row['webhook_method'] ) ? 'GET' : 'POST',
+				'webhook_method' => isset( $row['webhook_method'] ) && is_scalar( $row['webhook_method'] ) && 'GET' === strtoupper( (string) $row['webhook_method'] ) ? 'GET' : 'POST',
 				'payload'        => isset( $row['payload'] ) && is_array( $row['payload'] ) ? $row['payload'] : array(),
 				'notify_email'   => $email,
-				'notify_subject' => isset( $row['notify_subject'] ) ? sanitize_text_field( (string) $row['notify_subject'] ) : '',
-				'notify_body'    => isset( $row['notify_body'] ) ? sanitize_textarea_field( (string) $row['notify_body'] ) : '',
+				'notify_subject' => isset( $row['notify_subject'] ) && is_scalar( $row['notify_subject'] ) ? sanitize_text_field( (string) $row['notify_subject'] ) : '',
+				'notify_body'    => isset( $row['notify_body'] ) && is_scalar( $row['notify_body'] ) ? sanitize_textarea_field( (string) $row['notify_body'] ) : '',
 				'redirect_step'  => $redirect,
 			);
 		}
@@ -154,12 +154,13 @@ class Checkflow_Branches {
 			return;
 		}
 
-		$from = '';
-		if ( isset( $_POST['cf_from'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
-			$from = sanitize_key( wp_unslash( $_POST['cf_from'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
-		} elseif ( isset( $_GET['cf_from'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-			$from = sanitize_key( wp_unslash( $_GET['cf_from'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$from_raw = null;
+		if ( isset( $_POST['cf_from'] ) && is_scalar( $_POST['cf_from'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+			$from_raw = wp_unslash( $_POST['cf_from'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		} elseif ( isset( $_GET['cf_from'] ) && is_scalar( $_GET['cf_from'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			$from_raw = wp_unslash( $_GET['cf_from'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		}
+		$from = null !== $from_raw ? sanitize_key( (string) $from_raw ) : '';
 		if ( '' === $from ) {
 			return;
 		}
@@ -260,7 +261,8 @@ class Checkflow_Branches {
 			add_filter( 'http_request_host_is_external', '__return_true' );
 		}
 
-		if ( 'GET' === $branch['webhook_method'] ) {
+		$method = isset( $branch['webhook_method'] ) && is_scalar( $branch['webhook_method'] ) ? strtoupper( (string) $branch['webhook_method'] ) : 'POST';
+		if ( 'GET' === $method ) {
 			$response = wp_safe_remote_get(
 				add_query_arg( array( 'checkflow_payload' => rawurlencode( (string) $body ) ), $url ),
 				$args

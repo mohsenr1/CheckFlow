@@ -3,7 +3,7 @@ Contributors: virtualwave
 Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
-Stable tag: 0.10.127
+Stable tag: 0.10.129
 Requires PHP: 7.4
 License: GPLv2 or later
 
@@ -72,6 +72,16 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.129 =
+* Fix: malformed branch rows and `cf_from` arrays are ignored without PHP warnings or errors in the branch runtime, the admin branch parser and incoming handoffs.
+* Fix: a branch with an unsafe webhook scheme is skipped, so a later valid branch can still match and fire.
+* Fix: a branch without a stored webhook method defaults to POST in `fire()`.
+* Test: the branches harness now checks match order and first match wins, malformed rows, POST and GET webhook payloads, tokens, payload filter and action, email tokens and subject fallback, email filter arguments and non-array return, preview/admin/AJAX suppression, invalid handoffs, resend fallback and invalid recipients, limit clamps, and the forget action capability and nonce.
+
+= 0.10.128 =
+* Fix: form select and radio options stored as a list now show in the editor and keep their custom values when the step is saved. Options accept `Label|value` items.
+* Test: a browser check on a live step confirmed query prefill, POST and GET handoff, token and nonce rejection with the error state and kept values, the one-time error flash, and honeypot rejection. The harness now checks `Label|value` option parsing and the editor field row output.
 
 = 0.10.127 =
 * Fix: captured step values now expire after two days, so old answers do not stay in a long session forever. Use the `checkflow_capture_ttl` filter to change the time.

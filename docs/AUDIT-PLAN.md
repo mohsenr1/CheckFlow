@@ -13,13 +13,14 @@ Status (updated 2026-12-20, P0 close-out):
 - **P0.1 and P0.2 are done.** `http://test-84.local` answered HTTP 200 and
   `bash bin/run-tests.sh http://test-84.local` reported **715 passed, 0
   failed**, plus 9 flow text, 5 layout, 15 links and 3 touch checks. Exit 0.
-- **P1.1–P1.7 are done in 0.10.119–0.10.127** (schema, repository/models,
-  resolver, router, conditions, capture, forms; defects D17–D36 fixed,
-  including the P1.4 router, P1.5 conditions and P1.6 capture follow-ups in
-  0.10.125–0.10.127). **D6–D9 are fixed in 0.10.120** (recovery erasure by
-  phone, order-meta decision, unused capability removed, settings
-  unknown-key test). Harness: 1000 passed, 0 failed. P1.8 is the next open
-  microtask.
+- **P1.1–P1.8 are done in 0.10.119–0.10.129** (schema, repository/models,
+  resolver, router, conditions, capture, forms, branches; defects D17–D40
+  fixed, including the P1.4 router, P1.5 conditions and P1.6 capture
+  follow-ups in 0.10.125–0.10.127, the browser form handoff check in
+  0.10.128 and the P1.8 branches audit in 0.10.129).
+  **D6–D9 are fixed in 0.10.120** (recovery erasure by phone, order-meta
+  decision, unused capability removed, settings unknown-key test). Harness:
+  1045 passed, 0 failed. P1.9 is the next open microtask.
 - P0.3 had nothing to fix.
 - **P0.4, P0.5 and P0.6 are done** (below): the class and screen map, the
   route table and the one-command gate in `bin/run-tests.sh`.
@@ -72,7 +73,7 @@ section N. "Uncovered" names the microtask that must add coverage.
 | `Checkflow_Attribution` (`class-attribution.php`) | First-touch traffic source | Harness §9 |
 | `Checkflow_Auth` (`class-auth.php`) | Password, OTP, JWT, SSO sign-in | **Uncovered** — P1.11 (only OTP row erasure in §78) |
 | `Checkflow_Blocks` (`class-blocks.php`) | Checkout and funnel blocks | **Uncovered** — P1.24 |
-| `Checkflow_Branches` (`class-branches.php`) | Branch selection, email/webhook actions, failed-email log | Harness §4, §26e, §26f, §26g, §26h, §29 |
+| `Checkflow_Branches` (`class-branches.php`) | Branch selection, email/webhook actions, failed-email log | Harness §4, §26e, §26f, §26g, §26h, §29, §88 |
 | `Checkflow_Bumps` (`class-bumps.php`) | Order bumps in the cart | Harness §3 |
 | `Checkflow_Capture` (`class-capture.php`) | Visitor field values across funnel steps | Harness §86 |
 | `Checkflow_Charging` (`class-charging.php`) | Shared one-click charge registry and settlement | Harness §27b–§27g (gateway flows), §27f fallback |
@@ -196,7 +197,8 @@ normal path and one for the failure path.
 - **P1.8** `Checkflow_Branches` — branch selection order, first match wins,
   webhook payload/tokens, email subject/body tokens, no send in preview or
   admin, `checkflow_branch_email` filter, failed-email record/limit/drop
-  counter, resend, remove, multi-recipient retry.
+  counter, resend, remove, multi-recipient retry. Done in 0.10.129;
+  harness §88.
 - **P1.9** `Checkflow_Step_Types` — registration, filter, duplicate key,
   render callback, shared routing/conditions/variants/analytics.
 - **P1.10** `Checkflow_Variants` — sticky assignment, weight 0, weights not
@@ -568,6 +570,30 @@ Microtasks:
 - Gate: 1000 passed, 0 failed; flow 9/5/15/3; `php -l` and `node --check`
   clean. Version 0.10.127.
 
+### 2026-12-21 — P1.8 Branches (0.10.129)
+
+- **P1.8** `Checkflow_Branches` (§88 in harness): fixed D38 so malformed
+  branch rows and `cf_from` arrays are ignored without PHP warnings or
+  errors, D39 so an unsafe webhook scheme is skipped instead of blocking a
+  later branch, and D40 so `fire()` defaults a missing webhook method to
+  POST. Added tests for branch order and first match, step context, webhook
+  POST and GET payloads/tokens/filter/action, email tokens/filter/fallback,
+  preview/admin/AJAX suppression, invalid handoff paths, resend fallback and
+  invalid recipients, limit clamps and the forget action guard/nonce.
+- Gate: 1045 passed, 0 failed; flow 9/5/15/3; `php -l` and `node --check`
+  clean. Version 0.10.129.
+
+### 2026-12-21 — Browser form handoff check (0.10.128)
+
+- **Browser check** on live step `/checkflow/harness-forms-76616/lead/`:
+  query prefill, POST handoff, GET handoff after an editor method switch,
+  native required validation, tampered-nonce error state with kept values,
+  one-time error flash and honeypot rejection all behaved as expected. Fixed
+  D37 so the editor keeps array `Label|value` form options when a step is
+  saved; restored the live step to POST with its original choices.
+- Gate: 1002 passed, 0 failed; flow 9/5/15/3; `php -l` and `node --check`
+  clean. Version 0.10.128.
+
 ### 2026-12-20 — P0 and the first static pass
 
 - **P0.1** done: `http://test-84.local` returned HTTP 200.
@@ -722,6 +748,14 @@ Microtasks:
   Fixed in 0.10.127; §86.
 - **D36 (P1.6 follow-up) Malformed prefill rows could raise a PHP error.**
   Fixed in 0.10.127; §86.
+- **D37 (Browser form check) Editing a step could wipe array form options.**
+  Fixed in 0.10.128; §91.
+- **D38 (P1.8) Malformed branch fields and `cf_from` arrays could raise PHP
+  errors.** Fixed in 0.10.129; §88.
+- **D39 (P1.8) A branch with an unsafe webhook scheme blocked later
+  branches.** Fixed in 0.10.129; §88.
+- **D40 (P1.8) `fire()` read a missing webhook method key.** Fixed in
+  0.10.129; §88.
 
 ### Open
 

@@ -2373,6 +2373,28 @@ class Checkflow_Admin {
 	protected static function form_field_row( $i, $field, $ff = '{{ff}}' ) {
 		$field = is_array( $field ) ? $field : array();
 		$type  = isset( $field['type'] ) ? $field['type'] : 'text';
+		$options_text = '';
+		if ( isset( $field['options'] ) ) {
+			if ( is_string( $field['options'] ) ) {
+				$options_text = $field['options'];
+			} elseif ( is_array( $field['options'] ) ) {
+				$option_lines = array();
+				foreach ( $field['options'] as $option ) {
+					if ( is_array( $option ) ) {
+						$option_value = isset( $option['value'] ) ? sanitize_text_field( (string) $option['value'] ) : '';
+						$option_label = isset( $option['label'] ) ? sanitize_text_field( (string) $option['label'] ) : $option_value;
+					} else {
+						$option_value = sanitize_text_field( (string) $option );
+						$option_label = $option_value;
+					}
+					if ( '' === $option_value ) {
+						continue;
+					}
+					$option_lines[] = ( '' !== $option_label && $option_label !== $option_value ) ? $option_label . '|' . $option_value : $option_value;
+				}
+				$options_text = implode( "\n", $option_lines );
+			}
+		}
 		$types = array(
 			'text'     => __( 'Text', 'checkflow' ),
 			'email'    => __( 'Email', 'checkflow' ),
@@ -2406,7 +2428,7 @@ class Checkflow_Admin {
 				<input type="text" name="steps[<?php echo esc_attr( (string) $i ); ?>][form_fields][{{ff}}][placeholder]" value="<?php echo esc_attr( isset( $field['placeholder'] ) ? $field['placeholder'] : '' ); ?>">
 			</label>
 			<label><?php esc_html_e( 'Options (select/radio, one per line or comma)', 'checkflow' ); ?>
-				<input type="text" name="steps[<?php echo esc_attr( (string) $i ); ?>][form_fields][{{ff}}][options]" value="<?php echo esc_attr( isset( $field['options'] ) && is_string( $field['options'] ) ? $field['options'] : '' ); ?>" placeholder="Basic, Pro">
+				<input type="text" name="steps[<?php echo esc_attr( (string) $i ); ?>][form_fields][{{ff}}][options]" value="<?php echo esc_attr( $options_text ); ?>" placeholder="Basic, Pro">
 			</label>
 			<label><?php esc_html_e( 'Default value', 'checkflow' ); ?>
 				<input type="text" name="steps[<?php echo esc_attr( (string) $i ); ?>][form_fields][{{ff}}][default]" value="<?php echo esc_attr( isset( $field['default'] ) ? $field['default'] : '' ); ?>" placeholder="Basic">
@@ -4773,21 +4795,21 @@ class Checkflow_Admin {
 			if ( ! is_array( $item ) ) {
 				continue;
 			}
-			$url      = isset( $item['webhook_url'] ) ? esc_url_raw( trim( (string) $item['webhook_url'] ) ) : '';
-			$redirect = isset( $item['redirect_step'] ) ? sanitize_key( $item['redirect_step'] ) : '';
-			$email    = isset( $item['notify_email'] ) ? sanitize_email( (string) $item['notify_email'] ) : '';
+			$url      = isset( $item['webhook_url'] ) && is_scalar( $item['webhook_url'] ) ? esc_url_raw( trim( (string) $item['webhook_url'] ) ) : '';
+			$redirect = isset( $item['redirect_step'] ) && is_scalar( $item['redirect_step'] ) ? sanitize_key( (string) $item['redirect_step'] ) : '';
+			$email    = isset( $item['notify_email'] ) && is_scalar( $item['notify_email'] ) ? sanitize_email( (string) $item['notify_email'] ) : '';
 			if ( '' === $url && '' === $redirect && '' === $email ) {
 				continue;
 			}
 			$branches[] = array(
-				'label'          => isset( $item['label'] ) ? sanitize_text_field( $item['label'] ) : '',
-				'rules'          => self::parse_json_string( isset( $item['rules'] ) ? $item['rules'] : '', $errors ),
+				'label'          => isset( $item['label'] ) && is_scalar( $item['label'] ) ? sanitize_text_field( (string) $item['label'] ) : '',
+				'rules'          => self::parse_json_string( isset( $item['rules'] ) && is_scalar( $item['rules'] ) ? (string) $item['rules'] : '', $errors ),
 				'webhook_url'    => $url,
-				'webhook_method' => isset( $item['webhook_method'] ) && 'GET' === strtoupper( (string) $item['webhook_method'] ) ? 'GET' : 'POST',
-				'payload'        => self::parse_json_string( isset( $item['payload'] ) ? $item['payload'] : '', $errors ),
+				'webhook_method' => isset( $item['webhook_method'] ) && is_scalar( $item['webhook_method'] ) && 'GET' === strtoupper( (string) $item['webhook_method'] ) ? 'GET' : 'POST',
+				'payload'        => self::parse_json_string( isset( $item['payload'] ) && is_scalar( $item['payload'] ) ? (string) $item['payload'] : '', $errors ),
 				'notify_email'   => $email,
-				'notify_subject' => isset( $item['notify_subject'] ) ? sanitize_text_field( (string) $item['notify_subject'] ) : '',
-				'notify_body'    => isset( $item['notify_body'] ) ? sanitize_textarea_field( (string) $item['notify_body'] ) : '',
+				'notify_subject' => isset( $item['notify_subject'] ) && is_scalar( $item['notify_subject'] ) ? sanitize_text_field( (string) $item['notify_subject'] ) : '',
+				'notify_body'    => isset( $item['notify_body'] ) && is_scalar( $item['notify_body'] ) ? sanitize_textarea_field( (string) $item['notify_body'] ) : '',
 				'redirect_step'  => $redirect,
 			);
 		}

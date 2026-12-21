@@ -119,7 +119,13 @@ class Checkflow_Forms {
 				$label = isset( $item['label'] ) ? $item['label'] : $value;
 			} else {
 				$label = trim( (string) $item );
-				$value = $label;
+				$parts = array_map( 'trim', explode( '|', $label, 2 ) );
+				if ( isset( $parts[1] ) && '' !== $parts[1] ) {
+					$value = $parts[1];
+					$label = '' !== $parts[0] ? $parts[0] : $value;
+				} else {
+					$value = $label;
+				}
 			}
 			if ( '' === (string) $value ) {
 				continue;

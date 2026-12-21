@@ -3166,3 +3166,77 @@ POST, cookie and session values, a duplicate target falls through when its
 first rule is empty, an empty current-step answer overrides an older step
 value, `value_for()` matches all selector shapes and skips a malformed row,
 and `string_for_token()` handles zero, false and an empty string.
+
+## 91. 0.10.128 — Browser check of the form handoff and option round-trip
+
+A live funnel step with a form and button was opened in the browser to check
+the form handoff end to end. Query prefill filled the email field. A POST
+handoff accepted the token and nonce, captured the values and moved to the
+next step. A GET handoff (after switching the step method in the editor)
+submitted the fields, token and nonce in the URL and moved to the next step.
+An empty submit was blocked by native validation and focused the email field
+with the button still enabled. A tampered nonce returned to the source step
+with the error summary, kept the entered values and issued a fresh token and
+nonce; the error cleared on reload. A filled honeypot with a matching branch
+rule stayed on the next step instead of firing the branch redirect.
+
+While switching the step to GET in the editor, saving the step wiped the
+radio field options because the stored options were an array rather than the
+admin string shape. The step was restored to POST with its original choices.
+
+### Defect fixed
+
+* **D37 — editing a step could wipe array form options.** `form_field_row()`
+  printed only string options, so a select or radio field whose options were
+  stored as an array showed blank and was saved with no choices. The row now
+  converts array options to `Label|value` lines, and `Checkflow_Forms::options()`
+  parses `Label|value` items in a comma or newline list. Plain option labels
+  behave as before and keep their label as the value.
+
+### Checked
+
+`php -l` is clean on changed PHP, `node --check` is clean, the `.pot` is
+regenerated, and the harness proves `Label|value` and plain options parse to
+the expected values and labels, the admin field row renders stored array
+options as editable `Label|value` lines, and all prior form and capture
+checks still pass.
+
+## 92. 0.10.129 — P1.8 `Checkflow_Branches`
+
+Harness §88 is added with branch selection order and first match wins,
+malformed rows, POST and GET webhook payloads and query encoding, payload
+filter and action arguments, email tokens and default subject, email filter
+arguments and non-array return, preview/admin/AJAX handoff suppression,
+invalid handoff paths, resend fallback and invalid recipient, limit clamps,
+and the Health screen forget action.
+
+### Defects fixed
+
+* **D38 — malformed branch fields and `cf_from` arrays could raise PHP
+  errors.** Branch rows with array values for their URL, redirect, email,
+  subject, body, label or method now skip the bad field or row. The admin
+  branch parser applies the same scalar guards. An incoming `cf_from` array
+  is ignored instead of passing an array to `sanitize_key()`.
+* **D39 — a branch with an unsafe webhook scheme blocked later branches.**
+  A row with only an `ftp://` or other non-http(s) URL was kept, matched,
+  and then did nothing, so a later valid fallback branch never ran. The
+  unsafe URL is now cleared before the empty-row check, and a row with no
+  remaining destination is skipped.
+* **D40 — `fire()` read a missing webhook method key.** A branch array without
+  `webhook_method` raised an undefined array key warning. The method now
+  defaults to POST.
+
+### Checked
+
+`php -l` is clean on changed PHP, `node --check` is clean, the `.pot` is
+regenerated, and the harness proves the branch order, first-match and
+step-context rules, malformed branch row and admin parser guards, webhook
+POST payload fields and custom payload merge, GET payload query encoding and
+preserved query args, payload filter and action hooks, webhook failure
+returns, email filter arguments and field changes, non-array filter failure,
+step/funnel/data tokens and default subject/body, preview/admin/AJAX
+suppression with no send or redirect, unknown source, malformed `cf_from`
+and bad nonce failures, normal handoff send and redirect, forget action
+capability, nonce, success and missing row, invalid resend recipient,
+resend fallback summary and limit clamps, and all prior checks still pass.
+Gate: 1045 passed, 0 failed; flow 9/5/15/3.

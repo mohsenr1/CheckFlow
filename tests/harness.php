@@ -5719,6 +5719,14 @@ cf_test_assert( 'fields skips a duplicate name and a nameless row', 1 === count(
 cf_test_assert( 'fields cleans the key and defaults an unknown type to text', in_array( 'badname', $cf_forms_names, true ) && 'text' === $cf_forms_fields_norm[12]['type'] && 'weird' === $cf_forms_fields_norm[12]['name'], wp_json_encode( $cf_forms_fields_norm[12] ) );
 cf_test_eq( 'a field without a label uses its name', isset( $cf_forms_fields_norm[13]['label'] ) ? $cf_forms_fields_norm[13]['label'] : '', 'nick' );
 cf_test_eq( 'options cap a long list at 40', count( Checkflow_Forms::options( implode( "\n", array_map( function ( $i ) { return 'opt' . $i; }, range( 1, 50 ) ) ) ) ), 40 );
+$cf_forms_pipe_options = Checkflow_Forms::options( "Alpha|a\nBeta|b\nPlain" );
+cf_test_assert( 'options accepts Label|value pairs and plain labels', array( array( 'value' => 'a', 'label' => 'Alpha' ), array( 'value' => 'b', 'label' => 'Beta' ), array( 'value' => 'Plain', 'label' => 'Plain' ) ) === $cf_forms_pipe_options, wp_json_encode( $cf_forms_pipe_options ) );
+$cf_forms_field_row = new ReflectionMethod( 'Checkflow_Admin', 'form_field_row' );
+$cf_forms_field_row->setAccessible( true );
+ob_start();
+$cf_forms_field_row->invoke( null, 0, array( 'name' => 'choices', 'type' => 'radio', 'options' => array( array( 'value' => 'a', 'label' => 'Alpha' ), array( 'value' => 'b', 'label' => 'Beta' ) ) ) );
+$cf_forms_field_html = (string) ob_get_clean();
+cf_test_assert( 'the admin field row keeps array options as Label|value lines', false !== strpos( $cf_forms_field_html, 'Alpha|a' ) && false !== strpos( $cf_forms_field_html, 'Beta|b' ), $cf_forms_field_html );
 cf_test_assert( 'show_if refuses an unknown operator', array() === Checkflow_Forms::show_if( array( 'source' => 'field.plan', 'operator' => 'bogus' ) ) );
 $cf_forms_conditions = Checkflow_Forms::conditions( $cf_forms_lead );
 cf_test_assert( 'conditions returns only fields with a show_if rule', array( 'notes' ) === array_keys( $cf_forms_conditions ) && 'field.plan' === $cf_forms_conditions['notes']['source'], wp_json_encode( $cf_forms_conditions ) );
@@ -5915,6 +5923,638 @@ $_GET    = $cf_forms_get_before;
 $_POST   = $cf_forms_post_before;
 $_COOKIE = $cf_forms_cookie_before;
 $_SERVER['REQUEST_METHOD'] = $cf_forms_method_before;
+
+// ---------------------------------------------------------------------------
+// 88. P1.8 Branches: selection order, webhook and email payloads, preview and
+// admin suppression, the email filter and failed-email actions.
+// ---------------------------------------------------------------------------
+if ( ! class_exists( 'Cf_Test_Die' ) ) {
+	/** Turns wp_die() and wp_redirect() into exceptions so the harness can assert on them. */
+	class Cf_Test_Die extends Exception {}
+}
+$cf_b_get_before     = $_GET;
+$cf_b_post_before    = $_POST;
+$cf_b_request_before = $_REQUEST;
+$cf_b_cookie_before  = $_COOKIE;
+$cf_b_method_before  = isset( $_SERVER['REQUEST_METHOD'] ) ? $_SERVER['REQUEST_METHOD'] : 'GET';
+$cf_b_screen_before  = array_key_exists( 'current_screen', $GLOBALS ) ? $GLOBALS['current_screen'] : null;
+$cf_b_session        = function_exists( 'WC' ) && WC() && WC()->session ? WC()->session : null;
+$cf_b_data_before    = $cf_b_session ? $cf_b_session->get( 'checkflow_data', null ) : null;
+$cf_b_flash_before   = $cf_b_session ? $cf_b_session->get( 'checkflow_form_flash', null ) : null;
+$cf_b_seen_before    = $cf_b_session ? $cf_b_session->get( 'checkflow_form_seen', null ) : null;
+if ( $cf_b_session ) {
+	$cf_b_session->set( 'checkflow_data', array() );
+	$cf_b_session->set( 'checkflow_form_flash', array() );
+	$cf_b_session->set( 'checkflow_form_seen', array() );
+}
+Checkflow_Branches::clear_failed_emails();
+
+$cf_b_slug = 'harness-branch-' . wp_rand( 10000, 99999 );
+$cf_b_id   = Checkflow_Repository::save(
+	array(
+		'name'     => 'Harness branch funnel',
+		'slug'     => $cf_b_slug,
+		'status'   => 'active',
+		'priority' => 95,
+		'settings' => array(),
+	)
+);
+Checkflow_Repository::save_steps(
+	$cf_b_id,
+	array(
+		array(
+			'key'      => 'lead',
+			'type'     => 'landing',
+			'title'    => 'Lead step',
+			'settings' => array(
+				'form_fields' => array( array( 'name' => 'email', 'label' => 'Email', 'type' => 'email', 'required' => 1 ) ),
+				'button'      => array( 'label' => 'Go', 'method' => 'post' ),
+				'branches'    => array(
+					array(
+						'label'          => 'First match',
+						'rules'          => array( array( 'source' => 'data.email', 'operator' => 'contains', 'value' => 'first' ) ),
+						'webhook_url'    => 'https://hooks.example.test/first?token=abc',
+						'webhook_method' => 'post',
+						'payload'        => array(
+							'source' => 'site',
+							'nested' => array( 'lead' => '{{data.email}}', 'missing' => '{{data.missing}}' ),
+							'data'   => array( 'custom' => 'yes' ),
+						),
+						'notify_email'   => 'first@example.com',
+						'notify_subject' => 'Hi {{data.email}}',
+						'notify_body'    => 'Lead {{data.email}}',
+						'redirect_step'  => 'done',
+					),
+					array(
+						'label'          => 'Fallback all',
+						'rules'          => array(),
+						'webhook_url'    => 'https://hooks.example.test/fallback?token=xyz',
+						'webhook_method' => 'get',
+						'notify_email'   => 'fallback@example.com',
+						'redirect_step'  => 'done',
+					),
+					array(
+						'label'       => 'Bad scheme only',
+						'rules'       => array(),
+						'webhook_url' => 'ftp://hooks.example.test/bad',
+					),
+					array(
+						'label' => 'No destination',
+						'rules' => array(),
+					),
+					array(
+						'label'          => array( 'bad' ),
+						'rules'          => array(),
+						'webhook_url'    => array( 'https://hooks.example.test/array' ),
+						'webhook_method' => array( 'GET' ),
+						'notify_email'   => array( 'array@example.com' ),
+						'notify_subject' => array( 'Bad subject' ),
+						'notify_body'    => array( 'Bad body' ),
+						'redirect_step'  => array( 'done' ),
+						'payload'        => array( 'bad' ),
+					),
+					array(
+						'label'          => 'Uppercase method',
+						'rules'          => array(),
+						'webhook_url'    => 'https://hooks.example.test/upper',
+						'webhook_method' => 'get',
+						'redirect_step'  => 'done',
+					),
+				),
+			),
+			'variants' => array(),
+		),
+		array( 'key' => 'target', 'type' => 'custom', 'title' => 'Target step', 'settings' => array(), 'variants' => array() ),
+		array( 'key' => 'done', 'type' => 'custom', 'title' => 'Done step', 'settings' => array(), 'variants' => array() ),
+	)
+);
+Checkflow_Repository::flush_cache();
+$cf_b_funnel = Checkflow_Repository::get_by_slug( $cf_b_slug );
+$cf_b_lead   = $cf_b_funnel ? $cf_b_funnel->step( 'lead' ) : null;
+$cf_b_target = $cf_b_funnel ? $cf_b_funnel->step( 'target' ) : null;
+$cf_b_done   = $cf_b_funnel ? $cf_b_funnel->step( 'done' ) : null;
+cf_test_assert( 'the branch test funnel has lead, target and done steps', $cf_b_lead && $cf_b_target && $cf_b_done );
+
+$cf_b_norm = Checkflow_Branches::branches( $cf_b_lead );
+cf_test_eq( 'branches keeps valid rows and skips unsafe, empty and malformed rows', count( $cf_b_norm ), 3 );
+cf_test_eq( 'branches preserves the configured row order', implode( '|', wp_list_pluck( $cf_b_norm, 'label' ) ), 'First match|Fallback all|Uppercase method' );
+cf_test_eq( 'the webhook method is normalized to POST or GET', $cf_b_norm[0]['webhook_method'] . '|' . $cf_b_norm[1]['webhook_method'] . '|' . $cf_b_norm[2]['webhook_method'], 'POST|GET|GET' );
+$cf_b_parse_method = new ReflectionMethod( 'Checkflow_Admin', 'parse_branches' );
+$cf_b_parse_method->setAccessible( true );
+$cf_b_parse_errors = array();
+$cf_b_parse_args   = array(
+	array(
+		'branches' => array(
+			array(
+				'webhook_url'    => array( 'https://hooks.example.test/bad' ),
+				'redirect_step'  => array( 'done' ),
+				'notify_email'   => array( 'bad@example.com' ),
+				'notify_subject' => array( 'Bad subject' ),
+				'notify_body'    => array( 'Bad body' ),
+				'webhook_method' => array( 'GET' ),
+				'label'          => array( 'Bad' ),
+			),
+			array(
+				'label'          => 'Saved',
+				'rules'          => '[{"source":"data.email","operator":"is","value":"saved@example.com"}]',
+				'webhook_url'    => 'https://hooks.example.test/saved',
+				'webhook_method' => 'post',
+				'payload'        => '{"nested":{"key":"value"}}',
+				'notify_email'   => 'saved@example.com',
+				'notify_subject' => 'Saved subject',
+				'notify_body'    => 'Saved body',
+				'redirect_step'  => 'done',
+			),
+		),
+	),
+	&$cf_b_parse_errors,
+);
+$cf_b_parsed = $cf_b_parse_method->invokeArgs( null, $cf_b_parse_args );
+cf_test_assert(
+	'the admin branch parser skips malformed array rows and keeps valid rows',
+	1 === count( $cf_b_parsed ) && 'Saved' === $cf_b_parsed[0]['label'] && array() === $cf_b_parse_errors
+		&& array( 'nested' => array( 'key' => 'value' ) ) === $cf_b_parsed[0]['payload'],
+	wp_json_encode( $cf_b_parsed ) . ' ' . wp_json_encode( $cf_b_parse_errors )
+);
+
+$cf_b_first = Checkflow_Branches::match( $cf_b_norm, array( 'email' => 'first@example.com' ), $cf_b_lead );
+cf_test_assert( 'the first matching branch wins over a later unconditional branch', $cf_b_first && 'First match' === $cf_b_first['label'], wp_json_encode( $cf_b_first ) );
+$cf_b_fallback = Checkflow_Branches::match( $cf_b_norm, array( 'email' => 'other@example.com' ), $cf_b_lead );
+cf_test_assert( 'an unsafe webhook scheme is dropped and an empty-rules branch matches the submission', $cf_b_fallback && 'Fallback all' === $cf_b_fallback['label'], wp_json_encode( $cf_b_fallback ) );
+cf_test_assert( 'no branch matches the submission when no rule matches', null === Checkflow_Branches::match( array( $cf_b_norm[0] ), array( 'email' => 'other@example.com' ), $cf_b_lead ) );
+$cf_b_step_branch = array(
+	'label' => 'Step context',
+	'rules' => array(
+		array( 'source' => 'step.key', 'operator' => 'is', 'value' => 'lead' ),
+		array( 'source' => 'step.type', 'operator' => 'is', 'value' => 'landing' ),
+	),
+);
+$cf_b_step_match = Checkflow_Branches::match( array( $cf_b_step_branch ), array( 'email' => 'context@example.com' ), $cf_b_lead );
+cf_test_assert( 'branch rules can read the source step key and type', $cf_b_step_match && 'Step context' === $cf_b_step_match['label'], wp_json_encode( $cf_b_step_match ) );
+cf_test_assert( 'malformed branch rules do not match', null === Checkflow_Branches::match( array( array( 'rules' => 'not-an-array' ) ), array( 'email' => 'bad@example.com' ), $cf_b_lead ) );
+
+$cf_b_mail     = array();
+$cf_b_mail_ok  = true;
+$cf_b_mail_stub = function ( $return, $atts ) use ( &$cf_b_mail, &$cf_b_mail_ok ) {
+	$cf_b_mail[] = $atts;
+	return $cf_b_mail_ok;
+};
+$cf_b_http      = array();
+$cf_b_http_fail = false;
+$cf_b_http_stub = function ( $pre, $args, $url ) use ( &$cf_b_http, &$cf_b_http_fail ) {
+	$cf_b_http[] = array( 'url' => $url, 'args' => $args );
+	if ( $cf_b_http_fail ) {
+		return new WP_Error( 'http_down', 'Webhook host is down.' );
+	}
+	return array(
+		'headers'  => array(),
+		'body'     => '{"ok":true}',
+		'response' => array( 'code' => 200, 'message' => 'OK' ),
+		'cookies'  => array(),
+		'filename' => null,
+	);
+};
+add_filter( 'pre_wp_mail', $cf_b_mail_stub, 10, 2 );
+add_filter( 'pre_http_request', $cf_b_http_stub, 10, 3 );
+
+$cf_b_payload_seen = array();
+$cf_b_payload_stub = function ( $payload, $branch, $step ) use ( &$cf_b_payload_seen ) {
+	$cf_b_payload_seen = array( 'branch' => $branch['label'], 'step' => $step->key, 'has_data' => isset( $payload['data'] ) );
+	$payload['filtered']    = 'yes';
+	$payload['branch_seen'] = $branch['label'];
+	return $payload;
+};
+$cf_b_action_seen = array();
+$cf_b_action_stub = function ( $branch, $step, $data, $response ) use ( &$cf_b_action_seen ) {
+	$cf_b_action_seen = array( 'branch' => $branch['label'], 'step' => $step->key, 'data' => $data, 'response' => $response );
+};
+add_filter( 'checkflow_webhook_payload', $cf_b_payload_stub, 10, 3 );
+add_action( 'checkflow_step_webhook', $cf_b_action_stub, 10, 4 );
+$cf_b_submitted = array( 'email' => 'first@example.com', 'plan' => 'Pro' );
+$cf_b_post_ok   = Checkflow_Branches::fire( $cf_b_norm[0], $cf_b_lead, $cf_b_submitted );
+remove_filter( 'checkflow_webhook_payload', $cf_b_payload_stub, 10 );
+remove_action( 'checkflow_step_webhook', $cf_b_action_stub, 10 );
+cf_test_assert( 'a branch with email and webhook succeeds when both accept', true === $cf_b_post_ok, wp_json_encode( $cf_b_post_ok ) );
+cf_test_eq( 'a branch email goes to its configured recipient', isset( $cf_b_mail[0]['to'] ) ? $cf_b_mail[0]['to'] : '', 'first@example.com' );
+cf_test_eq( 'a POST webhook keeps its URL query string', isset( $cf_b_http[0]['url'] ) ? $cf_b_http[0]['url'] : '', 'https://hooks.example.test/first?token=abc' );
+cf_test_eq( 'a POST webhook uses the POST method', isset( $cf_b_http[0]['args']['method'] ) ? $cf_b_http[0]['args']['method'] : '', 'POST' );
+$cf_b_post_json = isset( $cf_b_http[0]['args']['body'] ) ? json_decode( $cf_b_http[0]['args']['body'], true ) : null;
+cf_test_assert(
+	'the POST webhook payload has the event, funnel, step, branch and submitted data',
+	is_array( $cf_b_post_json )
+		&& 'checkflow.step_submitted' === ( isset( $cf_b_post_json['event'] ) ? $cf_b_post_json['event'] : '' )
+		&& $cf_b_slug === ( isset( $cf_b_post_json['funnel'] ) ? $cf_b_post_json['funnel'] : '' )
+		&& (int) $cf_b_funnel->id === ( isset( $cf_b_post_json['funnel_id'] ) ? (int) $cf_b_post_json['funnel_id'] : 0 )
+		&& 'lead' === ( isset( $cf_b_post_json['step'] ) ? $cf_b_post_json['step'] : '' )
+		&& (int) $cf_b_lead->id === ( isset( $cf_b_post_json['step_id'] ) ? (int) $cf_b_post_json['step_id'] : 0 )
+		&& 'First match' === ( isset( $cf_b_post_json['branch'] ) ? $cf_b_post_json['branch'] : '' )
+		&& 'first@example.com' === ( isset( $cf_b_post_json['data']['email'] ) ? $cf_b_post_json['data']['email'] : '' )
+		&& 'Pro' === ( isset( $cf_b_post_json['data']['plan'] ) ? $cf_b_post_json['data']['plan'] : '' )
+		&& isset( $cf_b_post_json['submitted_at'] ) && 1 === preg_match( '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/', (string) $cf_b_post_json['submitted_at'] ),
+	wp_json_encode( $cf_b_post_json )
+);
+cf_test_assert(
+	'the payload filter and custom payload merge without losing the core fields',
+	'First match' === ( isset( $cf_b_payload_seen['branch'] ) ? $cf_b_payload_seen['branch'] : '' )
+		&& 'lead' === ( isset( $cf_b_payload_seen['step'] ) ? $cf_b_payload_seen['step'] : '' )
+		&& ! empty( $cf_b_payload_seen['has_data'] )
+		&& 'yes' === ( isset( $cf_b_post_json['filtered'] ) ? $cf_b_post_json['filtered'] : '' )
+		&& 'site' === ( isset( $cf_b_post_json['source'] ) ? $cf_b_post_json['source'] : '' )
+		&& 'first@example.com' === ( isset( $cf_b_post_json['nested']['lead'] ) ? $cf_b_post_json['nested']['lead'] : '' )
+		&& '' === ( isset( $cf_b_post_json['nested']['missing'] ) ? $cf_b_post_json['nested']['missing'] : null )
+		&& 'yes' === ( isset( $cf_b_post_json['data']['custom'] ) ? $cf_b_post_json['data']['custom'] : '' )
+		&& 'first@example.com' === ( isset( $cf_b_post_json['data']['email'] ) ? $cf_b_post_json['data']['email'] : '' ),
+	wp_json_encode( $cf_b_post_json )
+);
+cf_test_assert(
+	'the webhook action receives the branch, step, data and HTTP response',
+	'First match' === ( isset( $cf_b_action_seen['branch'] ) ? $cf_b_action_seen['branch'] : '' )
+		&& 'lead' === ( isset( $cf_b_action_seen['step'] ) ? $cf_b_action_seen['step'] : '' )
+		&& $cf_b_submitted === ( isset( $cf_b_action_seen['data'] ) ? $cf_b_action_seen['data'] : null )
+		&& is_array( $cf_b_action_seen['response'] ) && 200 === (int) $cf_b_action_seen['response']['response']['code'],
+	wp_json_encode( $cf_b_action_seen )
+);
+
+$cf_b_mail     = array();
+$cf_b_http     = array();
+$cf_b_get_ok   = Checkflow_Branches::fire( $cf_b_norm[1], $cf_b_lead, array( 'email' => 'fallback@example.com' ) );
+cf_test_assert( 'a GET webhook branch succeeds', true === $cf_b_get_ok, wp_json_encode( $cf_b_get_ok ) );
+$cf_b_get_url  = isset( $cf_b_http[0]['url'] ) ? $cf_b_http[0]['url'] : '';
+$cf_b_get_parts = wp_parse_url( $cf_b_get_url );
+$cf_b_get_query = array();
+if ( isset( $cf_b_get_parts['query'] ) ) {
+	parse_str( $cf_b_get_parts['query'], $cf_b_get_query );
+}
+$cf_b_get_body = isset( $cf_b_http[0]['args']['body'] ) ? (string) $cf_b_http[0]['args']['body'] : '';
+$cf_b_get_json = json_decode( $cf_b_get_body, true );
+cf_test_eq( 'a GET webhook uses the GET method', isset( $cf_b_http[0]['args']['method'] ) ? $cf_b_http[0]['args']['method'] : '', 'GET' );
+cf_test_assert(
+	'a GET webhook keeps existing query arguments and sends one encoded JSON payload',
+	'xyz' === ( isset( $cf_b_get_query['token'] ) ? $cf_b_get_query['token'] : '' )
+		&& isset( $cf_b_get_query['checkflow_payload'] ) && $cf_b_get_body === $cf_b_get_query['checkflow_payload']
+		&& is_array( $cf_b_get_json ) && 'fallback@example.com' === ( isset( $cf_b_get_json['data']['email'] ) ? $cf_b_get_json['data']['email'] : '' ),
+	$cf_b_get_url
+);
+
+$cf_b_http_fail = true;
+$cf_b_http      = array();
+$cf_b_down      = Checkflow_Branches::fire(
+	array( 'webhook_url' => 'https://hooks.example.test/down' ),
+	$cf_b_lead,
+	array( 'email' => 'down@example.com' )
+);
+cf_test_assert( 'a failed webhook with no email returns false and defaults to POST', false === $cf_b_down && 'POST' === ( isset( $cf_b_http[0]['args']['method'] ) ? $cf_b_http[0]['args']['method'] : '' ), wp_json_encode( $cf_b_down ) );
+$cf_b_mail     = array();
+$cf_b_http     = array();
+$cf_b_mixed_ok = Checkflow_Branches::fire( $cf_b_norm[0], $cf_b_lead, array( 'email' => 'first@example.com' ) );
+cf_test_assert( 'a failed webhook still reports success when the branch email was accepted', true === $cf_b_mixed_ok, wp_json_encode( $cf_b_mixed_ok ) );
+$cf_b_http_fail = false;
+
+$cf_b_email_branch = array(
+	'label'          => 'Email filter',
+	'notify_email'   => 'orig@example.com',
+	'notify_subject' => 'Original subject',
+	'notify_body'    => 'Original body',
+);
+$cf_b_mail        = array();
+$cf_b_filter_seen = array();
+$cf_b_email_stub = function ( $email, $branch, $step, $data ) use ( &$cf_b_filter_seen ) {
+	$cf_b_filter_seen = array( 'email' => $email, 'branch' => $branch['label'], 'step' => $step->key, 'data' => $data );
+	$email['to']      = 'filtered@example.com';
+	$email['subject'] = 'Changed subject';
+	$email['message'] = 'Changed body';
+	return $email;
+};
+add_filter( 'checkflow_branch_email', $cf_b_email_stub, 10, 4 );
+Checkflow_Branches::fire( $cf_b_email_branch, $cf_b_lead, array( 'email' => 'filter@example.com' ) );
+remove_filter( 'checkflow_branch_email', $cf_b_email_stub, 10 );
+cf_test_assert(
+	'the email filter receives the email, branch, step and data and can change all fields',
+	'Email filter' === ( isset( $cf_b_filter_seen['branch'] ) ? $cf_b_filter_seen['branch'] : '' )
+		&& 'lead' === ( isset( $cf_b_filter_seen['step'] ) ? $cf_b_filter_seen['step'] : '' )
+		&& 'filter@example.com' === ( isset( $cf_b_filter_seen['data']['email'] ) ? $cf_b_filter_seen['data']['email'] : '' )
+		&& 'orig@example.com' === ( isset( $cf_b_filter_seen['email']['to'] ) ? $cf_b_filter_seen['email']['to'] : '' )
+		&& 'filtered@example.com' === ( isset( $cf_b_mail[0]['to'] ) ? $cf_b_mail[0]['to'] : '' )
+		&& 'Changed subject' === ( isset( $cf_b_mail[0]['subject'] ) ? $cf_b_mail[0]['subject'] : '' )
+		&& 'Changed body' === ( isset( $cf_b_mail[0]['message'] ) ? $cf_b_mail[0]['message'] : '' ),
+	wp_json_encode( $cf_b_filter_seen )
+);
+
+$cf_b_token_branch = array(
+	'notify_email'   => 'tokens@example.com',
+	'notify_subject' => '{{step}} in {{funnel}} ({{data.email}}) {{data.missing}}',
+	'notify_body'    => 'Funnel={{funnel}}; Step={{step}}; Missing={{data.none}}; Email={{data.email}}',
+);
+$cf_b_mail = array();
+Checkflow_Branches::fire( $cf_b_token_branch, $cf_b_lead, array( 'email' => 'tokens@example.com' ) );
+cf_test_eq( 'email subject tokens replace step, funnel, data and missing values', isset( $cf_b_mail[0]['subject'] ) ? $cf_b_mail[0]['subject'] : '', 'lead in ' . $cf_b_slug . ' (tokens@example.com)' );
+cf_test_eq( 'email body tokens replace step, funnel, data and missing values', isset( $cf_b_mail[0]['message'] ) ? $cf_b_mail[0]['message'] : '', 'Funnel=' . $cf_b_slug . '; Step=lead; Missing=; Email=tokens@example.com' );
+$cf_b_mail = array();
+Checkflow_Branches::fire( array( 'notify_email' => 'default@example.com' ), $cf_b_lead, array( 'email' => 'default@example.com' ) );
+cf_test_eq( 'an empty branch subject uses the default subject', isset( $cf_b_mail[0]['subject'] ) ? $cf_b_mail[0]['subject'] : '', 'New lead: Lead step in Harness branch funnel' );
+cf_test_assert( 'an empty branch body uses the data summary', isset( $cf_b_mail[0]['message'] ) && false !== strpos( $cf_b_mail[0]['message'], 'Funnel: Harness branch funnel' ) && false !== strpos( $cf_b_mail[0]['message'], 'Step: Lead step' ) && false !== strpos( $cf_b_mail[0]['message'], 'email: default@example.com' ), isset( $cf_b_mail[0]['message'] ) ? $cf_b_mail[0]['message'] : '' );
+
+$cf_b_mail        = array();
+$cf_b_bad_filter  = function () {
+	return 'not-an-array';
+};
+add_filter( 'checkflow_branch_email', $cf_b_bad_filter, 10, 4 );
+Checkflow_Branches::clear_failed_emails();
+$cf_b_bad_result = Checkflow_Branches::fire( $cf_b_email_branch, $cf_b_lead, array( 'email' => 'badfilter@example.com' ) );
+remove_filter( 'checkflow_branch_email', $cf_b_bad_filter, 10 );
+$cf_b_bad_rows = Checkflow_Branches::failed_emails();
+cf_test_assert(
+	'an email filter that returns a non-array records a failure without sending',
+	false === $cf_b_bad_result && 0 === count( $cf_b_mail ) && 1 === count( $cf_b_bad_rows )
+		&& false !== strpos( isset( $cf_b_bad_rows[0]['error'] ) ? $cf_b_bad_rows[0]['error'] : '', 'removed the recipient' )
+		&& 'orig@example.com' === ( isset( $cf_b_bad_rows[0]['to'] ) ? $cf_b_bad_rows[0]['to'] : '' ),
+	wp_json_encode( $cf_b_bad_rows )
+);
+
+$cf_b_set = function ( $slug, $step ) use ( $cf_reset_resolver ) {
+	$cf_reset_resolver();
+	set_query_var( 'cf_funnel', $slug );
+	set_query_var( 'cf_step', $step );
+	Checkflow_Resolver::resolve();
+};
+$cf_b_redirect = array( 'url' => '', 'status' => 0 );
+$cf_b_redirect_stub = function ( $location, $status = 302 ) use ( &$cf_b_redirect ) {
+	$cf_b_redirect = array( 'url' => (string) $location, 'status' => (int) $status );
+	throw new Cf_Test_Die( (string) $location );
+};
+add_filter( 'wp_redirect', $cf_b_redirect_stub, 10, 2 );
+$cf_b_call_handle = function () use ( &$cf_b_redirect ) {
+	$cf_b_redirect = array( 'url' => '', 'status' => 0 );
+	try {
+		Checkflow_Branches::handle_incoming();
+	} catch ( Cf_Test_Die $cf_b_die ) {
+		// The redirect filter captured the location and status.
+	}
+	return $cf_b_redirect;
+};
+$cf_b_handle_post = function ( $email, $source = 'lead', $extra = array() ) use ( $cf_b_lead ) {
+	$token = Checkflow_Forms::token();
+	$_POST = array_merge(
+		array(
+			'cf_from'   => $source,
+			'_cf_token' => $token,
+			'_cf_nonce' => Checkflow_Forms::nonce( $cf_b_lead, $token ),
+			'email'     => $email,
+		),
+		$extra
+	);
+	$_GET = array();
+	$_REQUEST = $_POST;
+	$_SERVER['REQUEST_METHOD'] = 'POST';
+};
+
+$cf_b_mail = array();
+$cf_b_http = array();
+wp_set_current_user( 1 );
+$cf_b_set( $cf_b_slug, 'target' );
+$cf_b_handle_post( 'first@example.com' );
+$_GET = array( 'cf_preview' => '1' );
+$cf_b_preview = $cf_b_call_handle();
+$_GET = array();
+wp_set_current_user( 0 );
+cf_test_assert( 'a preview request sends no branch email or webhook and does not redirect', '' === $cf_b_preview['url'] && 0 === count( $cf_b_mail ) && 0 === count( $cf_b_http ), wp_json_encode( $cf_b_preview ) );
+
+$cf_b_admin_screen = new class() {
+	public function in_admin() {
+		return true;
+	}
+};
+$GLOBALS['current_screen'] = $cf_b_admin_screen;
+$cf_b_is_admin            = is_admin();
+$cf_b_set( $cf_b_slug, 'target' );
+$cf_b_handle_post( 'first@example.com' );
+$cf_b_admin = $cf_b_call_handle();
+if ( $cf_b_screen_before ) {
+	$GLOBALS['current_screen'] = $cf_b_screen_before;
+} else {
+	unset( $GLOBALS['current_screen'] );
+}
+cf_test_assert( 'an admin request sends no branch email or webhook and does not redirect', $cf_b_is_admin && '' === $cf_b_admin['url'] && 0 === count( $cf_b_mail ) && 0 === count( $cf_b_http ), wp_json_encode( $cf_b_admin ) . ' admin=' . ( $cf_b_is_admin ? '1' : '0' ) );
+
+$cf_b_ajax_filter = function () {
+	return true;
+};
+add_filter( 'wp_doing_ajax', $cf_b_ajax_filter );
+$cf_b_set( $cf_b_slug, 'target' );
+$cf_b_handle_post( 'first@example.com' );
+$cf_b_ajax = $cf_b_call_handle();
+remove_filter( 'wp_doing_ajax', $cf_b_ajax_filter );
+cf_test_assert( 'an AJAX request sends no branch email or webhook and does not redirect', wp_doing_ajax() === false && '' === $cf_b_ajax['url'] && 0 === count( $cf_b_mail ) && 0 === count( $cf_b_http ), wp_json_encode( $cf_b_ajax ) );
+
+$cf_b_set( $cf_b_slug, 'target' );
+$cf_b_handle_post( 'first@example.com', 'missing-step' );
+$cf_b_missing_source = $cf_b_call_handle();
+cf_test_assert( 'an unknown source step sends nothing and does not redirect', '' === $cf_b_missing_source['url'] && 0 === count( $cf_b_mail ) && 0 === count( $cf_b_http ), wp_json_encode( $cf_b_missing_source ) );
+
+$cf_b_set( $cf_b_slug, 'target' );
+$_POST    = array( 'cf_from' => array( 'lead' ), 'email' => 'first@example.com' );
+$_GET     = array();
+$_REQUEST = $_POST;
+$_SERVER['REQUEST_METHOD'] = 'POST';
+$cf_b_malformed = $cf_b_call_handle();
+cf_test_assert( 'a malformed cf_from value is ignored without a send', '' === $cf_b_malformed['url'] && 0 === count( $cf_b_mail ) && 0 === count( $cf_b_http ), wp_json_encode( $cf_b_malformed ) );
+
+$cf_b_set( $cf_b_slug, 'target' );
+$cf_b_handle_post( 'badnonce@example.com', 'lead', array( '_cf_nonce' => 'bad-nonce' ) );
+$cf_b_bad_nonce = $cf_b_call_handle();
+cf_test_assert(
+	'an invalid branch handoff nonce redirects back with an error and sends nothing',
+	303 === $cf_b_bad_nonce['status'] && false !== strpos( $cf_b_bad_nonce['url'], $cf_b_slug ) && 0 === count( $cf_b_mail ) && 0 === count( $cf_b_http ),
+	wp_json_encode( $cf_b_bad_nonce )
+);
+
+$cf_b_mail = array();
+$cf_b_http = array();
+$cf_b_set( $cf_b_slug, 'target' );
+$cf_b_handle_post( 'first@example.com' );
+$cf_b_normal = $cf_b_call_handle();
+cf_test_assert(
+	'a normal handoff matches the first branch, sends both destinations and redirects to the branch step',
+	302 === $cf_b_normal['status'] && $cf_b_done && $cf_b_normal['url'] === $cf_b_done->url()
+		&& 1 === count( $cf_b_mail ) && 'first@example.com' === $cf_b_mail[0]['to']
+		&& 1 === count( $cf_b_http ) && 'https://hooks.example.test/first?token=abc' === $cf_b_http[0]['url'],
+	wp_json_encode( $cf_b_normal )
+);
+
+remove_filter( 'pre_wp_mail', $cf_b_mail_stub, 10 );
+remove_filter( 'pre_http_request', $cf_b_http_stub, 10 );
+remove_filter( 'wp_redirect', $cf_b_redirect_stub, 10 );
+
+$cf_b_die_stub = function () {
+	return function ( $message, $title = '', $args = array() ) {
+		throw new Cf_Test_Die( is_wp_error( $message ) ? $message->get_error_message() : wp_strip_all_tags( (string) $message ) );
+	};
+};
+add_filter( 'wp_die_handler', $cf_b_die_stub );
+add_filter( 'wp_die_ajax_handler', $cf_b_die_stub );
+add_filter( 'wp_die_json_handler', $cf_b_die_stub );
+add_filter( 'wp_redirect', $cf_b_redirect_stub, 10, 2 );
+$cf_b_failure_row = array(
+	'time'      => time(),
+	'to'        => 'forget@example.com',
+	'subject'   => 'Stored subject',
+	'error'     => 'Old error',
+	'funnel'    => 'Old funnel',
+	'funnel_id' => 0,
+	'step'      => 'Old step',
+	'step_id'   => 0,
+	'data'      => array( 'email' => 'forget@example.com' ),
+);
+update_option( Checkflow_Branches::FAILED_EMAILS_OPTION, array( $cf_b_failure_row ), false );
+wp_set_current_user( 0 );
+$_POST['failure']     = '0';
+$_REQUEST['failure']  = '0';
+$cf_b_forget_denied = '';
+try {
+	Checkflow_Admin::forget_failed_email();
+} catch ( Cf_Test_Die $cf_b_die ) {
+	$cf_b_forget_denied = $cf_b_die->getMessage();
+}
+cf_test_assert( 'forgetting a failed email refuses a user without manage_woocommerce', 'Not allowed.' === $cf_b_forget_denied && 1 === count( Checkflow_Branches::failed_emails() ), $cf_b_forget_denied );
+wp_set_current_user( 1 );
+$_POST['_wpnonce']    = 'bad-nonce';
+$_REQUEST['_wpnonce'] = 'bad-nonce';
+$cf_b_forget_nonce = '';
+try {
+	Checkflow_Admin::forget_failed_email();
+} catch ( Cf_Test_Die $cf_b_die ) {
+	$cf_b_forget_nonce = $cf_b_die->getMessage();
+}
+cf_test_assert( 'forgetting a failed email refuses a bad nonce', false !== stripos( $cf_b_forget_nonce, 'expired' ) && 1 === count( Checkflow_Branches::failed_emails() ), $cf_b_forget_nonce );
+$_POST['_wpnonce']    = wp_create_nonce( 'checkflow_forget_failed_email' );
+$_REQUEST['_wpnonce'] = $_POST['_wpnonce'];
+$cf_b_redirect = array( 'url' => '', 'status' => 0 );
+try {
+	Checkflow_Admin::forget_failed_email();
+} catch ( Cf_Test_Die $cf_b_die ) {
+	// Redirect captured by the filter.
+}
+cf_test_assert(
+	'a valid forget action removes the stored failure and redirects to the Health screen',
+	false !== strpos( $cf_b_redirect['url'], 'page=checkflow-health' ) && false !== strpos( $cf_b_redirect['url'], 'checkflow_msg=removed' )
+		&& 0 === count( Checkflow_Branches::failed_emails() ),
+	$cf_b_redirect['url']
+);
+update_option( Checkflow_Branches::FAILED_EMAILS_OPTION, array( $cf_b_failure_row ), false );
+$_POST['failure']     = '9';
+$_REQUEST['failure']  = '9';
+$cf_b_redirect = array( 'url' => '', 'status' => 0 );
+try {
+	Checkflow_Admin::forget_failed_email();
+} catch ( Cf_Test_Die $cf_b_die ) {
+	// Redirect captured by the filter.
+}
+cf_test_assert(
+	'forgetting a missing failure reports an error and keeps the stored row',
+	false !== strpos( $cf_b_redirect['url'], 'checkflow_msg=error' ) && 1 === count( Checkflow_Branches::failed_emails() ),
+	$cf_b_redirect['url']
+);
+remove_filter( 'wp_die_handler', $cf_b_die_stub );
+remove_filter( 'wp_die_ajax_handler', $cf_b_die_stub );
+remove_filter( 'wp_die_json_handler', $cf_b_die_stub );
+remove_filter( 'wp_redirect', $cf_b_redirect_stub, 10 );
+unset( $_POST['failure'], $_REQUEST['failure'], $_POST['_wpnonce'], $_REQUEST['_wpnonce'] );
+wp_set_current_user( 0 );
+
+Checkflow_Branches::clear_failed_emails();
+update_option(
+	Checkflow_Branches::FAILED_EMAILS_OPTION,
+	array(
+		array(
+			'time'      => time(),
+			'to'        => 'not-an-email',
+			'subject'   => 'Stored subject',
+			'error'     => 'Old error',
+			'funnel'    => 'Old funnel',
+			'funnel_id' => 999999,
+			'step'      => 'Old step',
+			'step_id'   => 999999,
+			'data'      => array( 'email' => 'old@example.com' ),
+		),
+	),
+	false
+);
+$cf_b_bad_resend = Checkflow_Branches::resend_failed_email( 0 );
+cf_test_assert(
+	'resending a stored failure with only an invalid recipient fails and keeps the row',
+	is_wp_error( $cf_b_bad_resend ) && 'checkflow_failure_recipient' === $cf_b_bad_resend->get_error_code() && 1 === count( Checkflow_Branches::failed_emails() )
+);
+Checkflow_Branches::clear_failed_emails();
+update_option(
+	Checkflow_Branches::FAILED_EMAILS_OPTION,
+	array(
+		array(
+			'time'      => time(),
+			'to'        => 'old@example.com',
+			'subject'   => 'Stored subject',
+			'error'     => 'Old error',
+			'funnel'    => 'Old funnel',
+			'funnel_id' => 999999,
+			'step'      => 'Old step',
+			'step_id'   => 999999,
+			'data'      => array( 'email' => 'old@example.com', 'plan' => 'pro' ),
+		),
+	),
+	false
+);
+$cf_b_resend_mail = array();
+$cf_b_resend_stub = function ( $return, $atts ) use ( &$cf_b_resend_mail ) {
+	$cf_b_resend_mail[] = $atts;
+	return true;
+};
+add_filter( 'pre_wp_mail', $cf_b_resend_stub, 10, 2 );
+$cf_b_fallback_resend = Checkflow_Branches::resend_failed_email( 0 );
+remove_filter( 'pre_wp_mail', $cf_b_resend_stub, 10 );
+cf_test_assert(
+	'a resend without a saved step uses the stored subject and summary',
+	true === $cf_b_fallback_resend && 1 === count( $cf_b_resend_mail )
+		&& 'Stored subject' === ( isset( $cf_b_resend_mail[0]['subject'] ) ? $cf_b_resend_mail[0]['subject'] : '' )
+		&& false !== strpos( isset( $cf_b_resend_mail[0]['message'] ) ? $cf_b_resend_mail[0]['message'] : '', 'Funnel: Old funnel' )
+		&& false !== strpos( $cf_b_resend_mail[0]['message'], 'Step: Old step' )
+		&& false !== strpos( $cf_b_resend_mail[0]['message'], 'email: old@example.com' )
+		&& 0 === count( Checkflow_Branches::failed_emails() ),
+	wp_json_encode( $cf_b_resend_mail )
+);
+$cf_b_limit_low  = function () {
+	return 0;
+};
+$cf_b_limit_high = function () {
+	return 999999;
+};
+add_filter( 'checkflow_failed_email_limit', $cf_b_limit_low );
+cf_test_eq( 'the failed email limit clamps a low value to one', Checkflow_Branches::failed_email_limit(), 1 );
+remove_filter( 'checkflow_failed_email_limit', $cf_b_limit_low );
+add_filter( 'checkflow_failed_email_limit', $cf_b_limit_high );
+cf_test_eq( 'the failed email limit clamps a high value to 5000', Checkflow_Branches::failed_email_limit(), 5000 );
+remove_filter( 'checkflow_failed_email_limit', $cf_b_limit_high );
+
+Checkflow_Branches::clear_failed_emails();
+if ( $cf_b_session ) {
+	$cf_b_session->set( 'checkflow_data', is_array( $cf_b_data_before ) ? $cf_b_data_before : array() );
+	$cf_b_session->set( 'checkflow_form_flash', is_array( $cf_b_flash_before ) ? $cf_b_flash_before : array() );
+	$cf_b_session->set( 'checkflow_form_seen', is_array( $cf_b_seen_before ) ? $cf_b_seen_before : array() );
+}
+Checkflow_Repository::delete( $cf_b_id );
+Checkflow_Repository::flush_cache();
+$cf_reset_resolver();
+set_query_var( 'cf_funnel', '' );
+set_query_var( 'cf_step', '' );
+$_GET     = $cf_b_get_before;
+$_POST    = $cf_b_post_before;
+$_REQUEST = $cf_b_request_before;
+$_COOKIE  = $cf_b_cookie_before;
+$_SERVER['REQUEST_METHOD'] = $cf_b_method_before;
+if ( $cf_b_screen_before ) {
+	$GLOBALS['current_screen'] = $cf_b_screen_before;
+} else {
+	unset( $GLOBALS['current_screen'] );
+}
+wp_set_current_user( 0 );
 
 // ---------------------------------------------------------------------------
 // Output.
