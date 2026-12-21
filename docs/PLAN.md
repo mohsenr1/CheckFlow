@@ -3264,3 +3264,37 @@ value `Alpha|a, Beta|b`, that value parses back to the same labels and values,
 plain labels and `Label|value` pairs still parse in a comma list, all prior
 checks still pass, and the live editor shows the comma-separated value.
 Gate: 1047 passed, 0 failed; flow 9/5/15/3.
+
+## 94. 0.10.131 — P1.9 `Checkflow_Step_Types`
+
+Harness §89 is added for built-in and add-on type registration, duplicate
+keys, malformed arguments, the `checkflow_step_types` filter, render
+callback arguments and failures, and shared routing, conditions, variants
+and view analytics for an add-on step.
+
+### Defects fixed
+
+* **D42 — malformed step type keys and labels could raise PHP errors.**
+  `register()`, `exists()`, `uses_commerce()` and `renderer()` cast raw keys
+to strings, so an array key warned or failed. Labels were cast the same way.
+  Keys and labels now require scalar values. A `checkflow_step_types` filter
+  that returns a non-array is ignored instead of adding a bogus type.
+* **D43 — a duplicate add-on key replaced the first type.** Registering the
+  same add-on key again silently took over the label and render callback.
+  The second registration now returns false and keeps the first type.
+* **D44 — a bad render callback could break the step.** A callback that threw
+  an exception stopped the page, and a callback returning an array warned
+  when cast to a string. Callback errors are caught and logged, and a
+  non-scalar result becomes empty content.
+
+### Checked
+
+`php -l` is clean on changed PHP, `node --check` is clean, the `.pot` is
+regenerated, and the harness proves the built-in list and commerce flags,
+key cleaning, registration and label stripping, empty/built-in/duplicate key
+refusal, malformed label and render arguments, the types filter, invalid
+filter return, non-callable callbacks, render callback arguments, merged
+variant settings, `hide_default` and footer behavior, preview variants,
+throwing and non-scalar callbacks, shared resolver and next-step routing,
+show and skip conditions, variant assignment and view analytics, and all
+prior checks still pass. Gate: 1071 passed, 0 failed; flow 9/5/15/3.

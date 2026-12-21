@@ -13,15 +13,16 @@ Status (updated 2026-12-20, P0 close-out):
 - **P0.1 and P0.2 are done.** `http://test-84.local` answered HTTP 200 and
   `bash bin/run-tests.sh http://test-84.local` reported **715 passed, 0
   failed**, plus 9 flow text, 5 layout, 15 links and 3 touch checks. Exit 0.
-- **P1.1–P1.8 are done in 0.10.119–0.10.130** (schema, repository/models,
-  resolver, router, conditions, capture, forms, branches; defects D17–D41
-  fixed, including the P1.4 router, P1.5 conditions and P1.6 capture
-  follow-ups in 0.10.125–0.10.127, the browser form handoff check in
-  0.10.128, the P1.8 branches audit in 0.10.129 and the D37 editor options
-  round-trip fix in 0.10.130).
+- **P1.1–P1.9 are done in 0.10.119–0.10.131** (schema, repository/models,
+  resolver, router, conditions, capture, forms, branches, step types;
+  defects D17–D44 fixed, including the P1.4 router, P1.5 conditions and
+  P1.6 capture follow-ups in 0.10.125–0.10.127, the browser form handoff
+  check in 0.10.128, the P1.8 branches audit in 0.10.129, the D37 editor
+  options round-trip fix in 0.10.130 and the P1.9 step types audit in
+  0.10.131).
   **D6–D9 are fixed in 0.10.120** (recovery erasure by phone, order-meta
   decision, unused capability removed, settings unknown-key test). Harness:
-  1047 passed, 0 failed. P1.9 is the next open microtask.
+  1071 passed, 0 failed. P1.10 is the next open microtask.
 - P0.3 had nothing to fix.
 - **P0.4, P0.5 and P0.6 are done** (below): the class and screen map, the
   route table and the one-command gate in `bin/run-tests.sh`.
@@ -108,7 +109,7 @@ section N. "Uncovered" names the microtask that must add coverage.
 | `Checkflow_Sms` (`class-sms.php`) | SMS presets and sending | **Uncovered** — P1.12 (only stored SMS log rows in §5, §78) |
 | `Checkflow_Square_Charging` (`class-square-charging.php`) | Square off-session charge | Harness §27e |
 | `Checkflow_Stats` (`class-stats.php`) | Views, orders, revenue, variants | Harness §1, §9, §10 |
-| `Checkflow_Step_Types` (`class-step-types.php`) | Step type registration and render callbacks | Harness §10 |
+| `Checkflow_Step_Types` (`class-step-types.php`) | Step type registration and render callbacks | Harness §10, §89 |
 | `Checkflow_Steps` (`class-steps.php`) | Step routing and validation | Harness §4, §10 |
 | `Checkflow_Stripe_Charging` (`class-stripe-charging.php`) | Stripe off-session charge | Harness §27b, §27c, §28 |
 | `Checkflow_Variants` (`class-variants.php`) | A/B weights, schedules, auto-stop | Harness §7, §10 |
@@ -201,7 +202,8 @@ normal path and one for the failure path.
   counter, resend, remove, multi-recipient retry. Done in 0.10.129;
   harness §88.
 - **P1.9** `Checkflow_Step_Types` — registration, filter, duplicate key,
-  render callback, shared routing/conditions/variants/analytics.
+  render callback, shared routing/conditions/variants/analytics. Done in
+  0.10.131; harness §89.
 - **P1.10** `Checkflow_Variants` — sticky assignment, weight 0, weights not
   summing to 100, schedule start/end UTC, auto-stop winner only for new
   visitors, winner schedule closes, preview ignores schedule.
@@ -571,6 +573,19 @@ Microtasks:
 - Gate: 1000 passed, 0 failed; flow 9/5/15/3; `php -l` and `node --check`
   clean. Version 0.10.127.
 
+### 2026-12-21 — P1.9 Step types (0.10.131)
+
+- **P1.9** `Checkflow_Step_Types` (§89 in harness): fixed D42 so malformed
+  step type keys and labels are ignored without PHP warnings and a non-array
+  filter return leaves the registry unchanged, D43 so a duplicate add-on key
+  is refused and keeps the first type, and D44 so a throwing or non-scalar
+  render callback falls back to empty content. Added tests for built-in and
+  add-on registration, duplicate and invalid keys, filter additions and
+  malformed filter return, render callback arguments and failures, shared
+  resolver and next-step routing, conditions, variants and view analytics.
+- Gate: 1071 passed, 0 failed; flow 9/5/15/3; `php -l` and `node --check`
+  clean. Version 0.10.131.
+
 ### 2026-12-21 — D37 options round-trip follow-up (0.10.130)
 
 - **D37 follow-up** `Checkflow_Admin::form_field_row()` now joins array
@@ -771,6 +786,12 @@ Microtasks:
 - **D41 (D37 follow-up) Array form options were rendered with newlines in a
   single-line editor input, so saving could merge choices.** Fixed in
   0.10.130; §93.
+- **D42 (P1.9) Malformed step type keys and labels could raise PHP errors,
+  and a non-array types filter added a bogus type.** Fixed in 0.10.131; §89.
+- **D43 (P1.9) A duplicate add-on step type key replaced the first type.**
+  Fixed in 0.10.131; §89.
+- **D44 (P1.9) A throwing or non-scalar step type render callback could break
+  the step.** Fixed in 0.10.131; §89.
 
 ### Open
 

@@ -3,7 +3,7 @@ Contributors: virtualwave
 Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
-Stable tag: 0.10.130
+Stable tag: 0.10.131
 Requires PHP: 7.4
 License: GPLv2 or later
 
@@ -72,6 +72,11 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.131 =
+* Fix: duplicate add-on step type keys are refused so the first registration stays; malformed keys and labels are ignored without PHP warnings, and a `checkflow_step_types` filter that returns a non-array leaves the registry unchanged.
+* Fix: a step type render callback that throws or returns a non-scalar value now falls back to empty content instead of breaking the step.
+* Test: the harness now covers step type registration, duplicate keys, malformed arguments, the types filter, render callback arguments and failures, shared resolver routing, step conditions, variants and view analytics.
 
 = 0.10.130 =
 * Fix: array form options now render as a comma-separated `Label|value` line in the single-line editor input, so saving keeps each choice separate.

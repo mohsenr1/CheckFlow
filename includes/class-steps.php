@@ -161,7 +161,16 @@ class Checkflow_Steps {
 		// conditions, variants and analytics stay Checkflow's job.
 		$renderer = Checkflow_Step_Types::renderer( $step->type );
 		if ( $renderer ) {
-			return (string) call_user_func( $renderer, $step, $funnel, $settings, $order );
+			try {
+				$rendered = call_user_func( $renderer, $step, $funnel, $settings, $order );
+			} catch ( \Throwable $throwable ) {
+				checkflow_log(
+					sprintf( 'Step type render callback failed for %s: %s', sanitize_key( (string) $step->type ), $throwable->getMessage() ),
+					'error'
+				);
+				return '';
+			}
+			return is_scalar( $rendered ) ? (string) $rendered : '';
 		}
 
 		return '';

@@ -6571,6 +6571,284 @@ if ( $cf_b_screen_before ) {
 wp_set_current_user( 0 );
 
 // ---------------------------------------------------------------------------
+// 89. P1.9 Step types: registration, filter, duplicate keys, render callback
+// and shared routing, conditions, variants and analytics.
+// ---------------------------------------------------------------------------
+$cf_st_get_before     = $_GET;
+$cf_st_post_before    = $_POST;
+$cf_st_request_before = $_REQUEST;
+$cf_st_cookie_before  = $_COOKIE;
+$cf_st_method_before  = isset( $_SERVER['REQUEST_METHOD'] ) ? $_SERVER['REQUEST_METHOD'] : 'GET';
+$cf_st_session        = function_exists( 'WC' ) && WC() && WC()->session ? WC()->session : null;
+$cf_st_session_keys   = array( 'checkflow_funnel_id', 'checkflow_funnel', 'checkflow_step_id', 'checkflow_step_key', 'checkflow_variant_id' );
+$cf_st_session_before = array();
+if ( $cf_st_session ) {
+	foreach ( $cf_st_session_keys as $cf_st_session_key ) {
+		$cf_st_session_before[ $cf_st_session_key ] = $cf_st_session->get( $cf_st_session_key, null );
+	}
+}
+
+$cf_st_builtin = Checkflow_Step_Types::built_in();
+cf_test_assert(
+	'the step type registry lists all seven built-in types',
+	7 === count( $cf_st_builtin ) && isset( $cf_st_builtin['cart'], $cf_st_builtin['checkout'], $cf_st_builtin['thankyou'], $cf_st_builtin['offer'], $cf_st_builtin['login'], $cf_st_builtin['custom'], $cf_st_builtin['landing'] ),
+	wp_json_encode( array_keys( $cf_st_builtin ) )
+);
+cf_test_assert(
+	'only the five built-in commerce types use a WooCommerce component',
+	Checkflow_Step_Types::uses_commerce( 'cart' ) && Checkflow_Step_Types::uses_commerce( 'checkout' ) && Checkflow_Step_Types::uses_commerce( 'thankyou' ) && Checkflow_Step_Types::uses_commerce( 'offer' ) && Checkflow_Step_Types::uses_commerce( 'login' )
+		&& ! Checkflow_Step_Types::uses_commerce( 'custom' ) && ! Checkflow_Step_Types::uses_commerce( 'landing' )
+);
+cf_test_assert( 'Type keys are cleaned for lookup and malformed keys do not exist', Checkflow_Step_Types::exists( 'Checkout' ) && ! Checkflow_Step_Types::exists( 'missing_type' ) && ! Checkflow_Step_Types::exists( array( 'checkout' ) ) && ! Checkflow_Step_Types::uses_commerce( array( 'checkout' ) ) && null === Checkflow_Step_Types::renderer( array( 'checkout' ) ) );
+
+$cf_st_render_args = array();
+$cf_st_render_cb  = function ( $step, $funnel, $settings, $order ) use ( &$cf_st_render_args ) {
+	$cf_st_render_args[] = array(
+		'step'   => $step->key,
+		'type'   => $step->type,
+		'funnel' => $funnel ? (int) $funnel->id : 0,
+		'tag'    => isset( $settings['tag'] ) ? $settings['tag'] : '',
+		'order'  => $order,
+	);
+	return '<p class="cf-p19">' . esc_html( $step->key ) . ':' . esc_html( isset( $settings['tag'] ) ? $settings['tag'] : '' ) . '</p>';
+};
+$cf_st_registered = checkflow_register_step_type(
+	' CF P19 Addon! ',
+	array(
+		'label'  => '<b>P19 Addon</b> Label',
+		'render' => $cf_st_render_cb,
+	)
+);
+cf_test_assert(
+	'registration cleans the key, strips label tags and keeps the render callback',
+	true === $cf_st_registered && Checkflow_Step_Types::exists( 'cfp19addon' ) && 'P19 Addon Label' === Checkflow_Step_Types::labels()['cfp19addon'] && Checkflow_Step_Types::renderer( 'cfp19addon' ) === $cf_st_render_cb,
+	wp_json_encode( Checkflow_Step_Types::labels() )
+);
+cf_test_assert( 'a registered step type does not use a WooCommerce component', ! Checkflow_Step_Types::uses_commerce( 'cfp19addon' ) );
+
+cf_test_assert(
+	'empty, non-scalar and built-in keys are refused',
+	! checkflow_register_step_type( '', array( 'label' => 'Empty' ) )
+		&& ! checkflow_register_step_type( array( 'bad' ), array( 'label' => 'Array key' ) )
+		&& ! checkflow_register_step_type( 'checkout', array( 'label' => 'Hijacked' ) )
+		&& ! checkflow_register_step_type( 'Checkout', array( 'label' => 'Hijacked' ) )
+);
+
+cf_test_assert( 'a missing label falls back to the type key', checkflow_register_step_type( 'cf_p19_plain', array( 'render' => 'not-a-callable' ) ) && 'cf_p19_plain' === Checkflow_Step_Types::labels()['cf_p19_plain'] && null === Checkflow_Step_Types::renderer( 'cf_p19_plain' ) );
+cf_test_assert(
+	'malformed label and render arguments fall back safely',
+	checkflow_register_step_type( 'cf_p19_badargs', array( 'label' => array( 'bad' ), 'render' => array( 'bad' ) ) )
+		&& 'cf_p19_badargs' === Checkflow_Step_Types::labels()['cf_p19_badargs'] && null === Checkflow_Step_Types::renderer( 'cf_p19_badargs' )
+);
+
+$cf_st_first_cb = function () {
+	return 'first-render';
+};
+$cf_st_second_cb = function () {
+	return 'second-render';
+};
+$cf_st_dup_first = checkflow_register_step_type( 'cf_p19_dup', array( 'label' => 'First type', 'render' => $cf_st_first_cb ) );
+$cf_st_dup_next  = checkflow_register_step_type( 'cf_p19_dup', array( 'label' => 'Second type', 'render' => $cf_st_second_cb ) );
+$cf_st_dup_step  = new Checkflow_Step();
+$cf_st_dup_step->key  = 'dup';
+$cf_st_dup_step->type = 'cf_p19_dup';
+cf_test_assert(
+	'a duplicate add-on type is refused and the first registration stays',
+	true === $cf_st_dup_first && false === $cf_st_dup_next && 'First type' === Checkflow_Step_Types::labels()['cf_p19_dup']
+		&& Checkflow_Step_Types::renderer( 'cf_p19_dup' ) === $cf_st_first_cb
+		&& 'first-render' === Checkflow_Steps::default_content( $cf_st_dup_step, null, array(), null ),
+	wp_json_encode( Checkflow_Step_Types::labels() )
+);
+
+$cf_st_filter = function ( $types ) {
+	$types[' cf_p19_filter! '] = array(
+		'label'  => 'Filter Label',
+		'render' => function ( $step ) {
+			return 'filter:' . $step->key;
+		},
+	);
+	$types['cf_p19_badfilter'] = array( 'label' => array( 'bad' ) );
+	$types['']                 = array( 'label' => 'Empty key' );
+	return $types;
+};
+add_filter( 'checkflow_step_types', $cf_st_filter, 10, 1 );
+$cf_st_all_after_filter = Checkflow_Step_Types::all();
+cf_test_assert(
+	'the step types filter adds a type, strips its label and skips an empty key',
+	isset( $cf_st_all_after_filter['cf_p19_filter'] ) && 'Filter Label' === $cf_st_all_after_filter['cf_p19_filter']['label']
+		&& is_callable( $cf_st_all_after_filter['cf_p19_filter']['render'] ) && 'cf_p19_badfilter' === $cf_st_all_after_filter['cf_p19_badfilter']['label']
+		&& ! isset( $cf_st_all_after_filter[''] ) && 'Checkout' === $cf_st_all_after_filter['checkout']['label'],
+	wp_json_encode( array_keys( $cf_st_all_after_filter ) )
+);
+$cf_st_filter_step = new Checkflow_Step();
+$cf_st_filter_step->key  = 'filtered';
+$cf_st_filter_step->type = 'cf_p19_filter';
+cf_test_eq( 'a filtered step type renders its callback', Checkflow_Steps::default_content( $cf_st_filter_step, null, array(), null ), 'filter:filtered' );
+remove_filter( 'checkflow_step_types', $cf_st_filter, 10 );
+$cf_st_bad_filter = function () {
+	return 'not-an-array';
+};
+add_filter( 'checkflow_step_types', $cf_st_bad_filter, 10, 1 );
+$cf_st_all_after_bad_filter = Checkflow_Step_Types::all();
+cf_test_assert(
+	'a filter that returns a non-array leaves the registry unchanged',
+	isset( $cf_st_all_after_bad_filter['checkout'] ) && isset( $cf_st_all_after_bad_filter['cfp19addon'] ) && ! isset( $cf_st_all_after_bad_filter['0'] ) && ! isset( $cf_st_all_after_bad_filter['cf_p19_filter'] ),
+	wp_json_encode( array_keys( $cf_st_all_after_bad_filter ) )
+);
+remove_filter( 'checkflow_step_types', $cf_st_bad_filter, 10 );
+
+checkflow_register_step_type( 'cf_p19_render', array( 'label' => 'P19 Render', 'render' => $cf_st_render_cb ) );
+checkflow_register_step_type( 'cf_p19_array', array( 'label' => 'Array Render', 'render' => function () { return array( 'not', 'a', 'string' ); } ) );
+checkflow_register_step_type( 'cf_p19_boom', array( 'label' => 'Boom Render', 'render' => function () { throw new RuntimeException( 'render exploded' ); } ) );
+$cf_st_slug = 'harness-types-' . wp_rand( 10000, 99999 );
+$cf_st_id   = Checkflow_Repository::save(
+	array(
+		'name'     => 'Harness step types',
+		'slug'     => $cf_st_slug,
+		'status'   => 'active',
+		'priority' => 95,
+		'settings' => array(),
+	)
+);
+Checkflow_Repository::save_steps(
+	$cf_st_id,
+	array(
+		array(
+			'key'      => 'bonus',
+			'type'     => 'cf_p19_render',
+			'title'    => 'Bonus step',
+			'settings' => array(
+				'body'            => 'Intro copy',
+				'hide_default'    => 1,
+				'tag'             => 'step-default',
+				'conditions'      => array( array( 'source' => 'data.plan', 'operator' => 'is', 'value' => 'pro' ) ),
+				'skip_conditions' => array( array( 'source' => 'data.blocked', 'operator' => 'is', 'value' => '1' ) ),
+			),
+			'variants' => array(
+				array( 'label' => 'Control', 'weight' => 100, 'settings' => array( 'tag' => 'control' ) ),
+				array( 'label' => 'Alt', 'weight' => 0, 'settings' => array( 'tag' => 'alt' ) ),
+			),
+		),
+		array( 'key' => 'finish', 'type' => 'custom', 'title' => 'Finish', 'settings' => array(), 'variants' => array() ),
+	)
+);
+Checkflow_Repository::flush_cache();
+$cf_st_funnel = Checkflow_Repository::get_by_slug( $cf_st_slug );
+$cf_st_bonus  = $cf_st_funnel ? $cf_st_funnel->step( 'bonus' ) : null;
+$cf_st_finish = $cf_st_funnel ? $cf_st_funnel->step( 'finish' ) : null;
+cf_test_assert( 'the add-on test funnel has its registered step and finish step', $cf_st_funnel && $cf_st_bonus && $cf_st_finish && 'cf_p19_render' === $cf_st_bonus->type );
+$cf_st_variants = $cf_st_bonus ? $cf_st_bonus->variants() : array();
+$cf_st_control  = isset( $cf_st_variants[0] ) ? $cf_st_variants[0] : null;
+$cf_st_alt      = isset( $cf_st_variants[1] ) ? $cf_st_variants[1] : null;
+cf_test_assert( 'the add-on step keeps its two variants', $cf_st_control && $cf_st_alt && $cf_st_control->label === 'Control' && $cf_st_alt->label === 'Alt' );
+
+$cf_reset_resolver();
+set_query_var( 'cf_funnel', $cf_st_slug );
+set_query_var( 'cf_step', 'bonus' );
+Checkflow_Resolver::resolve();
+$cf_st_resolved = Checkflow_Resolver::step();
+$cf_st_next     = $cf_st_funnel ? $cf_st_funnel->next_step( $cf_st_bonus ) : null;
+cf_test_assert(
+	'the shared resolver and journey route to an add-on step and its next step',
+	$cf_st_resolved && 'bonus' === $cf_st_resolved->key && 'cf_p19_render' === $cf_st_resolved->type
+		&& Checkflow_Resolver::funnel() && (int) Checkflow_Resolver::funnel()->id === $cf_st_id
+		&& false !== strpos( $cf_st_bonus->url(), $cf_st_slug ) && false !== strpos( $cf_st_bonus->url(), 'bonus' )
+		&& $cf_st_next && 'finish' === $cf_st_next->key,
+	wp_json_encode( array( 'key' => $cf_st_resolved ? $cf_st_resolved->key : '', 'next' => $cf_st_next ? $cf_st_next->key : '' ) )
+);
+
+$_GET = array();
+$_POST = array();
+wp_set_current_user( 0 );
+$cf_st_bonus_pick = clone $cf_st_bonus;
+$cf_st_pick_variant = Checkflow_Variants::for_step( $cf_st_bonus_pick );
+cf_test_assert( 'the shared variant picker serves a variant of an add-on step', $cf_st_pick_variant && $cf_st_pick_variant->id === $cf_st_control->id && 'Control' === $cf_st_pick_variant->label, wp_json_encode( $cf_st_pick_variant ) );
+$cf_st_render_args = array();
+$cf_st_html = Checkflow_Steps::render( $cf_st_funnel, $cf_st_bonus_pick );
+$cf_st_last_args = $cf_st_render_args ? end( $cf_st_render_args ) : array();
+cf_test_assert(
+	'the editor renderer runs the add-on callback with the merged variant settings',
+	false !== strpos( $cf_st_html, 'Intro copy' ) && false !== strpos( $cf_st_html, '<p class="cf-p19">bonus:control</p>' )
+		&& false !== strpos( $cf_st_html, 'checkflow--cf_p19_render' )
+		&& 'bonus' === ( isset( $cf_st_last_args['step'] ) ? $cf_st_last_args['step'] : '' )
+		&& 'cf_p19_render' === ( isset( $cf_st_last_args['type'] ) ? $cf_st_last_args['type'] : '' )
+		&& $cf_st_id === ( isset( $cf_st_last_args['funnel'] ) ? $cf_st_last_args['funnel'] : 0 )
+		&& 'control' === ( isset( $cf_st_last_args['tag'] ) ? $cf_st_last_args['tag'] : '' )
+		&& null === ( isset( $cf_st_last_args['order'] ) ? $cf_st_last_args['order'] : null ),
+	$cf_st_html
+);
+cf_test_assert( 'hide_default does not hide an add-on step and it shows no secure-checkout footer', false !== strpos( $cf_st_html, '<p class="cf-p19">bonus:control</p>' ) && false === Checkflow_Steps::shows_secure_footer( $cf_st_funnel, $cf_st_bonus ) );
+
+wp_set_current_user( 1 );
+$_GET = array( 'cf_preview' => '1', 'cf_variant' => (string) $cf_st_alt->id );
+$cf_st_bonus_alt = clone $cf_st_bonus;
+$cf_st_alt_variant = Checkflow_Variants::for_step( $cf_st_bonus_alt );
+$cf_st_html_alt = Checkflow_Steps::render( $cf_st_funnel, $cf_st_bonus_alt );
+$cf_st_last_alt = $cf_st_render_args ? end( $cf_st_render_args ) : array();
+cf_test_assert(
+	'a preview variant overrides the add-on step and reaches the render callback',
+	$cf_st_alt_variant && $cf_st_alt_variant->id === $cf_st_alt->id && 'Alt' === $cf_st_alt_variant->label
+		&& false !== strpos( $cf_st_html_alt, '<p class="cf-p19">bonus:alt</p>' ) && 'alt' === ( isset( $cf_st_last_alt['tag'] ) ? $cf_st_last_alt['tag'] : '' ),
+	$cf_st_html_alt
+);
+$_GET = array();
+wp_set_current_user( 0 );
+
+$cf_st_plain_step = new Checkflow_Step();
+$cf_st_plain_step->key  = 'plain';
+$cf_st_plain_step->type = 'cf_p19_plain';
+$cf_st_array_step = new Checkflow_Step();
+$cf_st_array_step->key  = 'array';
+$cf_st_array_step->type = 'cf_p19_array';
+$cf_st_boom_step = new Checkflow_Step();
+$cf_st_boom_step->key  = 'boom';
+$cf_st_boom_step->type = 'cf_p19_boom';
+cf_test_eq( 'a type without a render callback has empty default content', Checkflow_Steps::default_content( $cf_st_plain_step, null, array(), null ), '' );
+cf_test_eq( 'a non-scalar render callback result becomes empty content', Checkflow_Steps::default_content( $cf_st_array_step, null, array(), null ), '' );
+cf_test_eq( 'a throwing render callback falls back to empty content', Checkflow_Steps::default_content( $cf_st_boom_step, null, array(), null ), '' );
+
+$cf_st_cond = clone $cf_st_bonus;
+cf_test_assert(
+	'shared conditions gate an add-on step by its show and skip rules',
+	true === Checkflow_Conditions::step_matches( $cf_st_cond, array( 'data' => array( 'plan' => 'pro', 'blocked' => '0' ) ) )
+		&& false === Checkflow_Conditions::step_matches( $cf_st_cond, array( 'data' => array( 'plan' => 'basic', 'blocked' => '0' ) ) )
+		&& false === Checkflow_Conditions::step_matches( $cf_st_cond, array( 'data' => array( 'plan' => 'pro', 'blocked' => '1' ) ) )
+);
+
+global $wpdb;
+$cf_st_events_table = Checkflow_Schema::table( 'events' );
+$cf_st_events_before = (int) $wpdb->get_var( "SELECT MAX(id) FROM {$cf_st_events_table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+Checkflow_Commerce::persist_context();
+Checkflow_Steps::track_view();
+$cf_st_event = $wpdb->get_row( $wpdb->prepare( "SELECT id, funnel_id, step_id, variant_id, event FROM {$cf_st_events_table} WHERE id > %d AND funnel_id = %d ORDER BY id DESC LIMIT 1", $cf_st_events_before, $cf_st_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+cf_test_assert(
+	'shared analytics record a view for the add-on step with its variant',
+	$cf_st_event && 'view' === $cf_st_event->event && (int) $cf_st_event->funnel_id === $cf_st_id
+		&& (int) $cf_st_event->step_id === (int) $cf_st_bonus->id && (int) $cf_st_event->variant_id > 0,
+	wp_json_encode( $cf_st_event )
+);
+if ( $cf_st_event ) {
+	$wpdb->delete( $cf_st_events_table, array( 'id' => (int) $cf_st_event->id ), array( '%d' ) );
+}
+
+Checkflow_Repository::delete( $cf_st_id );
+Checkflow_Repository::flush_cache();
+$cf_reset_resolver();
+set_query_var( 'cf_funnel', '' );
+set_query_var( 'cf_step', '' );
+if ( $cf_st_session ) {
+	foreach ( $cf_st_session_before as $cf_st_session_key => $cf_st_session_value ) {
+		$cf_st_session->set( $cf_st_session_key, $cf_st_session_value );
+	}
+}
+$_GET     = $cf_st_get_before;
+$_POST    = $cf_st_post_before;
+$_REQUEST = $cf_st_request_before;
+$_COOKIE  = $cf_st_cookie_before;
+$_SERVER['REQUEST_METHOD'] = $cf_st_method_before;
+wp_set_current_user( 0 );
+
+// ---------------------------------------------------------------------------
 // Output.
 // ---------------------------------------------------------------------------
 $results = $GLOBALS['cf_test_results'];

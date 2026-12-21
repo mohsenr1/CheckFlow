@@ -53,16 +53,26 @@ class Checkflow_Step_Types {
 	 *
 	 * @param string $key  Type key (a-z, 0-9, `_`, `-`).
 	 * @param array  $args label, render.
-	 * @return bool False for an empty key or a built-in type.
+	 * @return bool False for an empty key, a built-in type or a duplicate key.
 	 */
 	public static function register( $key, $args = array() ) {
-		$key      = sanitize_key( (string) $key );
+		$key      = self::clean_key( $key );
 		$built_in = self::built_in();
-		if ( '' === $key || isset( $built_in[ $key ] ) ) {
+		if ( '' === $key || isset( $built_in[ $key ] ) || isset( self::$registered[ $key ] ) ) {
 			return false;
 		}
 		self::$registered[ $key ] = self::normalize( $key, $args );
 		return true;
+	}
+
+	/**
+	 * Clean a type key without warning on a non-scalar value.
+	 *
+	 * @param mixed $key Raw key.
+	 * @return string
+	 */
+	protected static function clean_key( $key ) {
+		return is_scalar( $key ) ? sanitize_key( (string) $key ) : '';
 	}
 
 	/**
@@ -90,11 +100,14 @@ class Checkflow_Step_Types {
 		 *
 		 * @param array<string,array> $types Types keyed by type key.
 		 */
-		$types = apply_filters( 'checkflow_step_types', $types );
+		$filtered = apply_filters( 'checkflow_step_types', $types );
+		if ( is_array( $filtered ) ) {
+			$types = $filtered;
+		}
 
 		$clean = array();
-		foreach ( (array) $types as $key => $args ) {
-			$key = sanitize_key( (string) $key );
+		foreach ( $types as $key => $args ) {
+			$key = self::clean_key( $key );
 			if ( '' === $key ) {
 				continue;
 			}
@@ -112,7 +125,7 @@ class Checkflow_Step_Types {
 	 */
 	protected static function normalize( $key, $args ) {
 		$args  = is_array( $args ) ? $args : array();
-		$label = isset( $args['label'] ) ? trim( wp_strip_all_tags( (string) $args['label'] ) ) : '';
+		$label = isset( $args['label'] ) && is_scalar( $args['label'] ) ? trim( wp_strip_all_tags( (string) $args['label'] ) ) : '';
 		return array(
 			'label'  => '' !== $label ? $label : $key,
 			'render' => isset( $args['render'] ) && is_callable( $args['render'] ) ? $args['render'] : null,
@@ -140,7 +153,7 @@ class Checkflow_Step_Types {
 	 */
 	public static function exists( $key ) {
 		$types = self::all();
-		return isset( $types[ sanitize_key( (string) $key ) ] );
+		return isset( $types[ self::clean_key( $key ) ] );
 	}
 
 	/**
@@ -150,7 +163,7 @@ class Checkflow_Step_Types {
 	 * @return bool
 	 */
 	public static function uses_commerce( $key ) {
-		return in_array( sanitize_key( (string) $key ), self::COMMERCE_TYPES, true );
+		return in_array( self::clean_key( $key ), self::COMMERCE_TYPES, true );
 	}
 
 	/**
@@ -160,7 +173,7 @@ class Checkflow_Step_Types {
 	 * @return callable|null
 	 */
 	public static function renderer( $key ) {
-		$key   = sanitize_key( (string) $key );
+		$key   = self::clean_key( $key );
 		$types = self::all();
 		return isset( $types[ $key ]['render'] ) ? $types[ $key ]['render'] : null;
 	}
