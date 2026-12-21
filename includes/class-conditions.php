@@ -23,8 +23,11 @@ class Checkflow_Conditions {
 	 * @return bool
 	 */
 	public static function evaluate( $rules, $context = array(), $depth = 0 ) {
-		if ( empty( $rules ) || ! is_array( $rules ) ) {
+		if ( null === $rules || '' === $rules || array() === $rules ) {
 			return true;
+		}
+		if ( ! is_array( $rules ) ) {
+			return false;
 		}
 		if ( $depth > self::MAX_DEPTH ) {
 			return false;
@@ -33,20 +36,36 @@ class Checkflow_Conditions {
 			$context = self::context();
 		}
 
+		// A rule set may name one or more groups; every group present must
+		// pass, so a hand-written `all` + `any` cannot silently ignore one.
+		$has_group = false;
 		foreach ( array( 'all', 'any', 'none' ) as $group ) {
-			if ( isset( $rules[ $group ] ) && is_array( $rules[ $group ] ) ) {
-				$results = array();
-				foreach ( $rules[ $group ] as $rule ) {
-					$results[] = self::evaluate( $rule, $context, $depth + 1 );
-				}
-				if ( 'all' === $group ) {
-					return ! in_array( false, $results, true );
-				}
-				if ( 'any' === $group ) {
-					return in_array( true, $results, true );
-				}
-				return ! in_array( true, $results, true );
+			if ( ! array_key_exists( $group, $rules ) ) {
+				continue;
 			}
+			$has_group = true;
+			if ( ! is_array( $rules[ $group ] ) ) {
+				return false;
+			}
+			$results = array();
+			foreach ( $rules[ $group ] as $rule ) {
+				if ( ! is_array( $rule ) ) {
+					return false;
+				}
+				$results[] = self::evaluate( $rule, $context, $depth + 1 );
+			}
+			if ( 'all' === $group && in_array( false, $results, true ) ) {
+				return false;
+			}
+			if ( 'any' === $group && ! in_array( true, $results, true ) ) {
+				return false;
+			}
+			if ( 'none' === $group && in_array( true, $results, true ) ) {
+				return false;
+			}
+		}
+		if ( $has_group ) {
+			return true;
 		}
 
 		if ( isset( $rules['source'] ) ) {
@@ -159,8 +178,8 @@ class Checkflow_Conditions {
 			case 'gte':
 			case 'lt':
 			case 'lte':
-				$a = (float) ( is_array( $actual ) ? 0 : $actual );
-				$b = (float) $expected;
+				$a = is_array( $actual ) ? 0.0 : (float) $actual;
+				$b = is_array( $expected ) ? 0.0 : (float) $expected;
 				if ( 'gt' === $operator ) {
 					return $a > $b;
 				}
@@ -172,9 +191,14 @@ class Checkflow_Conditions {
 				}
 				return $a <= $b;
 			case 'between':
-				$min = isset( $expected[0] ) ? (float) $expected[0] : 0;
-				$max = isset( $expected[1] ) ? (float) $expected[1] : 0;
-				$a   = (float) $actual;
+				$bounds = $expected;
+				if ( is_string( $bounds ) ) {
+					$bounds = array_map( 'trim', explode( ',', $bounds ) );
+				}
+				$bounds = is_array( $bounds ) ? array_values( $bounds ) : array( $bounds );
+				$min    = isset( $bounds[0] ) && is_scalar( $bounds[0] ) && '' !== trim( (string) $bounds[0] ) ? (float) $bounds[0] : 0.0;
+				$max    = isset( $bounds[1] ) && is_scalar( $bounds[1] ) && '' !== trim( (string) $bounds[1] ) ? (float) $bounds[1] : 0.0;
+				$a      = is_array( $actual ) ? 0.0 : (float) $actual;
 				return $a >= $min && $a <= $max;
 			case 'contains':
 			case 'not_contains':
@@ -192,10 +216,13 @@ class Checkflow_Conditions {
 				}
 				return 'contains' === $operator ? $found : ! $found;
 			case 'starts_with':
-				return 0 === strpos( (string) $actual, (string) $expected );
+				return 0 === strpos( self::scalar( $actual ), self::scalar( $expected ) );
 			case 'ends_with':
-				$expected = (string) $expected;
-				return 0 === substr_compare( (string) $actual, $expected, -strlen( $expected ) );
+				$needle = self::scalar( $expected );
+				if ( '' === $needle ) {
+					return true;
+				}
+				return 0 === substr_compare( self::scalar( $actual ), $needle, -strlen( $needle ) );
 		}
 
 		return false;
@@ -212,6 +239,9 @@ class Checkflow_Conditions {
 			return $value ? '1' : '0';
 		}
 		if ( null === $value ) {
+			return '';
+		}
+		if ( is_array( $value ) || is_object( $value ) ) {
 			return '';
 		}
 		return (string) $value;
@@ -280,12 +310,12 @@ class Checkflow_Conditions {
 
 		$geo = array_fill_keys( array( 'country', 'state', 'postcode', 'city' ), '' );
 		if ( function_exists( 'WC' ) && WC()->customer ) {
-			$customer = WC()->customer;
-			$geo      = array(
-				'country'  => $customer->get_billing_country(),
-				'state'    => $customer->get_billing_state(),
-				'postcode' => $customer->get_billing_postcode(),
-				'city'     => $customer->get_billing_city(),
+			$wc_customer = WC()->customer;
+			$geo         = array(
+				'country'  => $wc_customer->get_billing_country(),
+				'state'    => $wc_customer->get_billing_state(),
+				'postcode' => $wc_customer->get_billing_postcode(),
+				'city'     => $wc_customer->get_billing_city(),
 			);
 			// The order ships to the shipping address when the cart needs
 			// shipping; until the shopper fills a shipping field WooCommerce
@@ -293,10 +323,10 @@ class Checkflow_Conditions {
 			// billing value applies there too.
 			if ( ! empty( $cart['needs_shipping'] ) ) {
 				$shipping = array(
-					'country'  => $customer->get_shipping_country(),
-					'state'    => $customer->get_shipping_state(),
-					'postcode' => $customer->get_shipping_postcode(),
-					'city'     => $customer->get_shipping_city(),
+					'country'  => $wc_customer->get_shipping_country(),
+					'state'    => $wc_customer->get_shipping_state(),
+					'postcode' => $wc_customer->get_shipping_postcode(),
+					'city'     => $wc_customer->get_shipping_city(),
 				);
 				foreach ( $shipping as $key => $value ) {
 					if ( '' !== (string) $value ) {
@@ -547,15 +577,58 @@ class Checkflow_Conditions {
 		if ( ! is_array( $rules ) ) {
 			return new WP_Error( 'checkflow_rules', __( 'Rules must be a JSON object or array.', 'checkflow' ) );
 		}
-		if ( isset( $rules['source'] ) && ! isset( $rules['operator'] ) ) {
-			return new WP_Error( 'checkflow_rules', __( 'A rule with a source needs an operator.', 'checkflow' ) );
-		}
-		foreach ( $rules as $key => $value ) {
-			if ( is_array( $value ) ) {
-				$valid = self::validate( $value );
+		foreach ( array( 'all', 'any', 'none' ) as $group ) {
+			if ( ! array_key_exists( $group, $rules ) ) {
+				continue;
+			}
+			if ( ! is_array( $rules[ $group ] ) ) {
+				return new WP_Error( 'checkflow_rules', __( 'Each rule group must be a list of rules.', 'checkflow' ) );
+			}
+			foreach ( $rules[ $group ] as $child ) {
+				if ( ! is_array( $child ) ) {
+					return new WP_Error( 'checkflow_rules', __( 'Each rule must be an object.', 'checkflow' ) );
+				}
+				$valid = self::validate( $child );
 				if ( is_wp_error( $valid ) ) {
 					return $valid;
 				}
+			}
+		}
+		if ( isset( $rules['source'] ) && ! isset( $rules['operator'] ) ) {
+			return new WP_Error( 'checkflow_rules', __( 'A rule with a source needs an operator.', 'checkflow' ) );
+		}
+		if ( isset( $rules['source'] ) ) {
+			$operator  = (string) $rules['operator'];
+			$operators = self::operators();
+			if ( ! isset( $operators[ $operator ] ) ) {
+				return new WP_Error( 'checkflow_rules', __( 'Unknown rule operator.', 'checkflow' ) );
+			}
+			if ( 'between' === $operator ) {
+				$value = isset( $rules['value'] ) ? $rules['value'] : '';
+				if ( is_string( $value ) ) {
+					$value = array_values( array_filter( array_map( 'trim', explode( ',', $value ) ), 'strlen' ) );
+				}
+				if ( ! is_array( $value ) || 2 !== count( $value ) ) {
+					return new WP_Error( 'checkflow_rules', __( 'A between rule needs two values, like 10, 20.', 'checkflow' ) );
+				}
+			}
+		}
+		foreach ( $rules as $key => $value ) {
+			if ( in_array( $key, array( 'all', 'any', 'none' ), true ) ) {
+				continue;
+			}
+			if ( ! is_array( $value ) ) {
+				if ( is_int( $key ) ) {
+					return new WP_Error( 'checkflow_rules', __( 'Each rule must be an object.', 'checkflow' ) );
+				}
+				continue;
+			}
+			if ( isset( $rules['source'] ) && in_array( $key, array( 'source', 'operator', 'value' ), true ) ) {
+				continue;
+			}
+			$valid = self::validate( $value );
+			if ( is_wp_error( $valid ) ) {
+				return $valid;
 			}
 		}
 		return true;

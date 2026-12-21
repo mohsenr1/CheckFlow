@@ -209,8 +209,9 @@
 			case 'empty':
 				return a === '';
 			case 'between':
-				var min = parseFloat( expected[ 0 ] );
-				var max = parseFloat( expected[ 1 ] );
+				var bounds = Array.isArray( expected ) ? expected : String( expected === undefined || expected === null ? '' : expected ).split( ',' );
+				var min = parseFloat( bounds[ 0 ] );
+				var max = parseFloat( bounds[ 1 ] );
 				return parseFloat( a ) >= min && parseFloat( a ) <= max;
 			default:
 				return true;

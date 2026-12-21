@@ -13,11 +13,11 @@ Status (updated 2026-12-20, P0 close-out):
 - **P0.1 and P0.2 are done.** `http://test-84.local` answered HTTP 200 and
   `bash bin/run-tests.sh http://test-84.local` reported **715 passed, 0
   failed**, plus 9 flow text, 5 layout, 15 links and 3 touch checks. Exit 0.
-- **P1.1–P1.4 are done in 0.10.119–0.10.121** (schema, repository/models,
-  resolver, router). **D6–D9 are fixed in 0.10.120** (recovery erasure by
-  phone, order-meta decision, unused capability removed, settings
-  unknown-key test). Harness: 762 passed, 0 failed. P1.5 is the next open
-  microtask.
+- **P1.1–P1.5 are done in 0.10.119–0.10.122** (schema, repository/models,
+  resolver, router, conditions; defects D17–D24 fixed). **D6–D9 are fixed
+  in 0.10.120** (recovery erasure by phone, order-meta decision, unused
+  capability removed, settings unknown-key test). Harness: 836 passed, 0
+  failed. P1.6 is the next open microtask.
 - P0.3 had nothing to fix.
 - **P0.4, P0.5 and P0.6 are done** (below): the class and screen map, the
   route table and the one-command gate in `bin/run-tests.sh`.
@@ -75,7 +75,7 @@ section N. "Uncovered" names the microtask that must add coverage.
 | `Checkflow_Capture` (`class-capture.php`) | Visitor field values across funnel steps | **Uncovered** — P1.6 |
 | `Checkflow_Charging` (`class-charging.php`) | Shared one-click charge registry and settlement | Harness §27b–§27g (gateway flows), §27f fallback |
 | `Checkflow_Commerce` (`class-commerce.php`) | Order revenue, net revenue, repair | **Uncovered** — repair path belongs to P1.20 |
-| `Checkflow_Conditions` (`class-conditions.php`) | Rule engine and evaluation context | Harness §2, §9, §26b, §26c |
+| `Checkflow_Conditions` (`class-conditions.php`) | Rule engine and evaluation context | Harness §2, §9, §26b, §26c, §85 |
 | `Checkflow_Copy` (`class-copy.php`) | AI copy request and answer parsing | Harness §30 |
 | `Checkflow_Coupons` (`class-coupons.php`) | Coupon rules on checkout steps | Harness §7 |
 | `Checkflow_Events` (`class-events.php`) | Event writes and reporting window | Harness §1, §9, §10 |
@@ -141,7 +141,7 @@ microtask that will cover it.
 | `admin_post_checkflow_repair_revenue` | `Checkflow_Admin::repair_revenue()` | `checkflow_repair_revenue` | `manage_woocommerce` | None (open; P1.20) |
 | `admin_post_checkflow_export_funnel` | `Checkflow_Admin::export_funnel()` | `checkflow_export_funnel_{id}` | `manage_woocommerce` | None directly (Portability export in §4) |
 | `admin_post_checkflow_import_funnel` | `Checkflow_Admin::import_funnel()` | `checkflow_import_funnel` | `manage_woocommerce` | None directly (Portability import in §4) |
-| `wp_ajax_checkflow_test_rule` | `Checkflow_Admin::test_rule()` | `check_ajax_referer('checkflow_test_rule', false, false)` (`_ajax_nonce` or `_wpnonce`) | `manage_woocommerce` | None (open) |
+| `wp_ajax_checkflow_test_rule` | `Checkflow_Admin::test_rule()` | `check_ajax_referer('checkflow_test_rule', 'nonce', false)` (`nonce`) | `manage_woocommerce` | Harness §85 |
 | `wp_ajax_checkflow_ai_copy` | `Checkflow_Admin::ai_copy()` | `check_ajax_referer('checkflow_ai_copy', 'nonce', false)` (`nonce`) | `manage_woocommerce` | None directly (Copy in §30) |
 | `admin_post_checkflow_invoice_pdf` and `admin_post_nopriv_checkflow_invoice_pdf` | `Checkflow_Invoice::download_pdf()` | No nonce; `key` must be the order key, checked by `Checkflow_Invoice::can_view()` | `manage_woocommerce` or matching order key (nopriv allowed with the key) | None for handler (PDF build and URL in §28) |
 | `POST checkflow/v1/auth/otp` | `Checkflow_Rest::otp()` | `public_permission()`: `X-WP-Nonce` = `wp_rest` | Public (logged-out allowed) | None (open; P1.25) |
@@ -495,6 +495,17 @@ Microtasks:
 - Gate: 762 passed, 0 failed; flow 9/5/15/3; `php -l` and `node --check`
   clean. Version 0.10.121.
 
+### 2026-12-21 — P1.5 Conditions (0.10.122)
+
+- **P1.5** `Checkflow_Conditions` (§85 in harness): fixed the customer
+  context object overwrite (D20), the rule tester nonce field (D21), builder
+  `between` bounds (D22), malformed and combined rule groups (D23) and
+  validation gaps (D24). Tests cover every source and operator, nested
+  groups, depth guard, missing data, type coercion, invalid JSON, deleted
+  segments and editor tester/runtime parity.
+- Gate: 836 passed, 0 failed; flow 9/5/15/3; `php -l` and `node --check`
+  clean. Version 0.10.122.
+
 ### 2026-12-20 — P0 and the first static pass
 
 - **P0.1** done: `http://test-84.local` returned HTTP 200.
@@ -606,6 +617,22 @@ Microtasks:
   0.10.120 and cleaned from the administrator role once; §83 tests it.
 - **D9 (P1.24/P4.3) Settings save and unknown keys.** Confirmed by test in
   §83 (0.10.120): a stored `future_setting_*` key survives a settings save.
+- **D20 (P1.5) Customer rules read a missing path.** `context()` overwrote
+  the customer array with `WC()->customer`, so every `customer.*` source was
+  null on a live store. Fixed in 0.10.122 with a separate `$wc_customer`
+  variable; §85.
+- **D21 (P1.5) The rule tester always reported an expired page.** The
+  editor sends `nonce`, the handler read `_ajax_nonce`/`_wpnonce`. Fixed in
+  0.10.122; §85.
+- **D22 (P1.5) Builder `between` compared single characters.** A comma
+  string was read as two characters. Fixed in 0.10.122 in the parser,
+  comparator and classic checkout JS; §85.
+- **D23 (P1.5) Malformed and combined rule sets.** Malformed shapes matched
+  everyone and an `any` beside an `all` was ignored. Fixed in 0.10.122;
+  §85.
+- **D24 (P1.5) Rule validation gaps.** `validate()` now rejects non-list
+  groups, scalar rules, unknown operators and a `between` rule without two
+  values. Fixed in 0.10.122; §85.
 
 ### Open
 

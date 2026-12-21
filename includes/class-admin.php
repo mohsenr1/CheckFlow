@@ -235,7 +235,7 @@ class Checkflow_Admin {
 		if ( ! current_user_can( 'manage_woocommerce' ) ) {
 			wp_send_json_error( array( 'message' => __( 'You are not allowed to test rules.', 'checkflow' ) ), 403 );
 		}
-		if ( ! check_ajax_referer( 'checkflow_test_rule', false, false ) ) {
+		if ( ! check_ajax_referer( 'checkflow_test_rule', 'nonce', false ) ) {
 			wp_send_json_error( array( 'message' => __( 'This page has expired. Reload the editor and try again.', 'checkflow' ) ), 403 );
 		}
 
@@ -4237,7 +4237,7 @@ class Checkflow_Admin {
 			$operator = 'is';
 		}
 		$value = isset( $item['value'] ) ? sanitize_text_field( (string) $item['value'] ) : '';
-		if ( in_array( $operator, array( 'in', 'not_in' ), true ) ) {
+		if ( in_array( $operator, array( 'in', 'not_in', 'between' ), true ) ) {
 			$value = array_values( array_filter( array_map( 'trim', explode( ',', $value ) ), 'strlen' ) );
 		}
 		return array(

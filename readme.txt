@@ -3,7 +3,7 @@ Contributors: virtualwave
 Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
-Stable tag: 0.10.121
+Stable tag: 0.10.122
 Requires PHP: 7.4
 License: GPLv2 or later
 
@@ -72,6 +72,13 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.122 =
+* Fix: customer rules (logged in, role, phone verified, order count, email domain) now read the customer values instead of a missing path on the WooCommerce customer object.
+* Fix: the editor’s “Test rules” button now accepts the nonce field the editor sends, so it no longer reports that the page expired.
+* Fix: a “between” rule entered in the builder now saves both bounds and matches values between them.
+* Fix: malformed or combined rule sets no longer match everyone or ignore a group; the rule tester rejects malformed rules, unknown operators and a between rule without two values.
+* Test: the rule engine now has harness checks for every source and operator, nested groups, the depth guard, missing data, type coercion, invalid JSON, deleted segments and parity between the editor tester and the runtime.
 
 = 0.10.121 =
 * Fix: funnel URLs keep their step query var through canonical redirects, and the funnel rewrite rules flush once per plugin version from the router.

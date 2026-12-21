@@ -4990,6 +4990,234 @@ $cf_reset_resolver();
 wp_set_current_user( 0 );
 
 // ---------------------------------------------------------------------------
+// 85. P1.5 Conditions: every source and operator, nested groups, depth guard,
+// missing data, type coercion, invalid JSON, deleted segments and evaluator
+// parity between the editor tester and the runtime.
+// ---------------------------------------------------------------------------
+$cf_c_ctx = Checkflow_Conditions::context();
+cf_test_assert(
+	'the runtime customer context is a rule array, not the WooCommerce customer object',
+	isset( $cf_c_ctx['customer'] ) && is_array( $cf_c_ctx['customer'] ) && array_key_exists( 'logged_in', $cf_c_ctx['customer'] ) && array_key_exists( 'orders_count', $cf_c_ctx['customer'] ) && array_key_exists( 'email_domain', $cf_c_ctx['customer'] ) && array_key_exists( 'role', $cf_c_ctx['customer'] ) && array_key_exists( 'phone_verified', $cf_c_ctx['customer'] )
+);
+cf_test_eq( 'customer.logged_in matches the visitor session', Checkflow_Conditions::value( 'customer.logged_in', $cf_c_ctx ), is_user_logged_in() );
+cf_test_assert( 'the runtime context carries the captured data array', isset( $cf_c_ctx['data'] ) && is_array( $cf_c_ctx['data'] ) );
+$cf_c_unresolved = array();
+foreach ( Checkflow_Conditions::sources() as $cf_c_source => $cf_c_meta ) {
+	if ( 0 === strpos( $cf_c_source, 'data.' ) || 0 === strpos( $cf_c_source, 'segment.' ) ) {
+		continue;
+	}
+	if ( null === Checkflow_Conditions::value( $cf_c_source, $cf_c_ctx ) ) {
+		$cf_c_unresolved[] = $cf_c_source;
+	}
+}
+cf_test_assert( 'every static rule source resolves in the runtime context', array() === $cf_c_unresolved, wp_json_encode( $cf_c_unresolved ) );
+
+$cf_c_ops = array_keys( Checkflow_Conditions::operators() );
+sort( $cf_c_ops );
+$cf_c_expected_ops = array( 'between', 'contains', 'empty', 'ends_with', 'exists', 'gt', 'gte', 'in', 'is', 'is_not', 'lt', 'lte', 'not_contains', 'not_in', 'starts_with' );
+sort( $cf_c_expected_ops );
+cf_test_eq( 'the operator list names every supported operator', $cf_c_ops, $cf_c_expected_ops );
+
+$cf_c_ctx_test = array(
+	'cart'     => array(
+		'subtotal'       => 150,
+		'total'          => 120.5,
+		'items_count'    => 2,
+		'products'       => array( 10, 20 ),
+		'categories'     => array( 'shirts', 'sale' ),
+		'coupons'        => array( 'save10' ),
+		'needs_shipping' => true,
+	),
+	'customer' => array(
+		'logged_in'      => true,
+		'role'           => array( 'customer', 'vip' ),
+		'email_domain'   => 'example.com',
+		'orders_count'   => 3,
+		'phone_verified' => false,
+	),
+	'geo'      => array( 'country' => 'US', 'state' => 'CA', 'postcode' => '90001', 'city' => 'Los Angeles' ),
+	'request'  => array( 'device' => 'mobile', 'utm_source' => 'newsletter', 'referrer_host' => 'google.com' ),
+	'time'     => array( 'hour' => 14, 'day' => 3 ),
+	'step'     => array( 'key' => 'offer', 'type' => 'offer' ),
+	'order'    => array( 'total' => 99.5, 'status' => 'processing', 'payment' => 'stripe' ),
+	'data'     => array( 'plan' => 'pro', 'seats' => '5', 'blank' => '', 'zero' => 0, 'zero_str' => '0' ),
+	'segments' => array(
+		'vip' => array( 'all' => array( array( 'source' => 'customer.orders_count', 'operator' => 'gte', 'value' => 3 ) ) ),
+	),
+);
+$cf_c_rule = function ( $source, $operator, $value = null ) {
+	$rule = array( 'source' => $source, 'operator' => $operator );
+	if ( null !== $value ) {
+		$rule['value'] = $value;
+	}
+	return $rule;
+};
+$cf_c_eval = function ( $source, $operator, $value = null ) use ( $cf_c_rule, $cf_c_ctx_test ) {
+	return Checkflow_Conditions::evaluate( array( 'all' => array( $cf_c_rule( $source, $operator, $value ) ) ), $cf_c_ctx_test );
+};
+
+// Every operator: one matching rule and one non-matching rule.
+cf_test_assert( 'is matches equal values', true === $cf_c_eval( 'cart.items_count', 'is', '2' ) && false === $cf_c_eval( 'cart.items_count', 'is', '3' ) );
+cf_test_assert( 'is_not matches different values', true === $cf_c_eval( 'cart.items_count', 'is_not', '3' ) && false === $cf_c_eval( 'cart.items_count', 'is_not', '2' ) );
+cf_test_assert( 'is matches a value inside a list source', true === $cf_c_eval( 'cart.categories', 'is', 'sale' ) );
+cf_test_assert( 'in matches a listed value', true === $cf_c_eval( 'geo.country', 'in', array( 'US', 'CA' ) ) && false === $cf_c_eval( 'geo.country', 'in', array( 'GB' ) ) );
+cf_test_assert( 'not_in rejects a listed value', true === $cf_c_eval( 'geo.country', 'not_in', array( 'GB' ) ) && false === $cf_c_eval( 'geo.country', 'not_in', array( 'US' ) ) );
+cf_test_assert( 'contains is case-insensitive', true === $cf_c_eval( 'geo.city', 'contains', 'angeles' ) && false === $cf_c_eval( 'geo.city', 'contains', 'New York' ) );
+cf_test_assert( 'contains checks every list item', true === $cf_c_eval( 'cart.products', 'contains', '2' ) && false === $cf_c_eval( 'cart.products', 'contains', '99' ) );
+cf_test_assert( 'not_contains inverts contains', true === $cf_c_eval( 'geo.city', 'not_contains', 'New York' ) && false === $cf_c_eval( 'geo.city', 'not_contains', 'angeles' ) );
+cf_test_assert( 'starts_with matches a prefix', true === $cf_c_eval( 'request.utm_source', 'starts_with', 'news' ) && false === $cf_c_eval( 'request.utm_source', 'starts_with', 'xyz' ) );
+cf_test_assert( 'ends_with matches a suffix', true === $cf_c_eval( 'request.referrer_host', 'ends_with', '.com' ) && false === $cf_c_eval( 'request.referrer_host', 'ends_with', '.org' ) );
+cf_test_assert( 'gt compares greater than', true === $cf_c_eval( 'cart.subtotal', 'gt', 100 ) && false === $cf_c_eval( 'cart.subtotal', 'gt', 150 ) );
+cf_test_assert( 'gte compares greater or equal', true === $cf_c_eval( 'cart.subtotal', 'gte', 150 ) && false === $cf_c_eval( 'cart.subtotal', 'gte', 151 ) );
+cf_test_assert( 'lt compares less than', true === $cf_c_eval( 'cart.subtotal', 'lt', 200 ) && false === $cf_c_eval( 'cart.subtotal', 'lt', 150 ) );
+cf_test_assert( 'lte compares less or equal', true === $cf_c_eval( 'cart.subtotal', 'lte', 150 ) && false === $cf_c_eval( 'cart.subtotal', 'lte', 149 ) );
+cf_test_assert( 'between matches inside a list of bounds', true === $cf_c_eval( 'cart.subtotal', 'between', array( 100, 200 ) ) && false === $cf_c_eval( 'cart.subtotal', 'between', array( 151, 200 ) ) );
+cf_test_assert( 'between accepts a comma-separated string of bounds', true === $cf_c_eval( 'cart.subtotal', 'between', '100, 200' ) && false === $cf_c_eval( 'cart.subtotal', 'between', '200, 300' ) );
+cf_test_assert( 'exists is true for a present value', true === $cf_c_eval( 'cart.products', 'exists' ) && false === $cf_c_eval( 'data.missing', 'exists' ) );
+cf_test_assert( 'empty is true for a missing or blank value', true === $cf_c_eval( 'data.missing', 'empty' ) && true === $cf_c_eval( 'data.blank', 'empty' ) && false === $cf_c_eval( 'data.plan', 'empty' ) );
+cf_test_assert( 'an unknown operator does not match', false === $cf_c_eval( 'cart.subtotal', 'bogus', 100 ) );
+
+// Type coercion: zero, the string "0", empty strings, null and booleans.
+cf_test_assert( 'number 0 and string "0" compare equal with is', true === Checkflow_Conditions::compare( 0, 'is', '0' ) && true === Checkflow_Conditions::compare( '0', 'is', 0 ) );
+cf_test_assert( 'zero is not equal to an empty string with is', false === Checkflow_Conditions::compare( 0, 'is', '' ) );
+cf_test_assert( 'a missing value compares equal to an empty string with is', true === Checkflow_Conditions::compare( null, 'is', '' ) );
+cf_test_assert( 'booleans coerce to 1 and 0 for is', true === Checkflow_Conditions::compare( false, 'is', '0' ) && true === Checkflow_Conditions::compare( true, 'is', 1 ) );
+cf_test_assert( 'numeric strings compare as numbers', true === Checkflow_Conditions::compare( '10', 'gte', 10 ) && false === Checkflow_Conditions::compare( 'abc', 'gt', 0 ) );
+cf_test_assert( 'empty treats 0 and an empty string as empty but keeps string "0"', true === Checkflow_Conditions::compare( 0, 'empty', '' ) && true === Checkflow_Conditions::compare( '', 'empty', '' ) && false === Checkflow_Conditions::compare( '0', 'empty', '' ) );
+cf_test_assert( 'exists accepts zero and string "0" but not null or an empty array', true === Checkflow_Conditions::compare( 0, 'exists', '' ) && true === Checkflow_Conditions::compare( '0', 'exists', '' ) && false === Checkflow_Conditions::compare( null, 'exists', '' ) && false === Checkflow_Conditions::compare( array(), 'exists', '' ) );
+cf_test_assert( 'array sources do not raise conversions in text or number operators', false === Checkflow_Conditions::compare( array( 'a' ), 'starts_with', 'a' ) && false === Checkflow_Conditions::compare( array( 'a' ), 'ends_with', 'a' ) && false === Checkflow_Conditions::compare( array( 1 ), 'gt', 0 ) );
+
+// Nested groups, combined groups, empty groups and malformed shapes.
+$cf_c_true  = $cf_c_rule( 'cart.items_count', 'is', 2 );
+$cf_c_false = $cf_c_rule( 'cart.items_count', 'is', 9 );
+cf_test_assert( 'all requires every rule', true === Checkflow_Conditions::evaluate( array( 'all' => array( $cf_c_true, $cf_c_true ) ), $cf_c_ctx_test ) && false === Checkflow_Conditions::evaluate( array( 'all' => array( $cf_c_true, $cf_c_false ) ), $cf_c_ctx_test ) );
+cf_test_assert( 'any needs one matching rule', true === Checkflow_Conditions::evaluate( array( 'any' => array( $cf_c_false, $cf_c_true ) ), $cf_c_ctx_test ) && false === Checkflow_Conditions::evaluate( array( 'any' => array( $cf_c_false ) ), $cf_c_ctx_test ) );
+cf_test_assert( 'none rejects a matching rule', true === Checkflow_Conditions::evaluate( array( 'none' => array( $cf_c_false ) ), $cf_c_ctx_test ) && false === Checkflow_Conditions::evaluate( array( 'none' => array( $cf_c_true ) ), $cf_c_ctx_test ) );
+cf_test_assert( 'all, any and none nest inside each other', true === Checkflow_Conditions::evaluate( array( 'all' => array( array( 'any' => array( $cf_c_false, $cf_c_true ) ), array( 'none' => array( $cf_c_false ) ) ) ), $cf_c_ctx_test ) );
+cf_test_assert( 'every group present must pass', false === Checkflow_Conditions::evaluate( array( 'all' => array( $cf_c_true ), 'any' => array( $cf_c_false ) ), $cf_c_ctx_test ) && true === Checkflow_Conditions::evaluate( array( 'all' => array( $cf_c_true ), 'any' => array( $cf_c_true ) ), $cf_c_ctx_test ) );
+cf_test_assert( 'empty rule sets match and an empty any group does not', true === Checkflow_Conditions::evaluate( array(), $cf_c_ctx_test ) && true === Checkflow_Conditions::evaluate( null, $cf_c_ctx_test ) && true === Checkflow_Conditions::evaluate( '', $cf_c_ctx_test ) && true === Checkflow_Conditions::evaluate( array( 'all' => array() ), $cf_c_ctx_test ) && false === Checkflow_Conditions::evaluate( array( 'any' => array() ), $cf_c_ctx_test ) && true === Checkflow_Conditions::evaluate( array( 'none' => array() ), $cf_c_ctx_test ) );
+cf_test_assert( 'a list of rules is matched with all semantics', true === Checkflow_Conditions::evaluate( array( $cf_c_true, $cf_c_true ), $cf_c_ctx_test ) && false === Checkflow_Conditions::evaluate( array( $cf_c_true, $cf_c_false ), $cf_c_ctx_test ) );
+cf_test_assert( 'malformed rules do not match everyone', false === Checkflow_Conditions::evaluate( '{oops', $cf_c_ctx_test ) && false === Checkflow_Conditions::evaluate( array( 'all' => 'bad' ), $cf_c_ctx_test ) && false === Checkflow_Conditions::evaluate( array( 'all' => array( 'bad' ) ), $cf_c_ctx_test ) );
+
+// Depth guard: six nested groups match, a seventh stops at the guard.
+$cf_c_nested = function ( $levels ) use ( $cf_c_true ) {
+	$rules = $cf_c_true;
+	for ( $i = 0; $i < $levels; $i++ ) {
+		$rules = array( 'all' => array( $rules ) );
+	}
+	return $rules;
+};
+cf_test_assert( 'six nested rule groups still evaluate', true === Checkflow_Conditions::evaluate( $cf_c_nested( 6 ), $cf_c_ctx_test ) );
+cf_test_assert( 'a seventh nested rule group stops at the depth guard', false === Checkflow_Conditions::evaluate( $cf_c_nested( 7 ), $cf_c_ctx_test ) );
+cf_test_eq( 'the depth guard is six levels', Checkflow_Conditions::MAX_DEPTH, 6 );
+
+// Missing data and path lookup.
+cf_test_assert( 'a missing source exists is false and empty is true', false === $cf_c_eval( 'cart.missing', 'exists' ) && true === $cf_c_eval( 'cart.missing', 'empty' ) && true === $cf_c_eval( 'cart.missing', 'is_not', 'x' ) );
+cf_test_assert( 'a missing nested path is null', null === Checkflow_Conditions::value( 'geo.missing.deep', $cf_c_ctx_test ) && null === Checkflow_Conditions::value( '', $cf_c_ctx_test ) );
+cf_test_assert( 'a literal dotted key wins over a nested path', 'direct' === Checkflow_Conditions::value( 'a.b', array( 'a.b' => 'direct', 'a' => array( 'b' => 'nested' ) ) ) && 'nested' === Checkflow_Conditions::value( 'a.b', array( 'a' => array( 'b' => 'nested' ) ) ) );
+
+// Segments: existing match, missing segment is false for is and true for
+// is_not (deleting a segment makes is_not match everyone, flagged by the editor).
+cf_test_assert( 'a segment rule matches when its rules match', true === $cf_c_eval( 'segment.vip', 'is' ) && false === $cf_c_eval( 'segment.vip', 'is_not' ) );
+cf_test_assert( 'is on a deleted segment matches nothing', false === $cf_c_eval( 'segment.gone', 'is' ) && false === $cf_c_eval( 'segment.gone', 'in', array( 'yes' ) ) );
+cf_test_assert( 'is_not on a deleted segment matches everyone', true === $cf_c_eval( 'segment.gone', 'is_not' ) );
+cf_test_assert( 'a deleted segment does not match directly', false === Checkflow_Segments::matches( 'gone', $cf_c_ctx_test ) );
+$cf_c_scan = new ReflectionMethod( 'Checkflow_Segments', 'scan_is_not_references' );
+$cf_c_scan->setAccessible( true );
+$cf_c_usage = array();
+$cf_c_scan->invokeArgs( null, array( &$cf_c_usage, array( 'all' => array( array( 'source' => 'segment.gone', 'operator' => 'is_not' ) ) ), 'Funnel · Step', 'conditions', array( 'vip' => true ), null, '' ) );
+$cf_c_flagged = array_keys( $cf_c_usage );
+cf_test_assert( 'an is_not rule naming a missing segment is flagged', 1 === count( $cf_c_flagged ) && false !== strpos( $cf_c_flagged[0], 'segment.gone' ) && false !== strpos( $cf_c_flagged[0], 'Funnel · Step' ), wp_json_encode( $cf_c_flagged ) );
+
+// Validation and builder parsing.
+cf_test_assert( 'validate accepts a normal rule set', true === Checkflow_Conditions::validate( array( 'all' => array( array( 'source' => 'cart.subtotal', 'operator' => 'gte', 'value' => 100 ) ) ) ) );
+cf_test_assert( 'validate accepts an empty rule set', true === Checkflow_Conditions::validate( array() ) );
+cf_test_assert( 'validate rejects rules that are not an array', is_wp_error( Checkflow_Conditions::validate( 'oops' ) ) );
+cf_test_assert( 'validate rejects a group that is not a list', is_wp_error( Checkflow_Conditions::validate( array( 'all' => 'bad' ) ) ) );
+cf_test_assert( 'validate rejects a scalar rule in a group', is_wp_error( Checkflow_Conditions::validate( array( 'all' => array( 'bad' ) ) ) ) );
+cf_test_assert( 'validate rejects a rule without an operator', is_wp_error( Checkflow_Conditions::validate( array( array( 'source' => 'cart.total' ) ) ) ) );
+cf_test_assert( 'validate rejects an unknown operator', is_wp_error( Checkflow_Conditions::validate( array( 'all' => array( array( 'source' => 'cart.total', 'operator' => 'bogus' ) ) ) ) ) );
+cf_test_assert( 'validate accepts between with two comma values', true === Checkflow_Conditions::validate( array( 'all' => array( array( 'source' => 'cart.total', 'operator' => 'between', 'value' => '10, 20' ) ) ) ) );
+cf_test_assert( 'validate rejects between with one value', is_wp_error( Checkflow_Conditions::validate( array( 'all' => array( array( 'source' => 'cart.total', 'operator' => 'between', 'value' => '10' ) ) ) ) ) );
+cf_test_assert( 'validate accepts an in list value', true === Checkflow_Conditions::validate( array( 'all' => array( array( 'source' => 'geo.country', 'operator' => 'in', 'value' => array( 'US', 'CA' ) ) ) ) ) );
+
+$cf_c_parse_item = new ReflectionMethod( 'Checkflow_Admin', 'parse_rule_from_item' );
+$cf_c_parse_item->setAccessible( true );
+$cf_c_between_row = $cf_c_parse_item->invoke( null, array( 'source' => 'cart.subtotal', 'operator' => 'between', 'value' => '100, 200' ) );
+cf_test_assert( 'a between builder row stores both bounds as a list', isset( $cf_c_between_row['value'] ) && array( '100', '200' ) === $cf_c_between_row['value'], wp_json_encode( $cf_c_between_row ) );
+cf_test_assert( 'a saved between builder rule matches inside and outside its bounds', true === Checkflow_Conditions::evaluate( array( 'all' => array( $cf_c_between_row ) ), $cf_c_ctx_test ) && false === Checkflow_Conditions::evaluate( array( 'all' => array( $cf_c_parse_item->invoke( null, array( 'source' => 'cart.subtotal', 'operator' => 'between', 'value' => '200, 300' ) ) ) ), $cf_c_ctx_test ) );
+
+$cf_c_parse_step = new ReflectionMethod( 'Checkflow_Admin', 'parse_step_conditions' );
+$cf_c_parse_step->setAccessible( true );
+$cf_c_parse_errors = array();
+$cf_c_parse_step->invokeArgs( null, array( array( 'conditions' => '{oops' ), &$cf_c_parse_errors ) );
+cf_test_assert( 'invalid JSON in the step conditions box is reported', 1 === count( $cf_c_parse_errors ) && false !== strpos( $cf_c_parse_errors[0], 'Invalid JSON in conditions.' ), wp_json_encode( $cf_c_parse_errors ) );
+
+// Editor rule tester and runtime evaluator parity through the AJAX handler.
+$cf_c_call_test_rule = function ( $rules_json, $nonce ) {
+	$previous_post   = $_POST;
+	$previous_req    = $_REQUEST;
+	$previous_method = isset( $_SERVER['REQUEST_METHOD'] ) ? $_SERVER['REQUEST_METHOD'] : 'GET';
+	$_SERVER['REQUEST_METHOD'] = 'POST';
+	$_POST = array(
+		'action' => 'checkflow_test_rule',
+		'nonce'  => $nonce,
+		'rules'  => $rules_json,
+	);
+	$_REQUEST = $_POST;
+	add_filter( 'wp_doing_ajax', '__return_true' );
+	$throw_handler = function () {
+		return function ( $message = '', $title = '', $args = array() ) {
+			throw new Cf_Test_Die( is_wp_error( $message ) ? $message->get_error_message() : wp_strip_all_tags( (string) $message ) );
+		};
+	};
+	add_filter( 'wp_die_ajax_handler', $throw_handler );
+	add_filter( 'wp_die_handler', $throw_handler );
+	ob_start();
+	try {
+		Checkflow_Admin::test_rule();
+	} catch ( Cf_Test_Die $die ) {
+		$die->getMessage();
+	}
+	$output = (string) ob_get_clean();
+	remove_filter( 'wp_doing_ajax', '__return_true' );
+	remove_filter( 'wp_die_ajax_handler', $throw_handler );
+	remove_filter( 'wp_die_handler', $throw_handler );
+	$_POST = $previous_post;
+	$_REQUEST = $previous_req;
+	$_SERVER['REQUEST_METHOD'] = $previous_method;
+	status_header( 200 );
+	return json_decode( $output, true );
+};
+wp_set_current_user( 0 );
+$cf_c_nonce0 = wp_create_nonce( 'checkflow_test_rule' );
+$cf_c_denied = $cf_c_call_test_rule( wp_json_encode( array( 'all' => array( $cf_c_true ) ) ), $cf_c_nonce0 );
+cf_test_assert( 'the rule tester refuses a user without manage_woocommerce', is_array( $cf_c_denied ) && empty( $cf_c_denied['success'] ) && false !== strpos( (string) $cf_c_denied['data']['message'], 'not allowed' ), wp_json_encode( $cf_c_denied ) );
+wp_set_current_user( 1 );
+$cf_c_nonce = wp_create_nonce( 'checkflow_test_rule' );
+$cf_c_bad_nonce = $cf_c_call_test_rule( wp_json_encode( array( 'all' => array( $cf_c_true ) ) ), 'not-a-nonce' );
+cf_test_assert( 'the rule tester rejects a bad nonce', is_array( $cf_c_bad_nonce ) && empty( $cf_c_bad_nonce['success'] ) && false !== strpos( (string) $cf_c_bad_nonce['data']['message'], 'expired' ), wp_json_encode( $cf_c_bad_nonce ) );
+$cf_c_empty_rules = $cf_c_call_test_rule( '', $cf_c_nonce );
+cf_test_assert( 'the rule tester asks for a rule first', is_array( $cf_c_empty_rules ) && empty( $cf_c_empty_rules['success'] ) && false !== strpos( (string) $cf_c_empty_rules['data']['message'], 'Add a rule first' ), wp_json_encode( $cf_c_empty_rules ) );
+$cf_c_bad_json = $cf_c_call_test_rule( '{oops', $cf_c_nonce );
+cf_test_assert( 'the rule tester reports invalid JSON', is_array( $cf_c_bad_json ) && empty( $cf_c_bad_json['success'] ) && false !== strpos( (string) $cf_c_bad_json['data']['message'], 'not valid JSON' ), wp_json_encode( $cf_c_bad_json ) );
+$cf_c_bad_op = $cf_c_call_test_rule( wp_json_encode( array( 'all' => array( array( 'source' => 'cart.items_count', 'operator' => 'bogus', 'value' => '1' ) ) ) ), $cf_c_nonce );
+cf_test_assert( 'the rule tester rejects an unknown operator', is_array( $cf_c_bad_op ) && empty( $cf_c_bad_op['success'] ) && false !== strpos( (string) $cf_c_bad_op['data']['message'], 'Unknown rule operator' ), wp_json_encode( $cf_c_bad_op ) );
+$cf_c_bad_between = $cf_c_call_test_rule( wp_json_encode( array( 'all' => array( array( 'source' => 'cart.subtotal', 'operator' => 'between', 'value' => '10' ) ) ) ), $cf_c_nonce );
+cf_test_assert( 'the rule tester rejects between with one value', is_array( $cf_c_bad_between ) && empty( $cf_c_bad_between['success'] ) && false !== strpos( (string) $cf_c_bad_between['data']['message'], 'two values' ), wp_json_encode( $cf_c_bad_between ) );
+
+$cf_c_device    = (string) $cf_c_ctx['request']['device'];
+$cf_c_match     = array( 'all' => array( array( 'source' => 'request.device', 'operator' => 'is', 'value' => $cf_c_device ) ) );
+$cf_c_miss      = array( 'all' => array( array( 'source' => 'request.device', 'operator' => 'is', 'value' => 'device-that-never-exists' ) ) );
+$cf_c_match_out = $cf_c_call_test_rule( wp_json_encode( $cf_c_match ), $cf_c_nonce );
+$cf_c_miss_out  = $cf_c_call_test_rule( wp_json_encode( $cf_c_miss ), $cf_c_nonce );
+cf_test_assert( 'the rule tester accepts the nonce field the editor sends and reports a match', is_array( $cf_c_match_out ) && ! empty( $cf_c_match_out['success'] ) && true === $cf_c_match_out['data']['matched'], wp_json_encode( $cf_c_match_out ) );
+cf_test_assert( 'the rule tester reports a non-match', is_array( $cf_c_miss_out ) && ! empty( $cf_c_miss_out['success'] ) && false === $cf_c_miss_out['data']['matched'], wp_json_encode( $cf_c_miss_out ) );
+cf_test_eq( 'the rule tester returns the runtime value of the source', isset( $cf_c_match_out['data']['values']['request.device'] ) ? $cf_c_match_out['data']['values']['request.device'] : null, $cf_c_device );
+cf_test_assert( 'the rule tester and runtime evaluator agree on the same rules', Checkflow_Conditions::evaluate( $cf_c_match, $cf_c_ctx ) === $cf_c_match_out['data']['matched'] && Checkflow_Conditions::evaluate( $cf_c_miss, $cf_c_ctx ) === $cf_c_miss_out['data']['matched'] );
+wp_set_current_user( 0 );
+
+// ---------------------------------------------------------------------------
 // Output.
 // ---------------------------------------------------------------------------
 $results = $GLOBALS['cf_test_results'];

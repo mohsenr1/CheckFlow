@@ -2930,3 +2930,52 @@ refuses a missing step, a page-assigned step on its own page and a native
 checkout order POST, renders a step handoff POST, blocks the Store API
 checkout POST while previewing, and leaves plain requests and non-preview
 requests alone.
+
+## 85. 0.10.122 — P1.5 `Checkflow_Conditions` audit
+
+Harness §85 covers every source, every operator, nested groups, the depth
+guard, missing data, type coercion, invalid JSON, deleted segments and the
+parity between the editor rule tester and the runtime.
+
+### Defects fixed
+
+* **D20 — customer rules read a missing path.** In `context()` the local
+  `$customer` array was overwritten by `WC()->customer`, an object, so every
+  `customer.*` source (`logged_in`, `role`, `phone_verified`, `orders_count`,
+  `email_domain`) resolved to null whenever WooCommerce had loaded a
+  customer. The WooCommerce customer is now read through its own
+  `$wc_customer` variable for the geo values.
+* **D21 — the editor rule tester always said the page expired.**
+  `admin.js` sends the nonce in the `nonce` field, but `test_rule()` called
+  `check_ajax_referer( 'checkflow_test_rule', false, false )`, which reads
+  `_ajax_nonce` or `_wpnonce` only. The handler now reads `nonce`.
+* **D22 — `between` from the builder compared single characters.** A
+  builder row stored the value string (`100, 200`), and `compare()` read
+  `$expected[0]` and `$expected[1]` (the characters `1` and `0`). The builder
+  parser now stores both bounds as a list, `compare()` also accepts a comma
+  string for stored rules, the classic checkout JS mirrors this, and the
+  value placeholder reads “Min, Max” for `between`.
+* **D23 — malformed and combined rule sets.** An `all`/`any`/`none` group
+  whose value was not a list, a scalar rule in a group, or a non-empty
+  string rule all matched everyone instead of failing. Only the first group
+  present was evaluated, so `all` plus `any` silently ignored `any`. Every
+  group present must now pass, and malformed shapes evaluate false; `null`,
+  `''` and `[]` still mean “no rules”.
+* **D24 — validation gaps.** `validate()` now rejects a non-list group, a
+  scalar rule, a list item that is not an object, an unknown operator, and
+  a `between` rule that does not give two values (a comma string or a two
+  item list).
+
+### Checked
+
+`php -l` is clean on the changed PHP files, `node --check` is clean on
+`admin.js` and `checkflow.js`, `languages/checkflow.pot` is regenerated, and
+the harness proves each static source resolves in the runtime context (with
+`customer.logged_in` matching the session), every operator matches and
+rejects its case, zero/`"0"`/empty-string coercion, nested `all`/`any`/`none`
+and combined groups, malformed rules and invalid JSON, the six-level depth
+guard, missing paths and dotted-key precedence, deleted segment behavior
+(`is` false, `is_not` true and flagged), builder `between` parsing, and the
+rule tester's permission, nonce, empty, invalid JSON, unknown operator,
+between, match, non-match and value responses with the runtime evaluator
+returning the same answer.

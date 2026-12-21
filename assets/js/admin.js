@@ -389,12 +389,13 @@
 		}
 
 		var multiple = 'in' === operatorValue || 'not_in' === operatorValue;
+		var bounds = 'between' === operatorValue;
 		var current = wrap.querySelector( '[data-condition-value]' );
 		var value = current ? current.value : '';
 		var keepText = multiple || ! options || ! Object.keys( options ).length;
 
 		if ( keepText && current && 'INPUT' === current.tagName ) {
-			current.placeholder = multiple ? 'Value 1, Value 2' : 'Value';
+			current.placeholder = multiple ? 'Value 1, Value 2' : ( bounds ? 'Min, Max' : 'Value' );
 			updateSummary( row );
 			return;
 		}
@@ -411,7 +412,7 @@
 		control.className = keepText ? '' : 'checkflow-condition__value-select';
 		if ( keepText ) {
 			control.type = 'text';
-			control.placeholder = multiple ? 'Value 1, Value 2' : 'Value';
+			control.placeholder = multiple ? 'Value 1, Value 2' : ( bounds ? 'Min, Max' : 'Value' );
 			control.value = value;
 		} else {
 			var blank = document.createElement( 'option' );
