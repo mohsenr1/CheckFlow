@@ -3,7 +3,7 @@ Contributors: virtualwave
 Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
-Stable tag: 0.10.122
+Stable tag: 0.10.126
 Requires PHP: 7.4
 License: GPLv2 or later
 
@@ -72,6 +72,28 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.126 =
+* Fix: the `empty` rule now treats `false` and a float `0.0` as empty, matching zero and an empty string, so a zero cart subtotal or total matches “is empty”.
+* Fix: rule validation now rejects a rule that has an operator or value but no source.
+* Test: the conditions harness now checks every static source evaluates to its value, list operators, empty-needle text checks, bounds, malformed nested groups, segment cycles, deleted segment operators, missing-source validation, oversized rule tester input and nested-group tester parity.
+
+= 0.10.125 =
+* Fix: the canonical redirect guard now keeps a funnel or step query var whose value is `0`.
+* Test: the router harness now checks rewrite rule matching, zero query vars, non-commerce steps, variant URLs, page-assigned override steps, REST/admin/AJAX/cron bypass, native cart takeover and cart update POSTs, native checkout self-redirect prevention, `wc-ajax` checkout POSTs and unknown step handoffs.
+
+= 0.10.124 =
+* Fix: a required checkbox now has the required attribute, and a required select starts on its empty choice instead of silently selecting the first option.
+* Fix: a GET step button now carries cf_from like a POST button, so the receiving step remembers the data and runs branches; GET forms on plain permalinks keep the funnel and step query args.
+* Fix: an explicit-target `[checkflow_button step="…"]` marks the current step as the data source instead of the target step.
+* Fix: a field's `show_if` rule now resolves `field.name`, `data.name` and plain field names against the submitted values on the server, so a visible field is not rendered hidden.
+* Feature: step form and button handoffs now carry a per-render token and nonce, a honeypot field, server-side required and type checks, a duplicate-submit window and an error state that returns to the form with the entered values and per-field messages.
+* Test: the form layer now has harness checks for render escaping, required controls, tokens and nonces, prefill and defaults, show_if visibility, button navigation, validation messages, error flash, spam rejection and duplicate handoffs.
+
+= 0.10.123 =
+* Fix: prefilled values from a query, POST or cookie now keep a literal backslash instead of losing it to a second unslash.
+* Fix: when a step is submitted again, its captured data becomes the newest session bucket, so rules and prefill read the latest answer when two steps share a field key.
+* Test: the capture layer now has harness checks for sanitization caps, GET and POST carry-over, session buckets and expiry, prefill rules and values, token lookup and the 40-row prefill cap.
 
 = 0.10.122 =
 * Fix: customer rules (logged in, role, phone verified, order count, email domain) now read the customer values instead of a missing path on the WooCommerce customer object.

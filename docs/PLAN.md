@@ -2979,3 +2979,145 @@ guard, missing paths and dotted-key precedence, deleted segment behavior
 rule tester's permission, nonce, empty, invalid JSON, unknown operator,
 between, match, non-match and value responses with the runtime evaluator
 returning the same answer.
+
+## 86. 0.10.123 — P1.6 `Checkflow_Capture` audit
+
+Harness §86 covers sanitization, GET/POST carry-over, session buckets, expiry,
+prefill rules and values, tokens and the prefill cap.
+
+### Defects fixed
+
+* **D25 — prefill removed a literal backslash.** `lookup()` unslashed a raw
+  GET/POST/cookie value, then `clean_value()` unslashed it again, and a
+  session value was unslashed even though it was already clean. WordPress
+  slashes are now removed once in `sanitize()` at depth 0 and raw request
+  values in `lookup()`; `clean_value()` only sanitizes. Stored session
+  values keep their backslashes.
+* **D26 — a revisited step stayed in its old session position.** PHP keeps
+  an existing array key in place when it is overwritten, so re-submitting an
+  earlier step left an older step bucket as the newest source for rules and
+  prefill. `remember()` now removes the key before setting it, so update
+  order is the bucket order and the last 12 buckets stay the most recent.
+
+### Checked
+
+`php -l` is clean on the changed PHP file, `languages/checkflow.pot` is
+regenerated, and the harness proves HTML tags are stripped, newlines and
+booleans are handled, keys are cleaned, nesting and value length and key
+count are capped, WordPress slashes are removed once, `request_data()` reads
+GET on GET and POST on POST and drops control parameters, `remember()`
+ignores empty keys and data, 13 buckets trim to 12 and a revisited bucket
+becomes the newest, `session_data()` skips a non-array bucket, prefill
+resolves query, POST, cookie and current-step and older-step session values
+with the newest bucket winning, duplicate targets fill once, empty and
+missing values are skipped, an unknown source falls back to query, an HTML
+value never reaches prefill with tags, arrays are joined and cleaned, the
+40-row cap holds, `value_for()` matches all selector shapes, and
+`string_for_token()` reads dot paths, literal dotted keys, arrays, missing
+and object values.
+
+## 87. 0.10.124 — P1.7 `Checkflow_Forms` audit
+
+Harness §87 covers form rendering, required controls, handoff tokens and
+nonces, prefill and defaults, server-side show_if visibility, button
+navigation, validation and error states, spam and duplicate guards.
+
+### Defects fixed
+
+* **D27 — required controls did not enforce a choice.** A required checkbox
+  had no `required` attribute, and a required select showed no empty choice,
+  so the browser submitted its first option. Both controls now enforce the
+  requirement.
+* **D28 — GET and explicit-target buttons lost their source step.** The
+  browser navigation helper added `cf_from` only for POST, so a GET button
+  handoff captured nothing and ran no branch. A GET form also replaces the
+  action URL's query string, which lost `cf_funnel`/`cf_step` on plain
+  permalinks; the form now repeats the route args as hidden inputs. An
+  explicit-target `[checkflow_button step="…"]` now marks the current step
+  as the data source instead of the target.
+* **D29 — handoffs had no nonce, spam, duplicate or server validation.**
+  Every rendered form and button now carries a fresh token and nonce; the
+  receiving step verifies them, drops a filled honeypot silently, ignores
+  the same token and data within 60 seconds, and validates required fields,
+  email, URL, number, date and option values. An invalid submission returns
+to the source step with a one-time flash, escaped values and per-field
+  messages (with `aria-invalid`).
+* **D30 — server-side show_if rules did not see field values.** The renderer
+  evaluated rules without `field.*`, `data.*` or plain field names mapped to
+  submitted data, so a matching field could render hidden. The context now
+  maps all three forms and the same data drives required-field skipping.
+
+### Checked
+
+`php -l` is clean on changed PHP, `node --check` is clean, the `.pot` is
+regenerated, and the harness proves field cleanup and caps, options cap of
+40, show_if operator check, form action/step marker, hidden token and nonce
+verification and rejection for another step or token, required attributes,
+select placeholder, escaping, sanitized query prefill, defaults, visible and
+hidden show_if rows, GET route args, button config and GET/POST button
+markup, explicit-target source, control fields excluded from captured data,
+a valid handoff redirect and single branch email, capture without control
+fields, duplicate rejection, honeypot rejection, bad-nonce error redirect
+and flash, required/type messages, hidden required field skip, visible
+required field error, changed data with the same token running again, and
+the error flash shown once.
+
+## 88. 0.10.125 — P1.4 `Checkflow_Router` follow-up
+
+Harness §84 is extended with the remaining normal and failure paths for the
+router: rewrite pattern matching, zero query vars, non-commerce steps, variant
+URLs, page-assigned override steps, REST/admin bypass, native cart takeover,
+self-redirect prevention and WooCommerce checkout POST markers.
+
+### Defect fixed
+
+* **D31 — canonical redirect guard ignored a `0` query var.**
+  `Checkflow_Router::canonical()` tested the query vars for truthiness, so a
+  funnel slug or step key of `0` was treated as absent and a canonical
+  redirect could strip it. The guard now compares scalar values with the
+  empty string, so `cf_funnel=0` and `cf_step=0` keep the request URL.
+
+### Checked
+
+`php -l` is clean on changed PHP, `node --check` is clean, the `.pot` is
+regenerated, and the harness proves existing query vars are kept while the
+funnel and step vars are added, both pretty rule patterns match their paths
+and reject a deeper path, canonical redirects stop for `cf_funnel`/`cf_step`
+including `0`, the cart forward is a 301, non-commerce steps and variant URLs
+do not forward, a page-assigned override step does not forward, an admin,
+AJAX, cron or REST context is bypassed while a shopper request is not, the
+native cart page renders in place and keeps a cart update POST, the native
+checkout does not forward to itself, `wc-ajax` checkout POSTs and unknown
+step handoffs stay on their page, and the preview guards and plain request
+paths still pass.
+
+## 89. 0.10.126 — P1.5 `Checkflow_Conditions` follow-up
+
+Harness §85 is extended with every static source evaluated against its own
+value, list and bounds operator edges, malformed nested groups, segment
+cycles, more deleted-segment operators, missing-source validation and rule
+tester parity for nested groups and oversized input.
+
+### Defects fixed
+
+* **D32 — `empty` ignored `false` and a float zero.** `compare()` treated an
+  integer `0` as empty but not `false` or `0.0`, even though `is` coercing
+  booleans and numeric values treats them alike. An empty cart subtotal or
+  total, stored as float `0.0`, did not match “is empty”. Both values now
+  count as empty; the string `"0"` still does not.
+* **D33 — validation accepted a rule without a source.** A rule with an
+  `operator` or `value` key but no `source` was accepted by `validate()` and
+  then evaluated false. It is now rejected with “A rule needs a source.”
+
+### Checked
+
+`php -l` is clean on changed PHP, `node --check` is clean, the `.pot` is
+regenerated, and the harness proves every operator matches and rejects,
+list sources work with `is_not`, `in`, `not_in` and `not_contains`,
+empty-needle `starts_with`/`ends_with`, inclusive and reversed `between`
+bounds, empty array and null text coercion, `false`/`0.0` as empty while
+true is not, malformed `any`/`none` children fail, six levels pass and a
+seventh fails, a segment cycle stops at the guard, deleted segment behavior
+for `is`, `is_not`, `not_in` and `contains`, missing/empty segment ids,
+missing-source validation, oversized rule tester input, and nested `any`/
+`none` parity between the editor tester and the runtime.

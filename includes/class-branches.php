@@ -169,7 +169,18 @@ class Checkflow_Branches {
 			return;
 		}
 
-		$data = Checkflow_Capture::request_data();
+		$data  = Checkflow_Capture::request_data();
+		$check = Checkflow_Forms::check_incoming( $source, $data );
+		if ( 'spam' === $check['status'] || 'duplicate' === $check['status'] ) {
+			return;
+		}
+		if ( 'error' === $check['status'] ) {
+			Checkflow_Forms::flash_error( $source, $data, $check['errors'] );
+			nocache_headers();
+			wp_safe_redirect( $source->url(), 303 );
+			exit;
+		}
+		Checkflow_Forms::mark_incoming( $source, $data, isset( $check['signature'] ) ? $check['signature'] : '' );
 		Checkflow_Capture::remember( $source->key, $data );
 
 		$branch = self::match( self::branches( $source ), $data, $source );

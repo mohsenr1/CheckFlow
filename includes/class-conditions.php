@@ -149,7 +149,7 @@ class Checkflow_Conditions {
 			case 'exists':
 				return null !== $actual && '' !== $actual && array() !== $actual;
 			case 'empty':
-				return null === $actual || '' === $actual || array() === $actual || 0 === $actual;
+				return null === $actual || '' === $actual || array() === $actual || 0 === $actual || 0.0 === $actual || false === $actual;
 			case 'is':
 				if ( $is_array_actual ) {
 					return in_array( self::scalar( $expected ), array_map( array( __CLASS__, 'scalar' ), $actual ), true );
@@ -593,6 +593,9 @@ class Checkflow_Conditions {
 					return $valid;
 				}
 			}
+		}
+		if ( ! array_key_exists( 'source', $rules ) && ( array_key_exists( 'operator', $rules ) || array_key_exists( 'value', $rules ) ) ) {
+			return new WP_Error( 'checkflow_rules', __( 'A rule needs a source.', 'checkflow' ) );
 		}
 		if ( isset( $rules['source'] ) && ! isset( $rules['operator'] ) ) {
 			return new WP_Error( 'checkflow_rules', __( 'A rule with a source needs an operator.', 'checkflow' ) );

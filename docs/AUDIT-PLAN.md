@@ -13,11 +13,12 @@ Status (updated 2026-12-20, P0 close-out):
 - **P0.1 and P0.2 are done.** `http://test-84.local` answered HTTP 200 and
   `bash bin/run-tests.sh http://test-84.local` reported **715 passed, 0
   failed**, plus 9 flow text, 5 layout, 15 links and 3 touch checks. Exit 0.
-- **P1.1–P1.5 are done in 0.10.119–0.10.122** (schema, repository/models,
-  resolver, router, conditions; defects D17–D24 fixed). **D6–D9 are fixed
-  in 0.10.120** (recovery erasure by phone, order-meta decision, unused
-  capability removed, settings unknown-key test). Harness: 836 passed, 0
-  failed. P1.6 is the next open microtask.
+- **P1.1–P1.7 are done in 0.10.119–0.10.126** (schema, repository/models,
+  resolver, router, conditions, capture, forms; defects D17–D33 fixed,
+  including the P1.4 router and P1.5 conditions follow-ups in 0.10.125–
+  0.10.126). **D6–D9 are fixed in 0.10.120** (recovery erasure by phone,
+  order-meta decision, unused capability removed, settings unknown-key
+  test). Harness: 979 passed, 0 failed. P1.8 is the next open microtask.
 - P0.3 had nothing to fix.
 - **P0.4, P0.5 and P0.6 are done** (below): the class and screen map, the
   route table and the one-command gate in `bin/run-tests.sh`.
@@ -72,7 +73,7 @@ section N. "Uncovered" names the microtask that must add coverage.
 | `Checkflow_Blocks` (`class-blocks.php`) | Checkout and funnel blocks | **Uncovered** — P1.24 |
 | `Checkflow_Branches` (`class-branches.php`) | Branch selection, email/webhook actions, failed-email log | Harness §4, §26e, §26f, §26g, §26h, §29 |
 | `Checkflow_Bumps` (`class-bumps.php`) | Order bumps in the cart | Harness §3 |
-| `Checkflow_Capture` (`class-capture.php`) | Visitor field values across funnel steps | **Uncovered** — P1.6 |
+| `Checkflow_Capture` (`class-capture.php`) | Visitor field values across funnel steps | Harness §86 |
 | `Checkflow_Charging` (`class-charging.php`) | Shared one-click charge registry and settlement | Harness §27b–§27g (gateway flows), §27f fallback |
 | `Checkflow_Commerce` (`class-commerce.php`) | Order revenue, net revenue, repair | **Uncovered** — repair path belongs to P1.20 |
 | `Checkflow_Conditions` (`class-conditions.php`) | Rule engine and evaluation context | Harness §2, §9, §26b, §26c, §85 |
@@ -80,7 +81,7 @@ section N. "Uncovered" names the microtask that must add coverage.
 | `Checkflow_Coupons` (`class-coupons.php`) | Coupon rules on checkout steps | Harness §7 |
 | `Checkflow_Events` (`class-events.php`) | Event writes and reporting window | Harness §1, §9, §10 |
 | `Checkflow_Fields` (`class-fields.php`) | Custom checkout fields, classic and block | Harness §28 |
-| `Checkflow_Forms` (`class-forms.php`) | Form step rendering and submit | **Uncovered** — P1.7 |
+| `Checkflow_Forms` (`class-forms.php`) | Form step rendering and submit | Harness §87 |
 | `Checkflow_Health` (`class-health.php`) | Health checks | Harness §8, §27b (health screen render) |
 | `Checkflow_Invoice` (`class-invoice.php`) | Invoice shortcode, PDF build, access check | Harness §28 (PDF, RTL text, URL); download handler untested |
 | `Checkflow_Models` (`class-models.php`: Funnel, Step, Variant) | Funnel/step/variant data shapes | Harness §7, §26e, §30; hydrate checks in §81 |
@@ -506,6 +507,53 @@ Microtasks:
 - Gate: 836 passed, 0 failed; flow 9/5/15/3; `php -l` and `node --check`
   clean. Version 0.10.122.
 
+### 2026-12-21 — P1.6 Capture (0.10.123)
+
+- **P1.6** `Checkflow_Capture` (§86 in harness): fixed double unslash in
+  prefill (D25) and session bucket recency on an updated step (D26). Tests
+  cover sanitization caps and types, GET/POST carry-over, control parameter
+  filtering, session storage and the 12-bucket limit, prefill sources and
+  fallback, duplicate and missing values, XSS stripping, array joins, the
+  40-row cap, `value_for()` and `string_for_token()`.
+- Gate: 886 passed, 0 failed; flow 9/5/15/3; `php -l` and `node --check`
+  clean. Version 0.10.123.
+
+### 2026-12-21 — P1.7 Forms (0.10.124)
+
+- **P1.7** `Checkflow_Forms` (§87 in harness): fixed required checkbox and
+  select controls (D27), GET handoff and explicit-target button source and
+  route args (D28), added handoff tokens, nonces, honeypot, duplicate window,
+  server validation and the error flash state (D29), and mapped server
+  show_if sources to submitted field data (D30). Tests cover rendering,
+  escaping, required markers, prefill and defaults, show_if visibility,
+  button config and markup, valid handoff, branch email, capture, spam,
+  duplicate and changed-data handoffs, nonce failure, required and type
+  errors and the one-time error state.
+- Gate: 943 passed, 0 failed; flow 9/5/15/3; `php -l` and `node --check`
+  clean. Version 0.10.124.
+
+### 2026-12-21 — P1.4 Router follow-up (0.10.125)
+
+- **P1.4 follow-up** `Checkflow_Router` (§84 extended): fixed D31 so a
+  canonical redirect does not strip `cf_funnel=0` or `cf_step=0`. Added
+  router tests for rewrite pattern matching, zero query vars, non-commerce
+  and variant forwards, page-assigned override steps, admin/REST bypass,
+  native cart takeover and cart update POSTs, native checkout self-redirect
+  prevention, `wc-ajax` checkout POSTs and unknown step handoffs.
+- Gate: 963 passed, 0 failed; flow 9/5/15/3; `php -l` and `node --check`
+  clean. Version 0.10.125.
+
+### 2026-12-21 — P1.5 Conditions follow-up (0.10.126)
+
+- **P1.5 follow-up** `Checkflow_Conditions` (§85 extended): fixed D32 so
+  `empty` treats `false` and float `0.0` as empty, and D33 so validation
+  rejects a rule with an operator or value but no source. Added tests for
+  every static source value, list operators, operator edges, malformed
+  nested groups, segment cycles, deleted segment operators, missing-source
+  validation, oversized rule tester input and nested-group tester parity.
+- Gate: 979 passed, 0 failed; flow 9/5/15/3; `php -l` and `node --check`
+  clean. Version 0.10.126.
+
 ### 2026-12-20 — P0 and the first static pass
 
 - **P0.1** done: `http://test-84.local` returned HTTP 200.
@@ -633,6 +681,27 @@ Microtasks:
 - **D24 (P1.5) Rule validation gaps.** `validate()` now rejects non-list
   groups, scalar rules, unknown operators and a `between` rule without two
   values. Fixed in 0.10.122; §85.
+- **D25 (P1.6) Prefill removed a literal backslash.** GET, POST and cookie
+  values were unslashed twice and session values once. Fixed in 0.10.123;
+  §86.
+- **D26 (P1.6) A revisited step stayed in its old session bucket order.**
+  Rules and prefill could read an older step answer for a shared field key.
+  Fixed in 0.10.123; §86.
+- **D27 (P1.7) Required checkbox and select did not enforce a choice.**
+  Fixed in 0.10.124; §87.
+- **D28 (P1.7) GET buttons and explicit-target buttons lost the source
+  step, and GET forms on plain permalinks lost the route query args.**
+  Fixed in 0.10.124; §87.
+- **D29 (P1.7) Form handoffs had no nonce, spam, duplicate or server-side
+  validation and no error state.** Fixed in 0.10.124; §87.
+- **D30 (P1.7) Server show_if evaluation did not map field/data sources to
+  submitted values.** Fixed in 0.10.124; §87.
+- **D31 (P1.4 follow-up) Canonical redirect guard ignored a `0` funnel or
+  step query var.** Fixed in 0.10.125; §84.
+- **D32 (P1.5 follow-up) `empty` ignored `false` and float `0.0`.**
+  Fixed in 0.10.126; §85.
+- **D33 (P1.5 follow-up) Validation accepted a rule with no source.**
+  Fixed in 0.10.126; §85.
 
 ### Open
 

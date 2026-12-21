@@ -4767,8 +4767,8 @@ $cf_r_method_before  = isset( $_SERVER['REQUEST_METHOD'] ) ? $_SERVER['REQUEST_M
 $cf_r_query_snapshot = isset( $GLOBALS['wp_query'] ) && is_object( $GLOBALS['wp_query'] ) ? $GLOBALS['wp_query']->query_vars : array();
 $cf_r_wp_query       = isset( $GLOBALS['wp_query'] ) ? $GLOBALS['wp_query'] : null;
 
-$cf_r_query_vars = Checkflow_Router::query_vars( array() );
-cf_test_assert( 'the router registers the funnel and step query vars', in_array( 'cf_funnel', $cf_r_query_vars, true ) && in_array( 'cf_step', $cf_r_query_vars, true ) );
+$cf_r_query_vars = Checkflow_Router::query_vars( array( 'p' ) );
+cf_test_assert( 'the router registers the funnel and step query vars and keeps existing ones', in_array( 'p', $cf_r_query_vars, true ) && in_array( 'cf_funnel', $cf_r_query_vars, true ) && in_array( 'cf_step', $cf_r_query_vars, true ) );
 
 global $wp_rewrite;
 Checkflow_Router::rewrites();
@@ -4780,6 +4780,11 @@ cf_test_assert(
 	'the router adds a pretty rule for a funnel step',
 	$wp_rewrite && isset( $wp_rewrite->extra_rules_top['^checkflow/([^/]+)/([^/]+)/?$'] ) && false !== strpos( (string) $wp_rewrite->extra_rules_top['^checkflow/([^/]+)/([^/]+)/?$'], 'cf_funnel=$matches[1]' ) && false !== strpos( (string) $wp_rewrite->extra_rules_top['^checkflow/([^/]+)/([^/]+)/?$'], 'cf_step=$matches[2]' )
 );
+$cf_r_slug_match = array();
+cf_test_assert( 'the funnel rule pattern matches a slug path', (bool) preg_match( '~^checkflow/([^/]+)/?$~', 'checkflow/demo/', $cf_r_slug_match ) && 'demo' === $cf_r_slug_match[1] );
+$cf_r_step_match = array();
+cf_test_assert( 'the step rule pattern matches a step path', (bool) preg_match( '~^checkflow/([^/]+)/([^/]+)/?$~', 'checkflow/demo/step-a/', $cf_r_step_match ) && 'demo' === $cf_r_step_match[1] && 'step-a' === $cf_r_step_match[2] );
+cf_test_assert( 'the step rule pattern rejects a deeper path', ! preg_match( '~^checkflow/([^/]+)/([^/]+)/?$~', 'checkflow/demo/step-a/extra/' ) );
 
 // The rewrite rules flush once per version, not on every request.
 update_option( 'checkflow_rewrites_version', '0.0.0' );
@@ -4797,6 +4802,12 @@ set_query_var( 'cf_step', 'sample-step' );
 cf_test_assert( 'a funnel step query var blocks the canonical redirect', false === Checkflow_Router::canonical( $cf_r_canonical ) );
 set_query_var( 'cf_step', '' );
 cf_test_eq( 'a request with no funnel query var keeps its canonical redirect', Checkflow_Router::canonical( $cf_r_canonical ), $cf_r_canonical );
+set_query_var( 'cf_funnel', '0' );
+cf_test_assert( 'a zero funnel query var still blocks the canonical redirect', false === Checkflow_Router::canonical( $cf_r_canonical ) );
+set_query_var( 'cf_funnel', '' );
+set_query_var( 'cf_step', '0' );
+cf_test_assert( 'a zero step query var still blocks the canonical redirect', false === Checkflow_Router::canonical( $cf_r_canonical ) );
+set_query_var( 'cf_step', '' );
 
 // Pause every existing override so the test funnels own the takeover during
 // this section; the original settings are restored at the end.
@@ -4815,6 +4826,7 @@ $cf_r_a_id   = Checkflow_Repository::save( array( 'name' => 'Harness router A', 
 Checkflow_Repository::save_steps( $cf_r_a_id, array(
 	array( 'key' => 'checkout', 'type' => 'checkout', 'title' => 'Checkout', 'settings' => array(), 'variants' => array() ),
 	array( 'key' => 'cart', 'type' => 'cart', 'title' => 'Cart', 'settings' => array(), 'variants' => array() ),
+	array( 'key' => 'landing', 'type' => 'custom', 'title' => 'Landing', 'settings' => array(), 'variants' => array() ),
 ) );
 
 $cf_r_page = wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'Harness router page ' . wp_rand( 100, 999 ) ) );
@@ -4861,11 +4873,25 @@ cf_test_eq( 'the funnel checkout forward is a 301 redirect', $cf_r_checkout_forw
 $cf_r_set( $cf_r_a_slug, 'cart' );
 $cf_r_cart_forward = $cf_r_forward();
 cf_test_eq( 'an override funnel cart step forwards to the native cart URL', untrailingslashit( $cf_r_cart_forward['url'] ), untrailingslashit( checkflow_native_page_url( 'cart' ) ) );
+cf_test_eq( 'the funnel cart forward is a 301 redirect', $cf_r_cart_forward['status'], 301 );
+
+$cf_r_set( $cf_r_a_slug, 'landing' );
+cf_test_eq( 'a non-commerce step does not forward even when the funnel overrides pages', $cf_r_forward()['url'], '' );
+$cf_r_set( $cf_r_a_slug, 'checkout' );
+$_GET['cf_variant'] = '1';
+cf_test_eq( 'a variant URL does not forward the checkout step', $cf_r_forward()['url'], '' );
+unset( $_GET['cf_variant'] );
 
 // Failure paths: no override flag, preview, POST, AJAX and cron alike.
 $cf_r_set( $cf_r_b_slug, 'checkout' );
 $cf_r_no_override = $cf_r_forward();
 cf_test_eq( 'a funnel without the override flag does not forward its checkout step', $cf_r_no_override['url'], '' );
+Checkflow_Repository::save( array( 'id' => $cf_r_b_id, 'name' => 'Harness router B', 'slug' => $cf_r_b_slug, 'status' => 'active', 'priority' => 2, 'settings' => array( 'override_checkout' => 1 ) ) );
+Checkflow_Repository::flush_cache();
+if ( $cf_r_page && ! is_wp_error( $cf_r_page ) ) {
+	$cf_r_set( $cf_r_b_slug, 'page-checkout' );
+	cf_test_eq( 'a page-assigned override step does not forward from its own page', $cf_r_forward()['url'], '' );
+}
 
 wp_set_current_user( 1 );
 $_GET['cf_preview'] = '1';
@@ -4898,6 +4924,14 @@ cf_test_eq( 'a cron request is not forwarded', $cf_r_cron_forward['url'], '' );
 cf_test_assert( 'a cron request is not rendered by the router', false === Checkflow_Router::should_render() );
 remove_filter( 'wp_doing_cron', '__return_true' );
 
+$cf_r_bypass = new ReflectionMethod( 'Checkflow_Router', 'is_bypassed_flags' );
+$cf_r_bypass->setAccessible( true );
+cf_test_assert( 'an admin request is bypassed by the router', true === $cf_r_bypass->invoke( null, true, false, false, false ) );
+cf_test_assert( 'an AJAX request is bypassed by the router', true === $cf_r_bypass->invoke( null, false, true, false, false ) );
+cf_test_assert( 'a cron request is bypassed by the router', true === $cf_r_bypass->invoke( null, false, false, true, false ) );
+cf_test_assert( 'a REST request is bypassed by the router', true === $cf_r_bypass->invoke( null, false, false, false, true ) );
+cf_test_assert( 'a normal shopper request is not bypassed by the router', false === $cf_r_bypass->invoke( null, false, false, false, false ) );
+
 // Render decisions: a virtual step renders; a missing step and a page step
 // on its own page do not.
 $cf_r_set( $cf_r_a_slug, 'checkout' );
@@ -4921,11 +4955,18 @@ if ( $cf_r_checkout_page && ! is_wp_error( $cf_r_checkout_page ) ) {
 	$GLOBALS['wp_query'] = new WP_Query( array( 'page_id' => $cf_r_checkout_page ) );
 	Checkflow_Resolver::resolve();
 	cf_test_assert( 'the router renders the native checkout page when a funnel overrides it', Checkflow_Resolver::is_native_override() && true === Checkflow_Router::should_render() );
+	$cf_r_native_forward = $cf_r_forward();
+	cf_test_eq( 'the native checkout page does not forward to itself', $cf_r_native_forward['url'], '' );
 
 	$_SERVER['REQUEST_METHOD'] = 'POST';
 	$_POST['woocommerce-process-checkout-nonce'] = 'harness';
 	cf_test_assert( 'the router leaves a native checkout order POST on its page', false === Checkflow_Router::should_render() );
 	unset( $_POST['woocommerce-process-checkout-nonce'] );
+	$_POST['wc-ajax'] = 'checkout';
+	cf_test_assert( 'the router leaves a WooCommerce AJAX checkout POST on its page', false === Checkflow_Router::should_render() );
+	unset( $_POST['wc-ajax'] );
+	$_POST['cf_from'] = 'not-a-step';
+	cf_test_assert( 'the router leaves an unknown step handoff POST on its page', false === Checkflow_Router::should_render() );
 	$_POST['cf_from'] = 'checkout';
 	cf_test_assert( 'the router renders a checkout step handoff POST', true === Checkflow_Router::should_render() );
 	unset( $_POST['cf_from'] );
@@ -4936,6 +4977,32 @@ if ( $cf_r_checkout_page && ! is_wp_error( $cf_r_checkout_page ) ) {
 	wp_delete_post( $cf_r_checkout_page, true );
 } else {
 	cf_test_assert( 'a test checkout page could be created for the router takeover test', false, 'wp_insert_post failed' );
+}
+
+// Native cart takeover renders the override in place, keeps cart update POSTs
+// there, and does not loop through the 301 forward.
+$cf_r_cart_page = wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'Harness router cart ' . wp_rand( 100, 999 ) ) );
+if ( $cf_r_cart_page && ! is_wp_error( $cf_r_cart_page ) ) {
+	$cf_r_old_cart_id = get_option( 'woocommerce_cart_page_id' );
+	update_option( 'woocommerce_cart_page_id', $cf_r_cart_page );
+	set_query_var( 'cf_funnel', '' );
+	set_query_var( 'cf_step', '' );
+	$cf_reset_resolver();
+	$GLOBALS['wp_query'] = new WP_Query( array( 'page_id' => $cf_r_cart_page ) );
+	Checkflow_Resolver::resolve();
+	cf_test_assert( 'the router renders the native cart page when a funnel overrides it', Checkflow_Resolver::is_native_override() && true === Checkflow_Router::should_render() );
+	$cf_r_native_cart_forward = $cf_r_forward();
+	cf_test_eq( 'the native cart page does not forward to itself', $cf_r_native_cart_forward['url'], '' );
+	$_SERVER['REQUEST_METHOD'] = 'POST';
+	$_POST = array( 'update_cart' => '1' );
+	cf_test_assert( 'the router keeps a native cart update POST in the funnel cart step', true === Checkflow_Router::should_render() );
+	$_POST = array();
+	$_SERVER['REQUEST_METHOD'] = $cf_r_method_before;
+	$GLOBALS['wp_query'] = $cf_r_wp_query;
+	update_option( 'woocommerce_cart_page_id', $cf_r_old_cart_id );
+	wp_delete_post( $cf_r_cart_page, true );
+} else {
+	cf_test_assert( 'a test cart page could be created for the router takeover test', false, 'wp_insert_post failed' );
 }
 
 // Preview guards: the button, the Store API checkout route and other routes.
@@ -5011,6 +5078,22 @@ foreach ( Checkflow_Conditions::sources() as $cf_c_source => $cf_c_meta ) {
 	}
 }
 cf_test_assert( 'every static rule source resolves in the runtime context', array() === $cf_c_unresolved, wp_json_encode( $cf_c_unresolved ) );
+$cf_c_source_misses = array();
+foreach ( Checkflow_Conditions::sources() as $cf_c_source => $cf_c_meta ) {
+	if ( 0 === strpos( $cf_c_source, 'data.' ) || 0 === strpos( $cf_c_source, 'segment.' ) ) {
+		continue;
+	}
+	$cf_c_actual = Checkflow_Conditions::value( $cf_c_source, $cf_c_ctx );
+	if ( '0' === $cf_c_actual ) {
+		$cf_c_ok = true === Checkflow_Conditions::evaluate( array( 'all' => array( array( 'source' => $cf_c_source, 'operator' => 'is', 'value' => '0' ) ) ), $cf_c_ctx );
+	} else {
+		$cf_c_ok = Checkflow_Conditions::evaluate( array( 'all' => array( array( 'source' => $cf_c_source, 'operator' => 'empty' ) ) ), $cf_c_ctx ) === empty( $cf_c_actual );
+	}
+	if ( ! $cf_c_ok ) {
+		$cf_c_source_misses[] = $cf_c_source;
+	}
+}
+cf_test_assert( 'every static rule source evaluates to its value', array() === $cf_c_source_misses, wp_json_encode( $cf_c_source_misses ) );
 
 $cf_c_ops = array_keys( Checkflow_Conditions::operators() );
 sort( $cf_c_ops );
@@ -5076,6 +5159,12 @@ cf_test_assert( 'between accepts a comma-separated string of bounds', true === $
 cf_test_assert( 'exists is true for a present value', true === $cf_c_eval( 'cart.products', 'exists' ) && false === $cf_c_eval( 'data.missing', 'exists' ) );
 cf_test_assert( 'empty is true for a missing or blank value', true === $cf_c_eval( 'data.missing', 'empty' ) && true === $cf_c_eval( 'data.blank', 'empty' ) && false === $cf_c_eval( 'data.plan', 'empty' ) );
 cf_test_assert( 'an unknown operator does not match', false === $cf_c_eval( 'cart.subtotal', 'bogus', 100 ) );
+cf_test_assert( 'is_not on a list source rejects a present item and matches a missing item', false === $cf_c_eval( 'cart.categories', 'is_not', 'sale' ) && true === $cf_c_eval( 'cart.categories', 'is_not', 'toys' ) );
+cf_test_assert( 'in and not_in also work on a list source', true === $cf_c_eval( 'cart.categories', 'in', array( 'toys', 'sale' ) ) && false === $cf_c_eval( 'cart.categories', 'not_in', array( 'sale' ) ) && true === $cf_c_eval( 'cart.categories', 'not_in', array( 'toys' ) ) );
+cf_test_assert( 'not_contains checks every list item', true === $cf_c_eval( 'cart.products', 'not_contains', '9' ) && false === $cf_c_eval( 'cart.products', 'not_contains', '2' ) );
+cf_test_assert( 'starts_with and ends_with accept an empty needle', true === $cf_c_eval( 'request.utm_source', 'starts_with', '' ) && true === $cf_c_eval( 'request.utm_source', 'ends_with', '' ) );
+cf_test_assert( 'between includes both bounds and rejects reversed bounds', true === $cf_c_eval( 'cart.subtotal', 'between', array( 150, 150 ) ) && false === $cf_c_eval( 'cart.subtotal', 'between', array( 90, 100 ) ) && false === $cf_c_eval( 'cart.subtotal', 'between', array( 200, 100 ) ) );
+cf_test_assert( 'empty handles an empty array and null text checks safely', true === Checkflow_Conditions::compare( array(), 'empty', '' ) && false === Checkflow_Conditions::compare( null, 'contains', 'a' ) && true === Checkflow_Conditions::compare( null, 'not_contains', 'a' ) );
 
 // Type coercion: zero, the string "0", empty strings, null and booleans.
 cf_test_assert( 'number 0 and string "0" compare equal with is', true === Checkflow_Conditions::compare( 0, 'is', '0' ) && true === Checkflow_Conditions::compare( '0', 'is', 0 ) );
@@ -5086,6 +5175,8 @@ cf_test_assert( 'numeric strings compare as numbers', true === Checkflow_Conditi
 cf_test_assert( 'empty treats 0 and an empty string as empty but keeps string "0"', true === Checkflow_Conditions::compare( 0, 'empty', '' ) && true === Checkflow_Conditions::compare( '', 'empty', '' ) && false === Checkflow_Conditions::compare( '0', 'empty', '' ) );
 cf_test_assert( 'exists accepts zero and string "0" but not null or an empty array', true === Checkflow_Conditions::compare( 0, 'exists', '' ) && true === Checkflow_Conditions::compare( '0', 'exists', '' ) && false === Checkflow_Conditions::compare( null, 'exists', '' ) && false === Checkflow_Conditions::compare( array(), 'exists', '' ) );
 cf_test_assert( 'array sources do not raise conversions in text or number operators', false === Checkflow_Conditions::compare( array( 'a' ), 'starts_with', 'a' ) && false === Checkflow_Conditions::compare( array( 'a' ), 'ends_with', 'a' ) && false === Checkflow_Conditions::compare( array( 1 ), 'gt', 0 ) );
+cf_test_assert( 'false exists as a value but counts as empty like zero', true === Checkflow_Conditions::compare( false, 'exists', '' ) && true === Checkflow_Conditions::compare( false, 'empty', '' ) && false === Checkflow_Conditions::compare( true, 'empty', '' ) );
+cf_test_assert( 'a float zero counts as empty', true === Checkflow_Conditions::compare( 0.0, 'empty', '' ) && false === Checkflow_Conditions::compare( 0.5, 'empty', '' ) );
 
 // Nested groups, combined groups, empty groups and malformed shapes.
 $cf_c_true  = $cf_c_rule( 'cart.items_count', 'is', 2 );
@@ -5098,6 +5189,7 @@ cf_test_assert( 'every group present must pass', false === Checkflow_Conditions:
 cf_test_assert( 'empty rule sets match and an empty any group does not', true === Checkflow_Conditions::evaluate( array(), $cf_c_ctx_test ) && true === Checkflow_Conditions::evaluate( null, $cf_c_ctx_test ) && true === Checkflow_Conditions::evaluate( '', $cf_c_ctx_test ) && true === Checkflow_Conditions::evaluate( array( 'all' => array() ), $cf_c_ctx_test ) && false === Checkflow_Conditions::evaluate( array( 'any' => array() ), $cf_c_ctx_test ) && true === Checkflow_Conditions::evaluate( array( 'none' => array() ), $cf_c_ctx_test ) );
 cf_test_assert( 'a list of rules is matched with all semantics', true === Checkflow_Conditions::evaluate( array( $cf_c_true, $cf_c_true ), $cf_c_ctx_test ) && false === Checkflow_Conditions::evaluate( array( $cf_c_true, $cf_c_false ), $cf_c_ctx_test ) );
 cf_test_assert( 'malformed rules do not match everyone', false === Checkflow_Conditions::evaluate( '{oops', $cf_c_ctx_test ) && false === Checkflow_Conditions::evaluate( array( 'all' => 'bad' ), $cf_c_ctx_test ) && false === Checkflow_Conditions::evaluate( array( 'all' => array( 'bad' ) ), $cf_c_ctx_test ) );
+cf_test_assert( 'a malformed child in any or none also fails', false === Checkflow_Conditions::evaluate( array( 'any' => array( 'bad', $cf_c_true ) ), $cf_c_ctx_test ) && false === Checkflow_Conditions::evaluate( array( 'none' => array( 'bad' ) ), $cf_c_ctx_test ) );
 
 // Depth guard: six nested groups match, a seventh stops at the guard.
 $cf_c_nested = function ( $levels ) use ( $cf_c_true ) {
@@ -5110,6 +5202,14 @@ $cf_c_nested = function ( $levels ) use ( $cf_c_true ) {
 cf_test_assert( 'six nested rule groups still evaluate', true === Checkflow_Conditions::evaluate( $cf_c_nested( 6 ), $cf_c_ctx_test ) );
 cf_test_assert( 'a seventh nested rule group stops at the depth guard', false === Checkflow_Conditions::evaluate( $cf_c_nested( 7 ), $cf_c_ctx_test ) );
 cf_test_eq( 'the depth guard is six levels', Checkflow_Conditions::MAX_DEPTH, 6 );
+$cf_c_cycle_ctx = array(
+	'segments' => array(
+		'a'    => array( 'all' => array( array( 'source' => 'segment.b', 'operator' => 'is' ) ) ),
+		'b'    => array( 'all' => array( array( 'source' => 'segment.a', 'operator' => 'is' ) ) ),
+		'self' => array( 'all' => array( array( 'source' => 'segment.self', 'operator' => 'is' ) ) ),
+	),
+);
+cf_test_assert( 'a segment cycle stops at the depth guard instead of looping', false === Checkflow_Conditions::evaluate( array( 'all' => array( array( 'source' => 'segment.a', 'operator' => 'is' ) ) ), $cf_c_cycle_ctx ) && false === Checkflow_Conditions::evaluate( array( 'all' => array( array( 'source' => 'segment.self', 'operator' => 'is' ) ) ), $cf_c_cycle_ctx ) );
 
 // Missing data and path lookup.
 cf_test_assert( 'a missing source exists is false and empty is true', false === $cf_c_eval( 'cart.missing', 'exists' ) && true === $cf_c_eval( 'cart.missing', 'empty' ) && true === $cf_c_eval( 'cart.missing', 'is_not', 'x' ) );
@@ -5121,7 +5221,8 @@ cf_test_assert( 'a literal dotted key wins over a nested path', 'direct' === Che
 cf_test_assert( 'a segment rule matches when its rules match', true === $cf_c_eval( 'segment.vip', 'is' ) && false === $cf_c_eval( 'segment.vip', 'is_not' ) );
 cf_test_assert( 'is on a deleted segment matches nothing', false === $cf_c_eval( 'segment.gone', 'is' ) && false === $cf_c_eval( 'segment.gone', 'in', array( 'yes' ) ) );
 cf_test_assert( 'is_not on a deleted segment matches everyone', true === $cf_c_eval( 'segment.gone', 'is_not' ) );
-cf_test_assert( 'a deleted segment does not match directly', false === Checkflow_Segments::matches( 'gone', $cf_c_ctx_test ) );
+cf_test_assert( 'a deleted segment misses not_in and contains too', false === $cf_c_eval( 'segment.gone', 'not_in', array( 'yes' ) ) && false === $cf_c_eval( 'segment.gone', 'contains', 'yes' ) );
+cf_test_assert( 'a deleted segment does not match directly', false === Checkflow_Segments::matches( 'gone', $cf_c_ctx_test ) && false === Checkflow_Segments::matches( '', $cf_c_ctx_test ) && false === Checkflow_Segments::matches( 'vip', array() ) );
 $cf_c_scan = new ReflectionMethod( 'Checkflow_Segments', 'scan_is_not_references' );
 $cf_c_scan->setAccessible( true );
 $cf_c_usage = array();
@@ -5136,6 +5237,8 @@ cf_test_assert( 'validate rejects rules that are not an array', is_wp_error( Che
 cf_test_assert( 'validate rejects a group that is not a list', is_wp_error( Checkflow_Conditions::validate( array( 'all' => 'bad' ) ) ) );
 cf_test_assert( 'validate rejects a scalar rule in a group', is_wp_error( Checkflow_Conditions::validate( array( 'all' => array( 'bad' ) ) ) ) );
 cf_test_assert( 'validate rejects a rule without an operator', is_wp_error( Checkflow_Conditions::validate( array( array( 'source' => 'cart.total' ) ) ) ) );
+cf_test_assert( 'validate rejects a rule with an operator and no source', is_wp_error( Checkflow_Conditions::validate( array( 'all' => array( array( 'operator' => 'is', 'value' => 'x' ) ) ) ) ) );
+cf_test_assert( 'validate rejects a top-level value without a source', is_wp_error( Checkflow_Conditions::validate( array( 'value' => 'x' ) ) ) );
 cf_test_assert( 'validate rejects an unknown operator', is_wp_error( Checkflow_Conditions::validate( array( 'all' => array( array( 'source' => 'cart.total', 'operator' => 'bogus' ) ) ) ) ) );
 cf_test_assert( 'validate accepts between with two comma values', true === Checkflow_Conditions::validate( array( 'all' => array( array( 'source' => 'cart.total', 'operator' => 'between', 'value' => '10, 20' ) ) ) ) );
 cf_test_assert( 'validate rejects between with one value', is_wp_error( Checkflow_Conditions::validate( array( 'all' => array( array( 'source' => 'cart.total', 'operator' => 'between', 'value' => '10' ) ) ) ) ) );
@@ -5215,7 +5318,508 @@ cf_test_assert( 'the rule tester accepts the nonce field the editor sends and re
 cf_test_assert( 'the rule tester reports a non-match', is_array( $cf_c_miss_out ) && ! empty( $cf_c_miss_out['success'] ) && false === $cf_c_miss_out['data']['matched'], wp_json_encode( $cf_c_miss_out ) );
 cf_test_eq( 'the rule tester returns the runtime value of the source', isset( $cf_c_match_out['data']['values']['request.device'] ) ? $cf_c_match_out['data']['values']['request.device'] : null, $cf_c_device );
 cf_test_assert( 'the rule tester and runtime evaluator agree on the same rules', Checkflow_Conditions::evaluate( $cf_c_match, $cf_c_ctx ) === $cf_c_match_out['data']['matched'] && Checkflow_Conditions::evaluate( $cf_c_miss, $cf_c_ctx ) === $cf_c_miss_out['data']['matched'] );
+$cf_c_too_large = $cf_c_call_test_rule( str_repeat( 'a', 20001 ), $cf_c_nonce );
+cf_test_assert( 'the rule tester refuses oversized rules', is_array( $cf_c_too_large ) && empty( $cf_c_too_large['success'] ) && false !== strpos( (string) $cf_c_too_large['data']['message'], 'too large' ), wp_json_encode( $cf_c_too_large ) );
+$cf_c_nested_rule = array( 'any' => array( $cf_c_miss['all'][0], array( 'none' => array( array( 'source' => 'request.device', 'operator' => 'is', 'value' => 'device-that-never-exists' ) ) ) ) );
+$cf_c_nested_out  = $cf_c_call_test_rule( wp_json_encode( $cf_c_nested_rule ), $cf_c_nonce );
+cf_test_assert( 'the rule tester and runtime agree on nested any and none groups', is_array( $cf_c_nested_out ) && ! empty( $cf_c_nested_out['success'] ) && true === $cf_c_nested_out['data']['matched'] && Checkflow_Conditions::evaluate( $cf_c_nested_rule, $cf_c_ctx ) === $cf_c_nested_out['data']['matched'], wp_json_encode( $cf_c_nested_out ) );
 wp_set_current_user( 0 );
+
+// ---------------------------------------------------------------------------
+// 86. P1.6 Capture: sanitization, GET/POST carry-over, session buckets and
+// expiry, prefill rules, values and tokens.
+// ---------------------------------------------------------------------------
+$cf_cap_get_before    = $_GET;
+$cf_cap_post_before   = $_POST;
+$cf_cap_cookie_before = $_COOKIE;
+$cf_cap_method_before = isset( $_SERVER['REQUEST_METHOD'] ) ? $_SERVER['REQUEST_METHOD'] : 'GET';
+$cf_cap_session       = function_exists( 'WC' ) && WC()->session ? WC()->session : null;
+$cf_cap_session_before = $cf_cap_session ? $cf_cap_session->get( 'checkflow_data', null ) : null;
+
+$cf_cap_in = array(
+	'name'     => '<b>Alice</b>',
+	'note'     => "line1\nline2",
+	'flag_on'  => true,
+	'flag_off' => false,
+	'number'   => 42,
+	'bad!key'  => 'keep',
+	'empty'    => '',
+	'skip_obj' => new stdClass(),
+	'nested'   => array( 'a' => 'b', 'deep' => array( 'x' => array( 'too' => array( 'deep' => 1 ) ) ) ),
+);
+$cf_cap_clean = Checkflow_Capture::sanitize( $cf_cap_in );
+cf_test_eq( 'sanitize strips HTML tags from a value', isset( $cf_cap_clean['name'] ) ? $cf_cap_clean['name'] : null, 'Alice' );
+cf_test_eq( 'sanitize keeps newlines in a textarea value', isset( $cf_cap_clean['note'] ) ? $cf_cap_clean['note'] : null, "line1\nline2" );
+cf_test_eq( 'sanitize turns a true boolean into 1', isset( $cf_cap_clean['flag_on'] ) ? $cf_cap_clean['flag_on'] : null, '1' );
+cf_test_eq( 'sanitize turns a false boolean into 0', isset( $cf_cap_clean['flag_off'] ) ? $cf_cap_clean['flag_off'] : null, '0' );
+cf_test_eq( 'sanitize casts a number to a string', isset( $cf_cap_clean['number'] ) ? $cf_cap_clean['number'] : null, '42' );
+cf_test_eq( 'sanitize cleans a key to allowed characters', isset( $cf_cap_clean['badkey'] ) ? $cf_cap_clean['badkey'] : null, 'keep' );
+cf_test_assert( 'sanitize keeps an empty submitted value', array_key_exists( 'empty', $cf_cap_clean ) && '' === $cf_cap_clean['empty'] );
+cf_test_assert( 'sanitize skips an object value', ! isset( $cf_cap_clean['skip_obj'] ) );
+cf_test_eq( 'sanitize keeps two levels of nesting', isset( $cf_cap_clean['nested']['a'] ) ? $cf_cap_clean['nested']['a'] : null, 'b' );
+cf_test_assert( 'sanitize drops a value deeper than two levels', isset( $cf_cap_clean['nested']['deep']['x'] ) && array() === $cf_cap_clean['nested']['deep']['x'], wp_json_encode( $cf_cap_clean['nested'] ) );
+$cf_cap_long = Checkflow_Capture::sanitize( array( 'long' => str_repeat( 'a', 1500 ) ) );
+cf_test_eq( 'sanitize truncates a long value to 1000 characters', strlen( $cf_cap_long['long'] ), 1000 );
+$cf_cap_many_input = array();
+for ( $i = 0; $i < 70; $i++ ) {
+	$cf_cap_many_input[ 'k' . $i ] = 'v' . $i;
+}
+$cf_cap_many = Checkflow_Capture::sanitize( $cf_cap_many_input );
+cf_test_eq( 'sanitize caps the number of keys at 60', count( $cf_cap_many ), 60 );
+cf_test_assert( 'sanitize returns an empty array for non-array input or an over-deep call', array() === Checkflow_Capture::sanitize( 'not-array' ) && array() === Checkflow_Capture::sanitize( array(), 99 ) );
+$cf_cap_slash = Checkflow_Capture::sanitize( array( 'path' => wp_slash( 'a\\b' ) ) );
+cf_test_eq( 'sanitize removes WordPress slashes once and keeps a literal backslash', isset( $cf_cap_slash['path'] ) ? $cf_cap_slash['path'] : null, 'a\\b' );
+
+$_GET = array(
+	'cf_funnel'        => 'slug',
+	'cf_step'          => 'lead',
+	'cf_from'          => 'landing',
+	'cf_method'        => 'get',
+	'cf_preview'       => '1',
+	'_wpnonce'         => 'n',
+	'_wp_http_referer' => 'r',
+	'action'           => 'a',
+	'name'             => '<b>Bob</b>',
+	'plan'             => 'pro',
+	'empty'            => '',
+);
+$_POST = array( 'other' => 'post-only' );
+$_SERVER['REQUEST_METHOD'] = 'GET';
+$cf_cap_get_data = Checkflow_Capture::request_data();
+cf_test_assert( 'request_data reads GET and cleans the value', isset( $cf_cap_get_data['name'], $cf_cap_get_data['plan'] ) && 'Bob' === $cf_cap_get_data['name'] && 'pro' === $cf_cap_get_data['plan'], wp_json_encode( $cf_cap_get_data ) );
+cf_test_assert( 'request_data drops Checkflow and WordPress control parameters', ! isset( $cf_cap_get_data['cf_funnel'], $cf_cap_get_data['cf_step'], $cf_cap_get_data['cf_from'], $cf_cap_get_data['cf_method'], $cf_cap_get_data['cf_preview'], $cf_cap_get_data['_wpnonce'], $cf_cap_get_data['_wp_http_referer'], $cf_cap_get_data['action'], $cf_cap_get_data['other'] ) );
+cf_test_assert( 'request_data keeps an empty field', array_key_exists( 'empty', $cf_cap_get_data ) && '' === $cf_cap_get_data['empty'] );
+$_POST = array( 'cf_from' => 'lead', 'company' => 'Acme <i>Inc</i>', 'plan' => 'team' );
+$_SERVER['REQUEST_METHOD'] = 'POST';
+$cf_cap_post_data = Checkflow_Capture::request_data();
+cf_test_assert( 'request_data reads POST on a POST request', isset( $cf_cap_post_data['company'], $cf_cap_post_data['plan'] ) && 'Acme Inc' === $cf_cap_post_data['company'] && 'team' === $cf_cap_post_data['plan'], wp_json_encode( $cf_cap_post_data ) );
+cf_test_assert( 'request_data does not merge GET into a POST request', ! isset( $cf_cap_post_data['name'], $cf_cap_post_data['cf_from'] ) );
+$_SERVER['REQUEST_METHOD'] = 'GET';
+
+if ( $cf_cap_session ) {
+	$cf_cap_session->set( 'checkflow_data', array() );
+	Checkflow_Capture::remember( 'step-empty-key', array() );
+	Checkflow_Capture::remember( '', array( 'a' => 'b' ) );
+	cf_test_assert( 'remember ignores an empty step key and empty data', array() === Checkflow_Capture::session_data() );
+	for ( $i = 1; $i <= 13; $i++ ) {
+		Checkflow_Capture::remember( 'step-' . $i, array( 'field' => 'value-' . $i ) );
+	}
+	$cf_cap_stored = Checkflow_Capture::session_data();
+	cf_test_eq( 'the session keeps at most 12 step buckets', count( $cf_cap_stored ), 12 );
+	cf_test_assert( 'the oldest step bucket is dropped at the limit', ! isset( $cf_cap_stored['step-1'] ) && isset( $cf_cap_stored['step-2'], $cf_cap_stored['step-13'] ), wp_json_encode( array_keys( $cf_cap_stored ) ) );
+	Checkflow_Capture::remember( 'step-5', array( 'field' => 'updated' ) );
+	$cf_cap_stored = Checkflow_Capture::session_data();
+	cf_test_eq( 'updating a step bucket makes it the newest', array_key_last( $cf_cap_stored ), 'step-5' );
+	cf_test_eq( 'remembered returns the updated bucket', Checkflow_Capture::remembered( 'step-5' ), array( 'field' => 'updated' ) );
+	cf_test_eq( 'remembered returns an empty array for an unknown step', Checkflow_Capture::remembered( 'step-unknown' ), array() );
+	$cf_cap_session->set( 'checkflow_data', array( 'bad' => 'not-an-array', 'good' => array( 'plan' => 'pro' ) ) );
+	$cf_cap_mixed = Checkflow_Capture::session_data();
+	cf_test_assert( 'session_data skips a non-array bucket', array( 'good' ) === array_keys( $cf_cap_mixed ) && array( 'plan' => 'pro' ) === $cf_cap_mixed['good'], wp_json_encode( $cf_cap_mixed ) );
+
+	$cf_cap_session->set( 'checkflow_data', array() );
+	Checkflow_Capture::remember( 'step-old', array( 'plan' => 'old', 'shared' => 'from-old', 'path' => 'a\\b' ) );
+	Checkflow_Capture::remember( 'step-new', array( 'plan' => 'new', 'shared' => 'from-new' ) );
+	Checkflow_Capture::remember( 'lead', array( 'plan' => 'current', 'company' => 'Session Co' ) );
+
+	$cf_cap_step             = new Checkflow_Step();
+	$cf_cap_step->key        = 'capture-step';
+	$cf_cap_step->settings   = array(
+		'prefill' => array(
+			array( 'source' => 'query', 'key' => 'cf_name', 'target' => 'email' ),
+			array( 'source' => 'query', 'key' => 'cf_name', 'target' => 'email' ),
+			array( 'source' => 'post', 'key' => 'company', 'target' => 'input[name="company"]' ),
+			array( 'source' => 'cookie', 'key' => 'ref_code', 'target' => '#referral' ),
+			array( 'source' => 'session', 'key' => 'plan', 'target' => '[name="plan"]' ),
+			array( 'source' => 'session', 'key' => 'shared', 'target' => '#shared' ),
+			array( 'source' => 'session', 'key' => 'path', 'target' => '#path' ),
+			array( 'source' => 'query', 'key' => 'empty_value', 'target' => '#empty' ),
+			array( 'source' => 'query', 'key' => 'missing_value', 'target' => '#missing' ),
+			array( 'source' => 'evil', 'key' => 'cf_name', 'target' => '#fallback' ),
+			array( 'source' => 'query', 'key' => 'no_target' ),
+			array( 'source' => 'query', 'target' => '#no_key' ),
+		),
+	);
+	$_GET    = array( 'cf_name' => '  <b>Alice</b>  ', 'empty_value' => '' );
+	$_POST   = array( 'company' => 'Acme <i>Inc</i>' );
+	$_COOKIE = array( 'ref_code' => 'FRIEND10' );
+	$cf_cap_rules = Checkflow_Capture::rules( $cf_cap_step );
+	cf_test_eq( 'rules keeps valid prefill rows and skips incomplete ones', count( $cf_cap_rules ), 10 );
+	cf_test_eq( 'an unknown prefill source falls back to query', isset( $cf_cap_rules[9]['source'] ) ? $cf_cap_rules[9]['source'] : null, 'query' );
+	$cf_cap_rows = Checkflow_Capture::prefill_rows( $cf_cap_step );
+	$cf_cap_by_target = array();
+	$cf_cap_email_rows = 0;
+	foreach ( $cf_cap_rows as $cf_cap_row ) {
+		$cf_cap_by_target[ $cf_cap_row['target'] ] = $cf_cap_row['value'];
+		if ( 'email' === $cf_cap_row['target'] ) {
+			$cf_cap_email_rows++;
+		}
+	}
+	cf_test_eq( 'prefill resolves a query value and strips its tags', isset( $cf_cap_by_target['email'] ) ? $cf_cap_by_target['email'] : null, 'Alice' );
+	cf_test_eq( 'prefill resolves a POST value into its selector', isset( $cf_cap_by_target['input[name="company"]'] ) ? $cf_cap_by_target['input[name="company"]'] : null, 'Acme Inc' );
+	cf_test_eq( 'prefill resolves a cookie value', isset( $cf_cap_by_target['#referral'] ) ? $cf_cap_by_target['#referral'] : null, 'FRIEND10' );
+	cf_test_eq( 'prefill reads the current step session value', isset( $cf_cap_by_target['[name="plan"]'] ) ? $cf_cap_by_target['[name="plan"]'] : null, 'current' );
+	cf_test_eq( 'prefill reads a key shared by two steps from the newest bucket', isset( $cf_cap_by_target['#shared'] ) ? $cf_cap_by_target['#shared'] : null, 'from-new' );
+	cf_test_eq( 'prefill keeps a literal backslash in a session value', isset( $cf_cap_by_target['#path'] ) ? $cf_cap_by_target['#path'] : null, 'a\\b' );
+	cf_test_eq( 'prefill falls back to query for an unknown source', isset( $cf_cap_by_target['#fallback'] ) ? $cf_cap_by_target['#fallback'] : null, 'Alice' );
+	cf_test_assert( 'prefill skips empty and missing values and incomplete rules', ! isset( $cf_cap_by_target['#empty'], $cf_cap_by_target['#missing'], $cf_cap_by_target['#no_key'] ) );
+	cf_test_eq( 'a duplicated prefill target is filled once', $cf_cap_email_rows, 1 );
+	cf_test_eq( 'value_for matches a field name', Checkflow_Capture::value_for( $cf_cap_rows, 'email' ), 'Alice' );
+	cf_test_eq( 'value_for matches an input selector', Checkflow_Capture::value_for( $cf_cap_rows, 'company' ), 'Acme Inc' );
+	cf_test_eq( 'value_for matches a hash selector', Checkflow_Capture::value_for( $cf_cap_rows, 'referral' ), 'FRIEND10' );
+	cf_test_eq( 'value_for returns empty for an unknown field', Checkflow_Capture::value_for( $cf_cap_rows, 'unknown' ), '' );
+
+	$cf_cap_xss_step           = new Checkflow_Step();
+	$cf_cap_xss_step->key      = 'capture-xss';
+	$cf_cap_xss_step->settings = array( 'prefill' => array( array( 'source' => 'query', 'key' => 'xss', 'target' => '#x' ) ) );
+	$_GET = array( 'xss' => 'Hello <img src=x onerror=alert(1)>' );
+	$cf_cap_xss_rows = Checkflow_Capture::prefill_rows( $cf_cap_xss_step );
+	$cf_cap_xss_value = isset( $cf_cap_xss_rows[0]['value'] ) ? $cf_cap_xss_rows[0]['value'] : '';
+	cf_test_assert( 'a prefill value never contains an HTML tag', false === strpos( $cf_cap_xss_value, '<' ) && false !== strpos( $cf_cap_xss_value, 'Hello' ), $cf_cap_xss_value );
+
+	$cf_cap_fallback_step           = new Checkflow_Step();
+	$cf_cap_fallback_step->key      = 'capture-q';
+	$cf_cap_fallback_step->settings = array( 'prefill' => array( array( 'source' => 'query', 'key' => 'tags', 'target' => '#tags' ) ) );
+	$_GET = array( 'tags' => array( 'a', 'b', '<b>c</b>' ) );
+	$cf_cap_tag_rows = Checkflow_Capture::prefill_rows( $cf_cap_fallback_step );
+	cf_test_eq( 'prefill joins an array value and cleans each entry', isset( $cf_cap_tag_rows[0]['value'] ) ? $cf_cap_tag_rows[0]['value'] : null, 'a, b, c' );
+
+	$cf_cap_many_step           = new Checkflow_Step();
+	$cf_cap_many_step->key      = 'capture-many';
+	$cf_cap_many_rules          = array();
+	$_GET                       = array();
+	for ( $i = 0; $i < 45; $i++ ) {
+		$cf_cap_many_rules[] = array( 'source' => 'query', 'key' => 'f' . $i, 'target' => '#t' . $i );
+		$_GET[ 'f' . $i ]    = 'v' . $i;
+	}
+	$cf_cap_many_step->settings = array( 'prefill' => $cf_cap_many_rules );
+	cf_test_eq( 'prefill returns at most 40 rows', count( Checkflow_Capture::prefill_rows( $cf_cap_many_step ) ), 40 );
+} else {
+	cf_test_assert( 'a WooCommerce session is available for the capture tests', false );
+}
+
+$cf_cap_token_data = array(
+	'order'  => array( 'id' => 123 ),
+	'tags'   => array( 'a', 'b' ),
+	'nested' => array( 'deep' => array( 'value' => 'yes' ) ),
+	'obj'    => new stdClass(),
+	'a.b'    => 'direct',
+	'a'      => array( 'b' => 'nested' ),
+);
+cf_test_eq( 'string_for_token reads a dot path', Checkflow_Capture::string_for_token( $cf_cap_token_data, 'order.id' ), '123' );
+cf_test_eq( 'string_for_token joins an array value', Checkflow_Capture::string_for_token( $cf_cap_token_data, 'tags' ), 'a, b' );
+cf_test_eq( 'string_for_token reads a deep dot path', Checkflow_Capture::string_for_token( $cf_cap_token_data, 'nested.deep.value' ), 'yes' );
+cf_test_eq( 'string_for_token prefers a literal dotted key', Checkflow_Capture::string_for_token( $cf_cap_token_data, 'a.b' ), 'direct' );
+cf_test_eq( 'string_for_token returns empty for a missing and an object value', Checkflow_Capture::string_for_token( $cf_cap_token_data, 'missing' ), '' );
+cf_test_eq( 'string_for_token returns empty for an object value too', Checkflow_Capture::string_for_token( $cf_cap_token_data, 'obj' ), '' );
+
+if ( $cf_cap_session ) {
+	$cf_cap_session->set( 'checkflow_data', is_array( $cf_cap_session_before ) ? $cf_cap_session_before : array() );
+}
+$_GET    = $cf_cap_get_before;
+$_POST   = $cf_cap_post_before;
+$_COOKIE = $cf_cap_cookie_before;
+$_SERVER['REQUEST_METHOD'] = $cf_cap_method_before;
+
+// ---------------------------------------------------------------------------
+// 87. P1.7 Forms: render, required fields, nonce, submit target, buttons,
+// error states, spam and duplicate guards.
+// ---------------------------------------------------------------------------
+$cf_forms_get_before    = $_GET;
+$cf_forms_post_before   = $_POST;
+$cf_forms_cookie_before = $_COOKIE;
+$cf_forms_method_before = isset( $_SERVER['REQUEST_METHOD'] ) ? $_SERVER['REQUEST_METHOD'] : 'GET';
+$cf_forms_session       = function_exists( 'WC' ) && WC()->session ? WC()->session : null;
+$cf_forms_data_before   = $cf_forms_session ? $cf_forms_session->get( 'checkflow_data', null ) : null;
+$cf_forms_flash_before  = $cf_forms_session ? $cf_forms_session->get( 'checkflow_form_flash', null ) : null;
+$cf_forms_seen_before   = $cf_forms_session ? $cf_forms_session->get( 'checkflow_form_seen', null ) : null;
+if ( $cf_forms_session ) {
+	$cf_forms_session->set( 'checkflow_data', array() );
+	$cf_forms_session->set( 'checkflow_form_flash', array() );
+	$cf_forms_session->set( 'checkflow_form_seen', array() );
+}
+$_GET    = array();
+$_POST   = array();
+$_COOKIE = array();
+$_SERVER['REQUEST_METHOD'] = 'GET';
+
+$cf_forms_slug = 'harness-forms-' . wp_rand( 10000, 99999 );
+$cf_forms_id   = Checkflow_Repository::save(
+	array(
+		'name'     => 'Harness forms ' . wp_rand( 100, 999 ),
+		'slug'     => $cf_forms_slug,
+		'status'   => 'active',
+		'priority' => 5,
+		'settings' => array(),
+	)
+);
+$cf_forms_page = wp_insert_post(
+	array(
+		'post_type'   => 'page',
+		'post_status' => 'publish',
+		'post_title'  => 'Harness form receipt ' . wp_rand( 100, 999 ),
+	)
+);
+$cf_forms_fields = array(
+	array( 'name' => 'email', 'label' => 'Email', 'type' => 'email', 'required' => 1 ),
+	array( 'name' => 'name', 'label' => 'Name', 'type' => 'text', 'required' => 1, 'default' => 'Guest' ),
+	array( 'name' => 'plan', 'label' => 'Plan', 'type' => 'select', 'options' => 'Basic, Pro', 'required' => 1 ),
+	array( 'name' => 'agree', 'label' => 'I agree', 'type' => 'checkbox', 'required' => 1 ),
+	array( 'name' => 'website', 'label' => 'Website', 'type' => 'url' ),
+	array( 'name' => 'age', 'label' => 'Age', 'type' => 'number' ),
+	array( 'name' => 'start', 'label' => 'Start', 'type' => 'date' ),
+	array( 'name' => 'bio', 'label' => 'Bio', 'type' => 'textarea', 'placeholder' => 'Tell "us"' ),
+	array( 'name' => 'secret', 'label' => 'Secret', 'type' => 'hidden', 'default' => 'hidden-default' ),
+	array( 'name' => 'choices', 'label' => 'Choices', 'type' => 'radio', 'options' => array( array( 'value' => 'a', 'label' => 'Alpha' ), array( 'value' => 'b', 'label' => 'Beta' ) ), 'required' => 1 ),
+	array( 'name' => 'notes', 'label' => 'Notes', 'type' => 'text', 'required' => 1, 'show_if' => array( 'source' => 'field.plan', 'operator' => 'is', 'value' => 'Pro' ) ),
+	array( 'name' => 'bad!name', 'label' => 'Bad key', 'type' => 'text' ),
+	array( 'name' => 'email', 'label' => 'Duplicate', 'type' => 'text' ),
+	array( 'label' => 'No name', 'type' => 'text' ),
+	array( 'name' => 'weird', 'label' => 'Weird', 'type' => 'unknown' ),
+	array( 'name' => 'nick', 'type' => 'text' ),
+);
+$cf_forms_steps = array(
+	array(
+		'key'      => 'lead',
+		'type'     => 'landing',
+		'title'    => 'Lead',
+		'settings' => array(
+			'form_fields' => $cf_forms_fields,
+			'prefill'     => array( array( 'source' => 'query', 'key' => 'lead_email', 'target' => 'email' ) ),
+			'button'      => array( 'label' => 'Send me the guide', 'method' => 'post' ),
+			'branches'    => array(
+				array(
+					'label'          => 'Pro lead',
+					'rules'          => array( array( 'source' => 'data.plan', 'operator' => 'is', 'value' => 'Pro' ) ),
+					'notify_email'   => 'leads@example.com',
+					'notify_subject' => 'Lead {{data.name}}',
+					'notify_body'    => 'Email: {{data.email}}',
+					'redirect_step'  => 'final',
+				),
+			),
+		),
+		'variants' => array(),
+	),
+	array( 'key' => 'thanks', 'type' => 'custom', 'title' => 'Thanks', 'page_id' => $cf_forms_page && ! is_wp_error( $cf_forms_page ) ? $cf_forms_page : 0, 'settings' => array(), 'variants' => array() ),
+	array( 'key' => 'final', 'type' => 'custom', 'title' => 'Final', 'settings' => array(), 'variants' => array() ),
+);
+Checkflow_Repository::save_steps( $cf_forms_id, $cf_forms_steps );
+Checkflow_Repository::flush_cache();
+$cf_forms_funnel = Checkflow_Repository::get_by_slug( $cf_forms_slug );
+$cf_forms_lead   = $cf_forms_funnel ? $cf_forms_funnel->step( 'lead' ) : null;
+$cf_forms_thanks = $cf_forms_funnel ? $cf_forms_funnel->step( 'thanks' ) : null;
+$cf_forms_final  = $cf_forms_funnel ? $cf_forms_funnel->step( 'final' ) : null;
+cf_test_assert( 'the form test funnel has a lead, thanks and final step', $cf_forms_lead && $cf_forms_thanks && $cf_forms_final );
+
+$cf_forms_set = function ( $slug, $step ) use ( $cf_reset_resolver ) {
+	$cf_reset_resolver();
+	set_query_var( 'cf_funnel', $slug );
+	set_query_var( 'cf_step', $step );
+	Checkflow_Resolver::resolve();
+};
+
+$cf_forms_fields_norm = Checkflow_Forms::fields( $cf_forms_lead );
+cf_test_eq( 'fields keeps the valid unique form fields', count( $cf_forms_fields_norm ), 14 );
+$cf_forms_names = wp_list_pluck( $cf_forms_fields_norm, 'name' );
+cf_test_assert( 'fields skips a duplicate name and a nameless row', 1 === count( array_keys( $cf_forms_names, 'email', true ) ) && ! in_array( '', $cf_forms_names, true ), wp_json_encode( $cf_forms_names ) );
+cf_test_assert( 'fields cleans the key and defaults an unknown type to text', in_array( 'badname', $cf_forms_names, true ) && 'text' === $cf_forms_fields_norm[12]['type'] && 'weird' === $cf_forms_fields_norm[12]['name'], wp_json_encode( $cf_forms_fields_norm[12] ) );
+cf_test_eq( 'a field without a label uses its name', isset( $cf_forms_fields_norm[13]['label'] ) ? $cf_forms_fields_norm[13]['label'] : '', 'nick' );
+cf_test_eq( 'options cap a long list at 40', count( Checkflow_Forms::options( implode( "\n", array_map( function ( $i ) { return 'opt' . $i; }, range( 1, 50 ) ) ) ) ), 40 );
+cf_test_assert( 'show_if refuses an unknown operator', array() === Checkflow_Forms::show_if( array( 'source' => 'field.plan', 'operator' => 'bogus' ) ) );
+$cf_forms_conditions = Checkflow_Forms::conditions( $cf_forms_lead );
+cf_test_assert( 'conditions returns only fields with a show_if rule', array( 'notes' ) === array_keys( $cf_forms_conditions ) && 'field.plan' === $cf_forms_conditions['notes']['source'], wp_json_encode( $cf_forms_conditions ) );
+
+$_GET = array( 'lead_email' => '  <b>prefilled@example.com</b>  ', 'plan' => 'Pro' );
+$cf_forms_html = Checkflow_Forms::render( $cf_forms_lead );
+$cf_forms_next = $cf_forms_thanks ? $cf_forms_thanks->url() : '';
+cf_test_assert( 'the form posts to the next step', false !== strpos( $cf_forms_html, 'method="post"' ) && false !== strpos( $cf_forms_html, 'action="' . esc_url( $cf_forms_next ) . '"' ) && false !== strpos( $cf_forms_html, 'data-checkflow-form' ), substr( $cf_forms_html, 0, 300 ) );
+cf_test_assert( 'the form marks its source step', false !== strpos( $cf_forms_html, 'name="cf_from" value="lead"' ) );
+cf_test_assert( 'the form renders the honeypot field for bots', false !== strpos( $cf_forms_html, 'name="_cf_hp"' ) && false !== strpos( $cf_forms_html, 'checkflow-form__hp' ) && false !== strpos( $cf_forms_html, 'Leave this field empty' ) );
+$cf_forms_token_match = array();
+$cf_forms_nonce_match = array();
+preg_match( '/name="_cf_token" value="([^"]+)"/', $cf_forms_html, $cf_forms_token_match );
+preg_match( '/name="_cf_nonce" value="([^"]+)"/', $cf_forms_html, $cf_forms_nonce_match );
+$cf_forms_render_token = isset( $cf_forms_token_match[1] ) ? $cf_forms_token_match[1] : '';
+$cf_forms_render_nonce = isset( $cf_forms_nonce_match[1] ) ? $cf_forms_nonce_match[1] : '';
+cf_test_assert( 'the form renders a handoff token and nonce', 20 === strlen( $cf_forms_render_token ) && '' !== $cf_forms_render_nonce );
+cf_test_assert( 'the rendered token and nonce verify for the step', Checkflow_Forms::verify( $cf_forms_lead, $cf_forms_render_token, $cf_forms_render_nonce ) );
+cf_test_assert( 'the nonce does not verify for another step or token', ! Checkflow_Forms::verify( $cf_forms_thanks, $cf_forms_render_token, $cf_forms_render_nonce ) && ! Checkflow_Forms::verify( $cf_forms_lead, 'othertoken', $cf_forms_render_nonce ) && ! Checkflow_Forms::verify( $cf_forms_lead, '', '' ) );
+cf_test_assert( 'required fields render the required attribute', false !== strpos( $cf_forms_html, 'id="checkflow-field-email"' ) && preg_match( '/<input type="email"[^>]*required[^>]*>/', $cf_forms_html ), substr( $cf_forms_html, 0, 500 ) );
+cf_test_assert( 'a required checkbox renders the required attribute', (bool) preg_match( '/<input type="checkbox"[^>]*name="agree"[^>]*required[^>]*>/', $cf_forms_html ) );
+cf_test_assert( 'a select starts with an empty choice even when required', false !== strpos( $cf_forms_html, '<option value="">— Select —</option>' ) );
+cf_test_assert( 'the form escapes a placeholder with quotes', false !== strpos( $cf_forms_html, 'placeholder="Tell &quot;us&quot;"' ) );
+cf_test_assert( 'the form fills a sanitized query prefill value', false !== strpos( $cf_forms_html, 'value="prefilled@example.com"' ) );
+cf_test_assert( 'the form fills a field default', false !== strpos( $cf_forms_html, 'value="hidden-default"' ) );
+$cf_forms_notes_tag = '';
+if ( preg_match( '/<p class="checkflow-form__row checkflow-form__row--text" data-cf-show-if=[^>]*>/', $cf_forms_html, $cf_forms_notes_match ) ) {
+	$cf_forms_notes_tag = $cf_forms_notes_match[0];
+}
+cf_test_assert( 'a show_if field is visible when its rule matches', '' !== $cf_forms_notes_tag && false === strpos( $cf_forms_notes_tag, ' hidden' ), $cf_forms_notes_tag );
+$_GET = array( 'plan' => 'Basic' );
+$cf_forms_basic_html = Checkflow_Forms::render( $cf_forms_lead );
+$cf_forms_basic_notes = '';
+if ( preg_match( '/<p class="checkflow-form__row checkflow-form__row--text" data-cf-show-if=[^>]*>/', $cf_forms_basic_html, $cf_forms_notes_match ) ) {
+	$cf_forms_basic_notes = $cf_forms_notes_match[0];
+}
+cf_test_assert( 'a show_if field is hidden when its rule does not match', '' !== $cf_forms_basic_notes && false !== strpos( $cf_forms_basic_notes, ' hidden' ), $cf_forms_basic_notes );
+$cf_forms_custom_html = Checkflow_Forms::render( $cf_forms_lead, array( 'label' => 'Custom <b>Go</b>' ) );
+cf_test_assert( 'a label override is escaped', false !== strpos( $cf_forms_custom_html, 'Custom &lt;b&gt;Go&lt;/b&gt;' ) );
+$_GET = array();
+
+$cf_forms_get_step = clone $cf_forms_lead;
+$cf_forms_get_step->settings['button']['method'] = 'get';
+$cf_forms_get_html = Checkflow_Forms::render( $cf_forms_get_step );
+cf_test_assert( 'a GET form keeps the next step route query args', false !== strpos( $cf_forms_get_html, 'method="get"' ) && false !== strpos( $cf_forms_get_html, 'name="cf_step" value="thanks"' ) && false !== strpos( $cf_forms_get_html, 'name="cf_funnel" value="' . esc_attr( $cf_forms_slug ) . '"' ), $cf_forms_next );
+$cf_forms_config = Checkflow_Forms::button_config( $cf_forms_lead );
+cf_test_assert( 'button_config carries the step, next URL, token and nonce', 'lead' === $cf_forms_config['from'] && $cf_forms_next === $cf_forms_config['next'] && 'post' === $cf_forms_config['method'] && ! empty( $cf_forms_config['token'] ) && Checkflow_Forms::verify( $cf_forms_lead, $cf_forms_config['token'], $cf_forms_config['nonce'] ), wp_json_encode( $cf_forms_config ) );
+cf_test_eq( 'method reads the configured GET method', Checkflow_Forms::method( $cf_forms_get_step ), 'get' );
+$cf_forms_button_post = Checkflow_Forms::button( $cf_forms_lead );
+cf_test_assert( 'a POST button renders the JS handoff attributes', false !== strpos( $cf_forms_button_post, 'data-checkflow-next' ) && false !== strpos( $cf_forms_button_post, 'data-method="post"' ) && false !== strpos( $cf_forms_button_post, 'data-target="' . esc_url( $cf_forms_next ) . '"' ) && false !== strpos( $cf_forms_button_post, 'data-from="lead"' ) && false !== strpos( $cf_forms_button_post, 'Send me the guide' ), $cf_forms_button_post );
+$cf_forms_button_get = Checkflow_Forms::button( $cf_forms_get_step );
+cf_test_assert( 'a GET button renders a link that carries the source step', false !== strpos( $cf_forms_button_get, 'href="' . esc_url( $cf_forms_next ) . '"' ) && false !== strpos( $cf_forms_button_get, 'data-method="get"' ) && false !== strpos( $cf_forms_button_get, 'data-from="lead"' ), $cf_forms_button_get );
+cf_test_eq( 'a step with no next step renders no button', Checkflow_Forms::button( $cf_forms_final ), '' );
+$cf_forms_shortcut = Checkflow_Forms::button( $cf_forms_final, 'Jump', $cf_forms_final->url(), $cf_forms_lead );
+cf_test_assert( 'an explicit-target button marks the current step as its data source', false !== strpos( $cf_forms_shortcut, 'data-from="lead"' ) && false !== strpos( $cf_forms_shortcut, 'data-target="' . esc_url( $cf_forms_final->url() ) . '"' ), $cf_forms_shortcut );
+
+$_SERVER['REQUEST_METHOD'] = 'POST';
+$_POST = array( '_cf_token' => 'tok', '_cf_nonce' => 'non', '_cf_hp' => 'spam', 'email' => 'a@example.com' );
+$cf_forms_clean = Checkflow_Capture::request_data();
+cf_test_assert( 'request_data drops the handoff control fields', array( 'email' ) === array_keys( $cf_forms_clean ), wp_json_encode( $cf_forms_clean ) );
+$_POST = array();
+$_SERVER['REQUEST_METHOD'] = 'GET';
+
+$cf_forms_mail_count = 0;
+$cf_forms_last_mail  = array();
+$cf_forms_mail_stub  = function ( $return, $atts ) use ( &$cf_forms_mail_count, &$cf_forms_last_mail ) {
+	$cf_forms_mail_count++;
+	$cf_forms_last_mail = $atts;
+	return true;
+};
+add_filter( 'pre_wp_mail', $cf_forms_mail_stub, 10, 2 );
+$cf_forms_submit = function ( $from, $fields, $token, $nonce, $extra = array() ) use ( $cf_forms_set, $cf_forms_slug ) {
+	$cf_forms_set( $cf_forms_slug, 'thanks' );
+	$_SERVER['REQUEST_METHOD'] = 'POST';
+	$_GET  = array();
+	$_POST = array_merge( $fields, array( 'cf_from' => $from, '_cf_token' => $token, '_cf_nonce' => $nonce ), $extra );
+	$state   = array( 'url' => '', 'status' => 0 );
+	$capture = function ( $location, $status = 302 ) use ( &$state ) {
+		$state['url']    = (string) $location;
+		$state['status'] = (int) $status;
+		throw new Cf_Test_Die( (string) $location );
+	};
+	add_filter( 'wp_redirect', $capture, 10, 2 );
+	try {
+		Checkflow_Branches::handle_incoming();
+	} catch ( Cf_Test_Die $die ) {
+		$state['url'] = $die->getMessage();
+	}
+	remove_filter( 'wp_redirect', $capture, 10 );
+	$_GET  = array();
+	$_POST = array();
+	$_SERVER['REQUEST_METHOD'] = 'GET';
+	return $state;
+};
+$cf_forms_token = Checkflow_Forms::token();
+$cf_forms_nonce = Checkflow_Forms::nonce( $cf_forms_lead, $cf_forms_token );
+$cf_forms_pro_fields = array(
+	'email'   => 'buyer@example.com',
+	'name'    => 'Alice',
+	'plan'    => 'Pro',
+	'agree'   => '1',
+	'choices' => 'a',
+	'notes'   => 'Hello',
+);
+$cf_forms_pro_result = $cf_forms_submit( 'lead', $cf_forms_pro_fields, $cf_forms_token, $cf_forms_nonce );
+cf_test_assert( 'a valid form handoff redirects to the branch target', '' !== $cf_forms_pro_result['url'] && untrailingslashit( $cf_forms_pro_result['url'] ) === untrailingslashit( $cf_forms_final->url() ) && 302 === $cf_forms_pro_result['status'], wp_json_encode( $cf_forms_pro_result ) );
+cf_test_eq( 'a valid form handoff fires the branch email once', $cf_forms_mail_count, 1 );
+cf_test_assert( 'the branch email uses the submitted values', isset( $cf_forms_last_mail['subject'], $cf_forms_last_mail['message'] ) && 'Lead Alice' === $cf_forms_last_mail['subject'] && 'Email: buyer@example.com' === $cf_forms_last_mail['message'], wp_json_encode( $cf_forms_last_mail ) );
+$cf_forms_saved = Checkflow_Capture::remembered( 'lead' );
+cf_test_assert( 'a valid form handoff captures the submitted values', isset( $cf_forms_saved['email'], $cf_forms_saved['plan'], $cf_forms_saved['notes'] ) && 'buyer@example.com' === $cf_forms_saved['email'] && 'Pro' === $cf_forms_saved['plan'] && 'Hello' === $cf_forms_saved['notes'] && ! isset( $cf_forms_saved['_cf_token'], $cf_forms_saved['_cf_nonce'], $cf_forms_saved['_cf_hp'] ), wp_json_encode( $cf_forms_saved ) );
+
+$cf_forms_dup_result = $cf_forms_submit( 'lead', $cf_forms_pro_fields, $cf_forms_token, $cf_forms_nonce );
+cf_test_assert( 'the same handoff sent again is ignored as a duplicate', '' === $cf_forms_dup_result['url'] && 1 === $cf_forms_mail_count, wp_json_encode( $cf_forms_dup_result ) );
+$cf_forms_spam_result = $cf_forms_submit( 'lead', $cf_forms_pro_fields, Checkflow_Forms::token(), Checkflow_Forms::nonce( $cf_forms_lead, 'placeholder' ), array( '_cf_hp' => 'http://spam.example' ) );
+cf_test_assert( 'a handoff made with a mismatched nonce is refused before any mail', '' !== $cf_forms_spam_result['url'] && 303 === $cf_forms_spam_result['status'] && 1 === $cf_forms_mail_count, wp_json_encode( $cf_forms_spam_result ) );
+$cf_forms_hp_token = '';
+$cf_forms_hp_nonce = '';
+$cf_forms_hp_token = Checkflow_Forms::token();
+$cf_forms_hp_nonce = Checkflow_Forms::nonce( $cf_forms_lead, $cf_forms_hp_token );
+$cf_forms_spam_fields = $cf_forms_pro_fields;
+$cf_forms_spam_fields['name'] = 'Spammer';
+$cf_forms_spam_ok = $cf_forms_submit( 'lead', $cf_forms_spam_fields, $cf_forms_hp_token, $cf_forms_hp_nonce, array( '_cf_hp' => 'http://spam.example' ) );
+$cf_forms_after_spam = Checkflow_Capture::remembered( 'lead' );
+cf_test_assert( 'a filled honeypot drops the handoff without mail or capture', '' === $cf_forms_spam_ok['url'] && 1 === $cf_forms_mail_count && isset( $cf_forms_after_spam['name'] ) && 'Alice' === $cf_forms_after_spam['name'], wp_json_encode( $cf_forms_after_spam ) );
+
+$cf_forms_bad_token = Checkflow_Forms::token();
+$cf_forms_bad_fields = array(
+	'email'   => 'buyer@example.com',
+	'name'    => 'Bad & Name',
+	'plan'    => 'Basic',
+	'agree'   => '1',
+	'choices' => 'a',
+);
+$cf_forms_bad_result = $cf_forms_submit( 'lead', $cf_forms_bad_fields, $cf_forms_bad_token, 'not-a-nonce' );
+cf_test_assert( 'a bad nonce redirects back to the source step', '' !== $cf_forms_bad_result['url'] && untrailingslashit( $cf_forms_bad_result['url'] ) === untrailingslashit( $cf_forms_lead->url() ) && 303 === $cf_forms_bad_result['status'], wp_json_encode( $cf_forms_bad_result ) );
+cf_test_eq( 'a bad nonce sends no mail', $cf_forms_mail_count, 1 );
+$cf_forms_error_html = Checkflow_Forms::render( $cf_forms_lead );
+cf_test_assert( 'the error state shows a summary and an expired message', false !== strpos( $cf_forms_error_html, 'Please check the form and try again.' ) && false !== strpos( $cf_forms_error_html, 'This form has expired. Please submit the form again.' ) && false !== strpos( $cf_forms_error_html, 'role="alert"' ), substr( $cf_forms_error_html, 0, 800 ) );
+cf_test_assert( 'the error state keeps the submitted values escaped', false !== strpos( $cf_forms_error_html, 'value="Bad &amp; Name"' ) );
+$cf_forms_error_again = Checkflow_Forms::render( $cf_forms_lead );
+cf_test_assert( 'the error state is shown once', false === strpos( $cf_forms_error_again, 'Please check the form and try again.' ) );
+
+$cf_forms_missing_token = Checkflow_Forms::token();
+$cf_forms_missing_fields = array(
+	'email'   => 'bad@',
+	'plan'    => 'Nope',
+	'website' => 'ftp://example.com',
+	'age'     => 'abc',
+	'start'   => '2026-02-31',
+);
+$cf_forms_missing_result = $cf_forms_submit( 'lead', $cf_forms_missing_fields, $cf_forms_missing_token, Checkflow_Forms::nonce( $cf_forms_lead, $cf_forms_missing_token ) );
+cf_test_assert( 'an invalid form redirects back to the source step', '' !== $cf_forms_missing_result['url'] && untrailingslashit( $cf_forms_missing_result['url'] ) === untrailingslashit( $cf_forms_lead->url() ), wp_json_encode( $cf_forms_missing_result ) );
+$cf_forms_invalid_html = Checkflow_Forms::render( $cf_forms_lead );
+foreach ( array( 'Name is required.', 'Email must be a valid email address.', 'Choose one of the available options for Plan.', 'I agree is required.', 'Choices is required.', 'Website must be a valid web address.', 'Age must be a number.', 'Start must be a valid date.' ) as $cf_forms_message ) {
+	cf_test_assert( 'the form reports: ' . $cf_forms_message, false !== strpos( $cf_forms_invalid_html, $cf_forms_message ), substr( $cf_forms_invalid_html, 0, 1200 ) );
+}
+cf_test_assert( 'a hidden required field is not reported', false === strpos( $cf_forms_invalid_html, 'Notes is required.' ) );
+cf_test_assert( 'field errors mark the field and show its message', false !== strpos( $cf_forms_invalid_html, 'aria-invalid="true"' ) && false !== strpos( $cf_forms_invalid_html, 'checkflow-form__error-text' ) && false !== strpos( $cf_forms_invalid_html, 'value="bad@"' ) );
+
+$cf_forms_note_token = Checkflow_Forms::token();
+$cf_forms_note_result = $cf_forms_submit( 'lead', $cf_forms_pro_fields, $cf_forms_note_token, Checkflow_Forms::nonce( $cf_forms_lead, $cf_forms_note_token ) );
+cf_test_assert( 'a new token with the same valid values runs the branch again', '' !== $cf_forms_note_result['url'] && 2 === $cf_forms_mail_count, wp_json_encode( $cf_forms_note_result ) );
+$cf_forms_no_notes = $cf_forms_pro_fields;
+unset( $cf_forms_no_notes['notes'] );
+$cf_forms_note_token2 = Checkflow_Forms::token();
+$cf_forms_no_notes_result = $cf_forms_submit( 'lead', $cf_forms_no_notes, $cf_forms_note_token2, Checkflow_Forms::nonce( $cf_forms_lead, $cf_forms_note_token2 ) );
+$cf_forms_note_html = Checkflow_Forms::render( $cf_forms_lead );
+cf_test_assert( 'a visible required show_if field is required', '' !== $cf_forms_no_notes_result['url'] && false !== strpos( $cf_forms_note_html, 'Notes is required.' ), substr( $cf_forms_note_html, 0, 800 ) );
+
+$cf_forms_basic_fields = array(
+	'email'   => 'basic@example.com',
+	'name'    => 'Bob',
+	'plan'    => 'Basic',
+	'agree'   => '1',
+	'choices' => 'b',
+);
+$cf_forms_basic_result = $cf_forms_submit( 'lead', $cf_forms_basic_fields, $cf_forms_token, $cf_forms_nonce );
+$cf_forms_basic_saved = Checkflow_Capture::remembered( 'lead' );
+cf_test_assert( 'changed data with the same token is not a duplicate and skips the hidden required field', '' === $cf_forms_basic_result['url'] && 2 === $cf_forms_mail_count && isset( $cf_forms_basic_saved['name'], $cf_forms_basic_saved['plan'] ) && 'Bob' === $cf_forms_basic_saved['name'] && 'Basic' === $cf_forms_basic_saved['plan'], wp_json_encode( $cf_forms_basic_saved ) );
+
+remove_filter( 'pre_wp_mail', $cf_forms_mail_stub, 10 );
+if ( $cf_forms_session ) {
+	$cf_forms_session->set( 'checkflow_data', is_array( $cf_forms_data_before ) ? $cf_forms_data_before : array() );
+	$cf_forms_session->set( 'checkflow_form_flash', is_array( $cf_forms_flash_before ) ? $cf_forms_flash_before : array() );
+	$cf_forms_session->set( 'checkflow_form_seen', is_array( $cf_forms_seen_before ) ? $cf_forms_seen_before : array() );
+}
+$cf_reset_resolver();
+set_query_var( 'cf_funnel', '' );
+set_query_var( 'cf_step', '' );
+if ( $cf_forms_page && ! is_wp_error( $cf_forms_page ) ) {
+	wp_delete_post( $cf_forms_page, true );
+}
+$_GET    = $cf_forms_get_before;
+$_POST   = $cf_forms_post_before;
+$_COOKIE = $cf_forms_cookie_before;
+$_SERVER['REQUEST_METHOD'] = $cf_forms_method_before;
 
 // ---------------------------------------------------------------------------
 // Output.

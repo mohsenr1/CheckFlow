@@ -37,6 +37,9 @@ class Checkflow_Capture {
 		if ( ! is_array( $input ) || $depth > self::MAX_DEPTH ) {
 			return array();
 		}
+		if ( 0 === $depth ) {
+			$input = wp_unslash( $input );
+		}
 		$clean = array();
 		$count = 0;
 		foreach ( $input as $key => $value ) {
@@ -80,7 +83,7 @@ class Checkflow_Capture {
 		if ( is_bool( $value ) ) {
 			return $value ? '1' : '0';
 		}
-		$value = sanitize_textarea_field( wp_unslash( (string) $value ) );
+		$value = sanitize_textarea_field( (string) $value );
 		if ( function_exists( 'mb_substr' ) ) {
 			return mb_substr( $value, 0, self::MAX_VALUE_LENGTH );
 		}
@@ -95,7 +98,7 @@ class Checkflow_Capture {
 	public static function request_data() {
 		$method = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : 'GET';
 		$raw    = 'POST' === $method ? (array) $_POST : (array) $_GET; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.NonceVerification.Recommended
-		foreach ( array( '_wpnonce', '_wp_http_referer', 'action', 'cf_funnel', 'cf_step', 'cf_from', 'cf_method', 'cf_preview' ) as $skip ) {
+		foreach ( array( '_wpnonce', '_wp_http_referer', 'action', 'cf_funnel', 'cf_step', 'cf_from', 'cf_method', 'cf_preview', '_cf_token', '_cf_nonce', '_cf_hp' ) as $skip ) {
 			unset( $raw[ $skip ] );
 		}
 		return self::sanitize( $raw );
@@ -126,7 +129,10 @@ class Checkflow_Capture {
 		if ( ! $session || ! $data || '' === $step_key ) {
 			return;
 		}
-		$all              = (array) $session->get( 'checkflow_data', array() );
+		$all = (array) $session->get( 'checkflow_data', array() );
+		// Keep the buckets in update order, so a step visited again becomes
+		// the newest source for rules and prefill when two steps share a key.
+		unset( $all[ $step_key ] );
 		$all[ $step_key ] = $data;
 		if ( count( $all ) > self::MAX_SESSION_ROWS ) {
 			$all = array_slice( $all, -self::MAX_SESSION_ROWS, self::MAX_SESSION_ROWS, true );

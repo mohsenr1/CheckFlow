@@ -142,10 +142,25 @@ class Checkflow_Router {
 	 * @return bool
 	 */
 	protected static function is_bypassed_request() {
-		if ( is_admin() || wp_doing_ajax() || wp_doing_cron() ) {
-			return true;
-		}
-		return defined( 'REST_REQUEST' ) && REST_REQUEST;
+		return self::is_bypassed_flags(
+			is_admin(),
+			wp_doing_ajax(),
+			wp_doing_cron(),
+			defined( 'REST_REQUEST' ) && REST_REQUEST
+		);
+	}
+
+	/**
+	 * Whether a request context is not a shopper page view.
+	 *
+	 * @param bool $admin Admin request.
+	 * @param bool $ajax  AJAX request.
+	 * @param bool $cron  Cron request.
+	 * @param bool $rest  REST request.
+	 * @return bool
+	 */
+	protected static function is_bypassed_flags( $admin, $ajax, $cron, $rest ) {
+		return (bool) ( $admin || $ajax || $cron || $rest );
 	}
 
 	/**
@@ -299,7 +314,9 @@ class Checkflow_Router {
 	 * @return string|false
 	 */
 	public static function canonical( $redirect ) {
-		if ( get_query_var( 'cf_funnel' ) || get_query_var( 'cf_step' ) ) {
+		$funnel = get_query_var( 'cf_funnel' );
+		$step   = get_query_var( 'cf_step' );
+		if ( ( is_scalar( $funnel ) && '' !== (string) $funnel ) || ( is_scalar( $step ) && '' !== (string) $step ) ) {
 			return false;
 		}
 		return $redirect;

@@ -2,7 +2,7 @@
 # This file is distributed under the GPL-2.0-or-later license.
 msgid ""
 msgstr ""
-"Project-Id-Version: Checkflow 0.10.122\n"
+"Project-Id-Version: Checkflow 0.10.126\n"
 "Report-Msgid-Bugs-To: https://virtualwave.dev/checkflow\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -26,7 +26,7 @@ msgstr ""
 msgid "%1$d offers"
 msgstr ""
 
-#: includes/class-branches.php:426
+#: includes/class-branches.php:437
 msgid "%1$d older failed lead email(s) were dropped because the stored list reached its limit of %2$d. Raise “Failed lead emails to keep” in Checkflow → Settings."
 msgstr ""
 
@@ -116,12 +116,32 @@ msgstr ""
 msgid "%d rule(s)"
 msgstr ""
 
+#: includes/class-forms.php:326
+msgid "%s is required."
+msgstr ""
+
 #: includes/class-health.php:155
 msgid "%s is serving its cart step at the native /cart/ URL."
 msgstr ""
 
 #: includes/class-health.php:130
 msgid "%s is serving its checkout step at the native /checkout/ URL."
+msgstr ""
+
+#: includes/class-forms.php:341
+msgid "%s must be a number."
+msgstr ""
+
+#: includes/class-forms.php:344
+msgid "%s must be a valid date."
+msgstr ""
+
+#: includes/class-forms.php:335
+msgid "%s must be a valid email address."
+msgstr ""
+
+#: includes/class-forms.php:338
+msgid "%s must be a valid web address."
 msgstr ""
 
 #: includes/class-admin.php:1298
@@ -133,7 +153,7 @@ msgstr ""
 msgid "(not available)"
 msgstr ""
 
-#: includes/class-conditions.php:612
+#: includes/class-conditions.php:615
 msgid "A between rule needs two values, like 10, 20."
 msgstr ""
 
@@ -196,6 +216,10 @@ msgid "A registration form for a live session, with name and email, followed by 
 msgstr ""
 
 #: includes/class-conditions.php:598
+msgid "A rule needs a source."
+msgstr ""
+
+#: includes/class-conditions.php:601
 msgid "A rule with a source needs an operator."
 msgstr ""
 
@@ -758,8 +782,8 @@ msgstr ""
 msgid "Checkflow"
 msgstr ""
 
-#: includes/class-branches.php:296
-#: includes/class-branches.php:629
+#: includes/class-branches.php:307
+#: includes/class-branches.php:640
 #: includes/class-stats.php:612
 msgid "Checkflow funnel"
 msgstr ""
@@ -866,6 +890,10 @@ msgstr ""
 msgid "Choose a file, paste JSON, or pick a starter template."
 msgstr ""
 
+#: includes/class-forms.php:349
+msgid "Choose one of the available options for %s."
+msgstr ""
+
 #: includes/class-conditions.php:511
 msgid "Chosen payment method"
 msgstr ""
@@ -921,7 +949,7 @@ msgstr ""
 msgid "Content"
 msgstr ""
 
-#: includes/class-forms.php:199
+#: includes/class-forms.php:211
 #: includes/class-shortcodes.php:136
 msgid "Continue"
 msgstr ""
@@ -1202,7 +1230,7 @@ msgid "Each rule group must be a list of rules."
 msgstr ""
 
 #: includes/class-conditions.php:589
-#: includes/class-conditions.php:622
+#: includes/class-conditions.php:625
 msgid "Each rule must be an object."
 msgstr ""
 
@@ -1482,7 +1510,7 @@ msgstr ""
 msgid "Funnel: %1$s\nStep: %2$s\nWinner: %3$s\nViews: %4$d\nOrders: %5$d\nChance to be best: %6$.4f\n"
 msgstr ""
 
-#: includes/class-branches.php:734
+#: includes/class-branches.php:745
 msgid "Funnel: %s"
 msgstr ""
 
@@ -1765,7 +1793,7 @@ msgstr ""
 msgid "Lead email resent."
 msgstr ""
 
-#: includes/class-branches.php:438
+#: includes/class-branches.php:449
 msgid "Lead email to %1$s failed for “%2$s” / “%3$s”: %4$s"
 msgstr ""
 
@@ -1783,6 +1811,10 @@ msgstr ""
 
 #: includes/class-admin.php:3604
 msgid "Leave the endpoint or the key empty to turn the feature off; the button in the editor stays disabled until both are set."
+msgstr ""
+
+#: includes/class-forms.php:450
+msgid "Leave this field empty"
 msgstr ""
 
 #: includes/class-admin.php:202
@@ -1957,8 +1989,8 @@ msgstr ""
 msgid "New funnel"
 msgstr ""
 
-#: includes/class-branches.php:294
-#: includes/class-branches.php:627
+#: includes/class-branches.php:305
+#: includes/class-branches.php:638
 msgid "New lead: %1$s in %2$s"
 msgstr ""
 
@@ -2430,6 +2462,10 @@ msgstr ""
 msgid "Placeholder"
 msgstr ""
 
+#: includes/class-forms.php:443
+msgid "Please check the form and try again."
+msgstr ""
+
 #: includes/class-admin.php:2004
 msgid "Prefill fields from query string, POST or a cookie"
 msgstr ""
@@ -2440,7 +2476,7 @@ msgstr ""
 msgid "Preview"
 msgstr ""
 
-#: includes/class-router.php:205
+#: includes/class-router.php:220
 msgid "Preview mode is on, so nothing was ordered or paid. <a href=\"%s\">Turn preview off</a> to check out for real."
 msgstr ""
 
@@ -2448,7 +2484,7 @@ msgstr ""
 msgid "Preview mode places no order. Continue to the next step of the saved journey instead."
 msgstr ""
 
-#: includes/class-router.php:233
+#: includes/class-router.php:248
 msgid "Preview: no order is placed"
 msgstr ""
 
@@ -2670,7 +2706,7 @@ msgstr ""
 msgid "Resend code"
 msgstr ""
 
-#: includes/class-branches.php:577
+#: includes/class-branches.php:588
 msgid "Resend failed for %1$s: %2$s"
 msgstr ""
 
@@ -3229,7 +3265,7 @@ msgstr ""
 msgid "Step type"
 msgstr ""
 
-#: includes/class-branches.php:735
+#: includes/class-branches.php:746
 msgid "Step: %s"
 msgstr ""
 
@@ -3393,11 +3429,11 @@ msgstr ""
 msgid "That move would break the journey order. Keep cart before checkout and before thank you."
 msgstr ""
 
-#: includes/class-branches.php:538
+#: includes/class-branches.php:549
 msgid "That stored failure has no recipient address to send to."
 msgstr ""
 
-#: includes/class-branches.php:533
+#: includes/class-branches.php:544
 msgid "That stored failure is no longer there."
 msgstr ""
 
@@ -3482,11 +3518,11 @@ msgstr ""
 msgid "The boxes follow the journey from the start step, and each one says where the shopper goes next. Drag a box to move that step in the journey list: the boxes then follow the new order, and the list decides every route that follows it. Cart stays before checkout and before thank you, so a move that would break that order is refused. Drag from the dot on a box onto another step to change where it goes, or drop it on a later step to choose between linking past the steps in between and skipping one when a rule matches. Double-click a line to remove it. Keyboard: focus a box and press Alt+↑ or Alt+↓ to move that step, Enter then Enter on the next step to link it, and Delete to remove its link."
 msgstr ""
 
-#: includes/class-branches.php:345
+#: includes/class-branches.php:356
 msgid "The branch email filter removed the recipient address, so the lead email was not sent."
 msgstr ""
 
-#: includes/class-branches.php:312
+#: includes/class-branches.php:323
 msgid "The branch has no valid recipient address, so the lead email was not sent."
 msgstr ""
 
@@ -3638,6 +3674,10 @@ msgstr ""
 
 #: includes/class-admin.php:3524
 msgid "These “is not” rules name a segment that no longer exists and now match everyone:"
+msgstr ""
+
+#: includes/class-forms.php:282
+msgid "This form has expired. Please submit the form again."
 msgstr ""
 
 #: includes/class-admin.php:147
@@ -3853,7 +3893,7 @@ msgstr ""
 msgid "Unknown SMS gateway."
 msgstr ""
 
-#: includes/class-conditions.php:604
+#: includes/class-conditions.php:607
 msgid "Unknown rule operator."
 msgstr ""
 
@@ -4475,8 +4515,8 @@ msgstr ""
 msgid "when"
 msgstr ""
 
-#: includes/class-branches.php:405
-#: includes/class-branches.php:563
+#: includes/class-branches.php:416
+#: includes/class-branches.php:574
 msgid "wp_mail() returned false without an error message."
 msgstr ""
 
@@ -4516,7 +4556,7 @@ msgstr ""
 #: includes/class-admin.php:2227
 #: includes/class-admin.php:2256
 #: includes/class-admin.php:2353
-#: includes/class-forms.php:279
+#: includes/class-forms.php:518
 msgid "— Select —"
 msgstr ""
 

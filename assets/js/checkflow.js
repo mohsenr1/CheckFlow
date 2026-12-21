@@ -761,6 +761,12 @@
 			}
 		} );
 
+		// A step handoff marks the source step for both GET and POST, so the
+		// receiving step can capture the data and run branches.
+		if ( from ) {
+			pairs.push( [ 'cf_from', from ] );
+		}
+
 		if ( 'get' === String( method ).toLowerCase() ) {
 			var target;
 			try {
@@ -774,13 +780,6 @@
 			} );
 			window.location.href = target.toString();
 			return;
-		}
-
-		// A step button posting forward marks the handoff, so the step that
-		// receives it can tell the funnel moving a shopper on from
-		// WooCommerce processing the checkout form.
-		if ( from ) {
-			pairs.push( [ 'cf_from', from ] );
 		}
 
 		var form = document.createElement( 'form' );
@@ -818,10 +817,17 @@
 					return;
 				}
 				event.preventDefault();
+				var payload = collectData( button, own );
+				if ( button && button.token ) {
+					payload._cf_token = button.token;
+				}
+				if ( button && button.nonce ) {
+					payload._cf_nonce = button.nonce;
+				}
 				navigate(
 					target,
 					own.getAttribute( 'data-method' ) || ( button && button.method ) || 'post',
-					collectData( button, own ),
+					payload,
 					own.getAttribute( 'data-from' ) || ( button && button.from ) || ''
 				);
 				return;
@@ -840,7 +846,32 @@
 				return;
 			}
 			event.preventDefault();
-			navigate( button.next || '', button.method || 'post', collectData( button, picked ), button.from || '' );
+			var pickedPayload = collectData( button, picked );
+			if ( button.token ) {
+				pickedPayload._cf_token = button.token;
+			}
+			if ( button.nonce ) {
+				pickedPayload._cf_nonce = button.nonce;
+			}
+			navigate( button.next || '', button.method || 'post', pickedPayload, button.from || '' );
+		} );
+	}
+
+	function initFormGuard() {
+		document.addEventListener( 'submit', function ( event ) {
+			var form = event.target;
+			if ( ! form || 'FORM' !== form.tagName || ! form.matches( 'form.checkflow-form' ) ) {
+				return;
+			}
+			if ( '1' === form.getAttribute( 'data-cf-submitting' ) ) {
+				event.preventDefault();
+				return;
+			}
+			form.setAttribute( 'data-cf-submitting', '1' );
+			var submit = form.querySelector( '[type="submit"]' );
+			if ( submit ) {
+				submit.disabled = true;
+			}
 		} );
 	}
 
@@ -967,6 +998,7 @@
 		initBumps();
 		initConditionalFields();
 		initFormConditions();
+		initFormGuard();
 		initFieldMap();
 		initStepData();
 		initExpressLayout();

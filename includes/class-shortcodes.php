@@ -194,7 +194,7 @@ class Checkflow_Shortcodes {
 		if ( ! $target ) {
 			return '';
 		}
-		$html = Checkflow_Forms::button( $target, $atts['label'], $atts['step'] ? $target->url() : '' );
+		$html = Checkflow_Forms::button( $target, $atts['label'], $atts['step'] ? $target->url() : '', $atts['step'] ? $current : null );
 		if ( '' === $html ) {
 			return '';
 		}

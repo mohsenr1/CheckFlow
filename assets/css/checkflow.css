@@ -881,6 +881,47 @@
 	font-weight: 500;
 }
 
+.checkflow-form__hp {
+	position: absolute;
+	inset-inline-start: -9999px;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+	border: 0;
+}
+
+.checkflow-form__errors {
+	padding: 12px 14px;
+	border: 1px solid #fda29b;
+	border-radius: 10px;
+	background: #fef3f2;
+	color: #912018;
+	font-size: 14px;
+}
+
+.checkflow-form__errors p {
+	margin: 0 0 6px;
+	font-weight: 600;
+}
+
+.checkflow-form__errors ul {
+	margin: 0;
+	padding-inline-start: 18px;
+}
+
+.checkflow-form__error-text {
+	color: #b42318;
+	font-size: 13px;
+}
+
+.checkflow-form [aria-invalid="true"] {
+	border-color: #f04438;
+}
+
 .checkflow-actions {
 	display: flex;
 	margin-top: 18px;
