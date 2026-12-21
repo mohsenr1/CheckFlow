@@ -3,7 +3,7 @@ Contributors: virtualwave
 Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
-Stable tag: 0.10.126
+Stable tag: 0.10.127
 Requires PHP: 7.4
 License: GPLv2 or later
 
@@ -72,6 +72,12 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.127 =
+* Fix: captured step values now expire after two days, so old answers do not stay in a long session forever. Use the `checkflow_capture_ttl` filter to change the time.
+* Fix: captured data now drops Checkflow control parameters such as `cf_skip`, `cf_debug`, `cf_variant` and offer query vars.
+* Fix: malformed prefill rows with an array source, key or target are skipped without a PHP error.
+* Test: the capture harness now checks bucket expiry, timestamp trimming, malformed prefill rows, extra control parameters, backslash values from query, POST and cookie, duplicate-target fallthrough, current-step empty override, selector shapes and token edge values.
 
 = 0.10.126 =
 * Fix: the `empty` rule now treats `false` and a float `0.0` as empty, matching zero and an empty string, so a zero cart subtotal or total matches “is empty”.

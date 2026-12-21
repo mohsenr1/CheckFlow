@@ -13,12 +13,13 @@ Status (updated 2026-12-20, P0 close-out):
 - **P0.1 and P0.2 are done.** `http://test-84.local` answered HTTP 200 and
   `bash bin/run-tests.sh http://test-84.local` reported **715 passed, 0
   failed**, plus 9 flow text, 5 layout, 15 links and 3 touch checks. Exit 0.
-- **P1.1–P1.7 are done in 0.10.119–0.10.126** (schema, repository/models,
-  resolver, router, conditions, capture, forms; defects D17–D33 fixed,
-  including the P1.4 router and P1.5 conditions follow-ups in 0.10.125–
-  0.10.126). **D6–D9 are fixed in 0.10.120** (recovery erasure by phone,
-  order-meta decision, unused capability removed, settings unknown-key
-  test). Harness: 979 passed, 0 failed. P1.8 is the next open microtask.
+- **P1.1–P1.7 are done in 0.10.119–0.10.127** (schema, repository/models,
+  resolver, router, conditions, capture, forms; defects D17–D36 fixed,
+  including the P1.4 router, P1.5 conditions and P1.6 capture follow-ups in
+  0.10.125–0.10.127). **D6–D9 are fixed in 0.10.120** (recovery erasure by
+  phone, order-meta decision, unused capability removed, settings
+  unknown-key test). Harness: 1000 passed, 0 failed. P1.8 is the next open
+  microtask.
 - P0.3 had nothing to fix.
 - **P0.4, P0.5 and P0.6 are done** (below): the class and screen map, the
   route table and the one-command gate in `bin/run-tests.sh`.
@@ -554,6 +555,19 @@ Microtasks:
 - Gate: 979 passed, 0 failed; flow 9/5/15/3; `php -l` and `node --check`
   clean. Version 0.10.126.
 
+### 2026-12-21 — P1.6 Capture follow-up (0.10.127)
+
+- **P1.6 follow-up** `Checkflow_Capture` (§86 extended): fixed D34 so
+  captured step buckets expire after two days (filter
+  `checkflow_capture_ttl`), D35 so all plugin control parameters are
+  skipped in `request_data()`, and D36 so malformed prefill rows are
+  skipped without a PHP error. Added tests for expiry, timestamp trimming,
+  legacy buckets, malformed prefill rows, control parameters, backslashes
+  from query/POST/cookie, duplicate-target fallthrough, current-step empty
+  override, selector shapes and token edge values.
+- Gate: 1000 passed, 0 failed; flow 9/5/15/3; `php -l` and `node --check`
+  clean. Version 0.10.127.
+
 ### 2026-12-20 — P0 and the first static pass
 
 - **P0.1** done: `http://test-84.local` returned HTTP 200.
@@ -702,6 +716,12 @@ Microtasks:
   Fixed in 0.10.126; §85.
 - **D33 (P1.5 follow-up) Validation accepted a rule with no source.**
   Fixed in 0.10.126; §85.
+- **D34 (P1.6 follow-up) Captured step buckets had no time expiry.**
+  Fixed in 0.10.127; §86.
+- **D35 (P1.6 follow-up) Plugin control parameters entered captured data.**
+  Fixed in 0.10.127; §86.
+- **D36 (P1.6 follow-up) Malformed prefill rows could raise a PHP error.**
+  Fixed in 0.10.127; §86.
 
 ### Open
 

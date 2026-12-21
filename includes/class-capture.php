@@ -16,6 +16,8 @@ class Checkflow_Capture {
 	const MAX_VALUE_LENGTH = 1000;
 	const MAX_DEPTH        = 2;
 	const MAX_SESSION_ROWS = 12;
+	const DATA_TTL         = 2 * DAY_IN_SECONDS;
+	const TIME_KEY         = 'checkflow_data_at';
 
 	/**
 	 * Register hooks.
@@ -98,7 +100,7 @@ class Checkflow_Capture {
 	public static function request_data() {
 		$method = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : 'GET';
 		$raw    = 'POST' === $method ? (array) $_POST : (array) $_GET; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.NonceVerification.Recommended
-		foreach ( array( '_wpnonce', '_wp_http_referer', 'action', 'cf_funnel', 'cf_step', 'cf_from', 'cf_method', 'cf_preview', '_cf_token', '_cf_nonce', '_cf_hp' ) as $skip ) {
+		foreach ( array( '_wpnonce', '_wp_http_referer', 'action', 'cf_funnel', 'cf_step', 'cf_from', 'cf_method', 'cf_preview', 'cf_debug', 'cf_skip', 'cf_variant', 'cf_notice', 'cf_offer', 'cf_do', 'cf_order', 'cf_resume', 'cf_refresh', '_cf_token', '_cf_nonce', '_cf_hp' ) as $skip ) {
 			unset( $raw[ $skip ] );
 		}
 		return self::sanitize( $raw );
@@ -130,14 +132,27 @@ class Checkflow_Capture {
 			return;
 		}
 		$all = (array) $session->get( 'checkflow_data', array() );
+		$at  = (array) $session->get( self::TIME_KEY, array() );
+		$ttl = (int) apply_filters( 'checkflow_capture_ttl', self::DATA_TTL );
+		if ( $ttl > 0 ) {
+			$cutoff = time() - $ttl;
+			foreach ( $all as $key => $bucket ) {
+				if ( isset( $at[ $key ] ) && is_scalar( $at[ $key ] ) && (int) $at[ $key ] < $cutoff ) {
+					unset( $all[ $key ], $at[ $key ] );
+				}
+			}
+		}
 		// Keep the buckets in update order, so a step visited again becomes
 		// the newest source for rules and prefill when two steps share a key.
-		unset( $all[ $step_key ] );
+		unset( $all[ $step_key ], $at[ $step_key ] );
 		$all[ $step_key ] = $data;
+		$at[ $step_key ]  = time();
 		if ( count( $all ) > self::MAX_SESSION_ROWS ) {
 			$all = array_slice( $all, -self::MAX_SESSION_ROWS, self::MAX_SESSION_ROWS, true );
 		}
+		$at = array_intersect_key( $at, $all );
 		$session->set( 'checkflow_data', $all );
+		$session->set( self::TIME_KEY, $at );
 	}
 
 	/**
@@ -150,12 +165,19 @@ class Checkflow_Capture {
 		if ( ! $session ) {
 			return array();
 		}
-		$all = (array) $session->get( 'checkflow_data', array() );
-		$out = array();
+		$all    = (array) $session->get( 'checkflow_data', array() );
+		$at     = (array) $session->get( self::TIME_KEY, array() );
+		$ttl    = (int) apply_filters( 'checkflow_capture_ttl', self::DATA_TTL );
+		$cutoff = $ttl > 0 ? time() - $ttl : null;
+		$out    = array();
 		foreach ( $all as $key => $bucket ) {
-			if ( is_array( $bucket ) ) {
-				$out[ (string) $key ] = $bucket;
+			if ( ! is_array( $bucket ) ) {
+				continue;
 			}
+			if ( null !== $cutoff && isset( $at[ $key ] ) && is_scalar( $at[ $key ] ) && (int) $at[ $key ] < $cutoff ) {
+				continue;
+			}
+			$out[ (string) $key ] = $bucket;
 		}
 		return $out;
 	}
@@ -187,9 +209,12 @@ class Checkflow_Capture {
 			if ( ! is_array( $row ) ) {
 				continue;
 			}
-			$source = isset( $row['source'] ) ? sanitize_key( $row['source'] ) : 'query';
-			$key    = isset( $row['key'] ) ? trim( (string) $row['key'] ) : '';
-			$target = isset( $row['target'] ) ? checkflow_sanitize_selector( $row['target'] ) : '';
+			if ( isset( $row['source'] ) && ! is_scalar( $row['source'] ) ) {
+				continue;
+			}
+			$source = isset( $row['source'] ) ? sanitize_key( (string) $row['source'] ) : 'query';
+			$key    = isset( $row['key'] ) && is_scalar( $row['key'] ) ? trim( (string) $row['key'] ) : '';
+			$target = isset( $row['target'] ) && is_scalar( $row['target'] ) ? checkflow_sanitize_selector( (string) $row['target'] ) : '';
 			if ( '' === $key || '' === $target ) {
 				continue;
 			}

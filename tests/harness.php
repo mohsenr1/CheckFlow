@@ -5335,6 +5335,7 @@ $cf_cap_cookie_before = $_COOKIE;
 $cf_cap_method_before = isset( $_SERVER['REQUEST_METHOD'] ) ? $_SERVER['REQUEST_METHOD'] : 'GET';
 $cf_cap_session       = function_exists( 'WC' ) && WC()->session ? WC()->session : null;
 $cf_cap_session_before = $cf_cap_session ? $cf_cap_session->get( 'checkflow_data', null ) : null;
+$cf_cap_times_before   = $cf_cap_session ? $cf_cap_session->get( Checkflow_Capture::TIME_KEY, null ) : null;
 
 $cf_cap_in = array(
 	'name'     => '<b>Alice</b>',
@@ -5376,28 +5377,40 @@ $_GET = array(
 	'cf_from'          => 'landing',
 	'cf_method'        => 'get',
 	'cf_preview'       => '1',
+	'cf_debug'         => '1',
+	'cf_skip'          => '2',
+	'cf_variant'       => '3',
+	'cf_notice'        => 'ok',
+	'cf_offer'         => '9',
+	'cf_do'            => 'accept',
+	'cf_order'         => '12',
+	'cf_resume'        => '4',
+	'cf_refresh'       => '1',
 	'_wpnonce'         => 'n',
 	'_wp_http_referer' => 'r',
 	'action'           => 'a',
 	'name'             => '<b>Bob</b>',
 	'plan'             => 'pro',
 	'empty'            => '',
+	'cf_user_field'    => 'keep me',
 );
 $_POST = array( 'other' => 'post-only' );
 $_SERVER['REQUEST_METHOD'] = 'GET';
 $cf_cap_get_data = Checkflow_Capture::request_data();
 cf_test_assert( 'request_data reads GET and cleans the value', isset( $cf_cap_get_data['name'], $cf_cap_get_data['plan'] ) && 'Bob' === $cf_cap_get_data['name'] && 'pro' === $cf_cap_get_data['plan'], wp_json_encode( $cf_cap_get_data ) );
-cf_test_assert( 'request_data drops Checkflow and WordPress control parameters', ! isset( $cf_cap_get_data['cf_funnel'], $cf_cap_get_data['cf_step'], $cf_cap_get_data['cf_from'], $cf_cap_get_data['cf_method'], $cf_cap_get_data['cf_preview'], $cf_cap_get_data['_wpnonce'], $cf_cap_get_data['_wp_http_referer'], $cf_cap_get_data['action'], $cf_cap_get_data['other'] ) );
+cf_test_assert( 'request_data drops Checkflow and WordPress control parameters', ! isset( $cf_cap_get_data['cf_funnel'], $cf_cap_get_data['cf_step'], $cf_cap_get_data['cf_from'], $cf_cap_get_data['cf_method'], $cf_cap_get_data['cf_preview'], $cf_cap_get_data['cf_debug'], $cf_cap_get_data['cf_skip'], $cf_cap_get_data['cf_variant'], $cf_cap_get_data['cf_notice'], $cf_cap_get_data['cf_offer'], $cf_cap_get_data['cf_do'], $cf_cap_get_data['cf_order'], $cf_cap_get_data['cf_resume'], $cf_cap_get_data['cf_refresh'], $cf_cap_get_data['_wpnonce'], $cf_cap_get_data['_wp_http_referer'], $cf_cap_get_data['action'], $cf_cap_get_data['other'] ) );
+cf_test_eq( 'request_data keeps a user field that starts with cf_', isset( $cf_cap_get_data['cf_user_field'] ) ? $cf_cap_get_data['cf_user_field'] : null, 'keep me' );
 cf_test_assert( 'request_data keeps an empty field', array_key_exists( 'empty', $cf_cap_get_data ) && '' === $cf_cap_get_data['empty'] );
-$_POST = array( 'cf_from' => 'lead', 'company' => 'Acme <i>Inc</i>', 'plan' => 'team' );
+$_POST = array( 'cf_from' => 'lead', 'cf_debug' => '1', '_cf_token' => 'tok', '_cf_nonce' => 'n', '_cf_hp' => 'x', 'company' => 'Acme <i>Inc</i>', 'plan' => 'team' );
 $_SERVER['REQUEST_METHOD'] = 'POST';
 $cf_cap_post_data = Checkflow_Capture::request_data();
 cf_test_assert( 'request_data reads POST on a POST request', isset( $cf_cap_post_data['company'], $cf_cap_post_data['plan'] ) && 'Acme Inc' === $cf_cap_post_data['company'] && 'team' === $cf_cap_post_data['plan'], wp_json_encode( $cf_cap_post_data ) );
-cf_test_assert( 'request_data does not merge GET into a POST request', ! isset( $cf_cap_post_data['name'], $cf_cap_post_data['cf_from'] ) );
+cf_test_assert( 'request_data drops POST control and form guard fields', ! isset( $cf_cap_post_data['name'], $cf_cap_post_data['cf_from'], $cf_cap_post_data['cf_debug'], $cf_cap_post_data['_cf_token'], $cf_cap_post_data['_cf_nonce'], $cf_cap_post_data['_cf_hp'] ) );
 $_SERVER['REQUEST_METHOD'] = 'GET';
 
 if ( $cf_cap_session ) {
 	$cf_cap_session->set( 'checkflow_data', array() );
+	$cf_cap_session->set( Checkflow_Capture::TIME_KEY, array() );
 	Checkflow_Capture::remember( 'step-empty-key', array() );
 	Checkflow_Capture::remember( '', array( 'a' => 'b' ) );
 	cf_test_assert( 'remember ignores an empty step key and empty data', array() === Checkflow_Capture::session_data() );
@@ -5407,16 +5420,44 @@ if ( $cf_cap_session ) {
 	$cf_cap_stored = Checkflow_Capture::session_data();
 	cf_test_eq( 'the session keeps at most 12 step buckets', count( $cf_cap_stored ), 12 );
 	cf_test_assert( 'the oldest step bucket is dropped at the limit', ! isset( $cf_cap_stored['step-1'] ) && isset( $cf_cap_stored['step-2'], $cf_cap_stored['step-13'] ), wp_json_encode( array_keys( $cf_cap_stored ) ) );
+	$cf_cap_stored_at = (array) $cf_cap_session->get( Checkflow_Capture::TIME_KEY, array() );
+	cf_test_assert( 'the session timestamp map drops trimmed buckets with them', ! isset( $cf_cap_stored_at['step-1'] ) && isset( $cf_cap_stored_at['step-2'], $cf_cap_stored_at['step-13'] ), wp_json_encode( array_keys( $cf_cap_stored_at ) ) );
 	Checkflow_Capture::remember( 'step-5', array( 'field' => 'updated' ) );
 	$cf_cap_stored = Checkflow_Capture::session_data();
 	cf_test_eq( 'updating a step bucket makes it the newest', array_key_last( $cf_cap_stored ), 'step-5' );
 	cf_test_eq( 'remembered returns the updated bucket', Checkflow_Capture::remembered( 'step-5' ), array( 'field' => 'updated' ) );
 	cf_test_eq( 'remembered returns an empty array for an unknown step', Checkflow_Capture::remembered( 'step-unknown' ), array() );
+	Checkflow_Capture::remember( 'Step Key!', array( 'field' => 'keyed' ) );
+	cf_test_eq( 'remember and remembered clean the step key the same way', Checkflow_Capture::remembered( 'Step Key!' ), array( 'field' => 'keyed' ) );
 	$cf_cap_session->set( 'checkflow_data', array( 'bad' => 'not-an-array', 'good' => array( 'plan' => 'pro' ) ) );
 	$cf_cap_mixed = Checkflow_Capture::session_data();
 	cf_test_assert( 'session_data skips a non-array bucket', array( 'good' ) === array_keys( $cf_cap_mixed ) && array( 'plan' => 'pro' ) === $cf_cap_mixed['good'], wp_json_encode( $cf_cap_mixed ) );
 
 	$cf_cap_session->set( 'checkflow_data', array() );
+	$cf_cap_session->set( Checkflow_Capture::TIME_KEY, array() );
+	Checkflow_Capture::remember( 'step-fresh', array( 'field' => 'fresh' ) );
+	Checkflow_Capture::remember( 'step-stale', array( 'field' => 'stale' ) );
+	$cf_cap_at = (array) $cf_cap_session->get( Checkflow_Capture::TIME_KEY, array() );
+	$cf_cap_at['step-stale'] = time() - Checkflow_Capture::DATA_TTL - 1;
+	$cf_cap_session->set( Checkflow_Capture::TIME_KEY, $cf_cap_at );
+	$cf_cap_live = Checkflow_Capture::session_data();
+	cf_test_assert( 'session_data drops an expired step bucket', isset( $cf_cap_live['step-fresh'] ) && ! isset( $cf_cap_live['step-stale'] ), wp_json_encode( array_keys( $cf_cap_live ) ) );
+	cf_test_eq( 'remembered drops an expired step bucket', array(), Checkflow_Capture::remembered( 'step-stale' ) );
+	$cf_cap_expiry_step           = new Checkflow_Step();
+	$cf_cap_expiry_step->key      = 'capture-expiry';
+	$cf_cap_expiry_step->settings = array( 'prefill' => array( array( 'source' => 'session', 'key' => 'field', 'target' => '#expiry' ) ) );
+	$cf_cap_expiry_rows = Checkflow_Capture::prefill_rows( $cf_cap_expiry_step );
+	cf_test_eq( 'prefill skips an expired bucket and reads a live one', isset( $cf_cap_expiry_rows[0]['value'] ) ? $cf_cap_expiry_rows[0]['value'] : null, 'fresh' );
+	Checkflow_Capture::remember( 'step-after', array( 'field' => 'after' ) );
+	$cf_cap_raw    = (array) $cf_cap_session->get( 'checkflow_data', array() );
+	$cf_cap_raw_at = (array) $cf_cap_session->get( Checkflow_Capture::TIME_KEY, array() );
+	cf_test_assert( 'remember removes an expired bucket and its timestamp from storage', ! isset( $cf_cap_raw['step-stale'] ) && ! isset( $cf_cap_raw_at['step-stale'] ) && isset( $cf_cap_raw['step-fresh'], $cf_cap_raw['step-after'] ), wp_json_encode( array_keys( $cf_cap_raw ) ) );
+	$cf_cap_session->set( 'checkflow_data', array( 'legacy' => array( 'field' => 'legacy' ) ) );
+	$cf_cap_session->set( Checkflow_Capture::TIME_KEY, array() );
+	cf_test_eq( 'a bucket without a timestamp stays readable', array( 'field' => 'legacy' ), Checkflow_Capture::remembered( 'legacy' ) );
+
+	$cf_cap_session->set( 'checkflow_data', array() );
+	$cf_cap_session->set( Checkflow_Capture::TIME_KEY, array() );
 	Checkflow_Capture::remember( 'step-old', array( 'plan' => 'old', 'shared' => 'from-old', 'path' => 'a\\b' ) );
 	Checkflow_Capture::remember( 'step-new', array( 'plan' => 'new', 'shared' => 'from-new' ) );
 	Checkflow_Capture::remember( 'lead', array( 'plan' => 'current', 'company' => 'Session Co' ) );
@@ -5437,13 +5478,16 @@ if ( $cf_cap_session ) {
 			array( 'source' => 'evil', 'key' => 'cf_name', 'target' => '#fallback' ),
 			array( 'source' => 'query', 'key' => 'no_target' ),
 			array( 'source' => 'query', 'target' => '#no_key' ),
+			array( 'source' => 'query', 'key' => 'cf_path_q', 'target' => '#pathq' ),
+			array( 'source' => 'post', 'key' => 'cf_path_p', 'target' => '#pathp' ),
+			array( 'source' => 'cookie', 'key' => 'cf_path_c', 'target' => '#pathc' ),
 		),
 	);
-	$_GET    = array( 'cf_name' => '  <b>Alice</b>  ', 'empty_value' => '' );
-	$_POST   = array( 'company' => 'Acme <i>Inc</i>' );
-	$_COOKIE = array( 'ref_code' => 'FRIEND10' );
+	$_GET    = array( 'cf_name' => '  <b>Alice</b>  ', 'empty_value' => '', 'cf_path_q' => wp_slash( 'a\\b' ) );
+	$_POST   = array( 'company' => 'Acme <i>Inc</i>', 'cf_path_p' => wp_slash( 'a\\b' ) );
+	$_COOKIE = array( 'ref_code' => 'FRIEND10', 'cf_path_c' => wp_slash( 'a\\b' ) );
 	$cf_cap_rules = Checkflow_Capture::rules( $cf_cap_step );
-	cf_test_eq( 'rules keeps valid prefill rows and skips incomplete ones', count( $cf_cap_rules ), 10 );
+	cf_test_eq( 'rules keeps valid prefill rows and skips incomplete ones', count( $cf_cap_rules ), 13 );
 	cf_test_eq( 'an unknown prefill source falls back to query', isset( $cf_cap_rules[9]['source'] ) ? $cf_cap_rules[9]['source'] : null, 'query' );
 	$cf_cap_rows = Checkflow_Capture::prefill_rows( $cf_cap_step );
 	$cf_cap_by_target = array();
@@ -5460,6 +5504,9 @@ if ( $cf_cap_session ) {
 	cf_test_eq( 'prefill reads the current step session value', isset( $cf_cap_by_target['[name="plan"]'] ) ? $cf_cap_by_target['[name="plan"]'] : null, 'current' );
 	cf_test_eq( 'prefill reads a key shared by two steps from the newest bucket', isset( $cf_cap_by_target['#shared'] ) ? $cf_cap_by_target['#shared'] : null, 'from-new' );
 	cf_test_eq( 'prefill keeps a literal backslash in a session value', isset( $cf_cap_by_target['#path'] ) ? $cf_cap_by_target['#path'] : null, 'a\\b' );
+	cf_test_eq( 'prefill keeps a literal backslash in a query value', isset( $cf_cap_by_target['#pathq'] ) ? $cf_cap_by_target['#pathq'] : null, 'a\\b' );
+	cf_test_eq( 'prefill keeps a literal backslash in a POST value', isset( $cf_cap_by_target['#pathp'] ) ? $cf_cap_by_target['#pathp'] : null, 'a\\b' );
+	cf_test_eq( 'prefill keeps a literal backslash in a cookie value', isset( $cf_cap_by_target['#pathc'] ) ? $cf_cap_by_target['#pathc'] : null, 'a\\b' );
 	cf_test_eq( 'prefill falls back to query for an unknown source', isset( $cf_cap_by_target['#fallback'] ) ? $cf_cap_by_target['#fallback'] : null, 'Alice' );
 	cf_test_assert( 'prefill skips empty and missing values and incomplete rules', ! isset( $cf_cap_by_target['#empty'], $cf_cap_by_target['#missing'], $cf_cap_by_target['#no_key'] ) );
 	cf_test_eq( 'a duplicated prefill target is filled once', $cf_cap_email_rows, 1 );
@@ -5467,6 +5514,48 @@ if ( $cf_cap_session ) {
 	cf_test_eq( 'value_for matches an input selector', Checkflow_Capture::value_for( $cf_cap_rows, 'company' ), 'Acme Inc' );
 	cf_test_eq( 'value_for matches a hash selector', Checkflow_Capture::value_for( $cf_cap_rows, 'referral' ), 'FRIEND10' );
 	cf_test_eq( 'value_for returns empty for an unknown field', Checkflow_Capture::value_for( $cf_cap_rows, 'unknown' ), '' );
+	$cf_cap_shape_rows = array(
+		array( 'target' => 'textarea[name="bio"]', 'value' => 'Bio text' ),
+		array( 'target' => 'select[name="plan"]', 'value' => 'Pro' ),
+		array( 'target' => '[name="choice"]', 'value' => 'A' ),
+		array( 'target' => '#checkflow-field-note', 'value' => 'Note' ),
+		array( 'target' => 'input[name="broken"]' ),
+	);
+	cf_test_eq( 'value_for matches a textarea selector', Checkflow_Capture::value_for( $cf_cap_shape_rows, 'bio' ), 'Bio text' );
+	cf_test_eq( 'value_for matches a select selector', Checkflow_Capture::value_for( $cf_cap_shape_rows, 'plan' ), 'Pro' );
+	cf_test_eq( 'value_for matches a generic name selector', Checkflow_Capture::value_for( $cf_cap_shape_rows, 'choice' ), 'A' );
+	cf_test_eq( 'value_for matches a generated field id', Checkflow_Capture::value_for( $cf_cap_shape_rows, 'note' ), 'Note' );
+
+	Checkflow_Capture::remember( 'capture-blank', array( 'shared' => '' ) );
+	$cf_cap_blank_step           = new Checkflow_Step();
+	$cf_cap_blank_step->key      = 'capture-blank';
+	$cf_cap_blank_step->settings = array( 'prefill' => array( array( 'source' => 'session', 'key' => 'shared', 'target' => '#shared' ) ) );
+	cf_test_assert( 'an empty answer on the current step overrides an older step value', array() === Checkflow_Capture::prefill_rows( $cf_cap_blank_step ) );
+	$cf_cap_dup_step           = new Checkflow_Step();
+	$cf_cap_dup_step->key      = 'capture-dup';
+	$cf_cap_dup_step->settings = array(
+		'prefill' => array(
+			array( 'source' => 'query', 'key' => 'empty_value', 'target' => '#email2' ),
+			array( 'source' => 'query', 'key' => 'cf_name', 'target' => '#email2' ),
+		),
+	);
+	$_GET = array( 'empty_value' => '', 'cf_name' => 'Fallback <b>Name</b>' );
+	$cf_cap_dup_rows = Checkflow_Capture::prefill_rows( $cf_cap_dup_step );
+	cf_test_assert( 'a duplicate target falls through to the next rule when the first is empty', 1 === count( $cf_cap_dup_rows ) && 'Fallback Name' === $cf_cap_dup_rows[0]['value'], wp_json_encode( $cf_cap_dup_rows ) );
+	$cf_cap_bad_rules_step           = new Checkflow_Step();
+	$cf_cap_bad_rules_step->key      = 'capture-bad-rules';
+	$cf_cap_bad_rules_step->settings = array(
+		'prefill' => array(
+			array( 'source' => array( 'bad' ), 'key' => 'x', 'target' => '#x' ),
+			array( 'source' => 'query', 'key' => array( 'bad' ), 'target' => '#y' ),
+			array( 'source' => 'query', 'key' => 'x', 'target' => array( 'bad' ) ),
+			array( 'source' => 'query', 'key' => 'cf_name', 'target' => '#good' ),
+		),
+	);
+	$cf_cap_bad_rules_rows = Checkflow_Capture::rules( $cf_cap_bad_rules_step );
+	cf_test_eq( 'rules skips a malformed source, key or target without an error', 1, count( $cf_cap_bad_rules_rows ) );
+	$cf_cap_bad_rows = Checkflow_Capture::prefill_rows( $cf_cap_bad_rules_step );
+	cf_test_eq( 'prefill still fills the valid rule beside malformed ones', isset( $cf_cap_bad_rows[0]['value'] ) ? $cf_cap_bad_rows[0]['value'] : null, 'Fallback Name' );
 
 	$cf_cap_xss_step           = new Checkflow_Step();
 	$cf_cap_xss_step->key      = 'capture-xss';
@@ -5502,6 +5591,9 @@ $cf_cap_token_data = array(
 	'tags'   => array( 'a', 'b' ),
 	'nested' => array( 'deep' => array( 'value' => 'yes' ) ),
 	'obj'    => new stdClass(),
+	'zero'   => 0,
+	'flag'   => false,
+	'blank'  => '',
 	'a.b'    => 'direct',
 	'a'      => array( 'b' => 'nested' ),
 );
@@ -5511,9 +5603,12 @@ cf_test_eq( 'string_for_token reads a deep dot path', Checkflow_Capture::string_
 cf_test_eq( 'string_for_token prefers a literal dotted key', Checkflow_Capture::string_for_token( $cf_cap_token_data, 'a.b' ), 'direct' );
 cf_test_eq( 'string_for_token returns empty for a missing and an object value', Checkflow_Capture::string_for_token( $cf_cap_token_data, 'missing' ), '' );
 cf_test_eq( 'string_for_token returns empty for an object value too', Checkflow_Capture::string_for_token( $cf_cap_token_data, 'obj' ), '' );
+cf_test_eq( 'string_for_token keeps a zero value', Checkflow_Capture::string_for_token( $cf_cap_token_data, 'zero' ), '0' );
+cf_test_eq( 'string_for_token returns empty for false and an empty string', '', Checkflow_Capture::string_for_token( $cf_cap_token_data, 'flag' ) . Checkflow_Capture::string_for_token( $cf_cap_token_data, 'blank' ) );
 
 if ( $cf_cap_session ) {
 	$cf_cap_session->set( 'checkflow_data', is_array( $cf_cap_session_before ) ? $cf_cap_session_before : array() );
+	$cf_cap_session->set( Checkflow_Capture::TIME_KEY, is_array( $cf_cap_times_before ) ? $cf_cap_times_before : array() );
 }
 $_GET    = $cf_cap_get_before;
 $_POST   = $cf_cap_post_before;

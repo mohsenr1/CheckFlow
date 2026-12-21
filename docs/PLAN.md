@@ -352,8 +352,9 @@ REST: `POST /checkflow/v1/auth/otp`, `/auth/verify`, `/auth/logout`,
 * All SQL through `$wpdb->prepare`/`dbDelta`; all output escaped; all input
   sanitized; offer order access validated by order key or ownership.
 * Rule JSON is validated on save and evaluated with bounded recursion depth.
-* Captured step data is sanitized, capped (60 keys, 1 KB per value, depth 2)
-  and used only to prefill fields; it never reaches SQL or unescaped HTML.
+* Captured step data is sanitized, capped (60 keys, 1 KB per value, depth 2),
+  expires after two days (filter `checkflow_capture_ttl`) and is used only to
+  prefill fields; it never reaches SQL or unescaped HTML.
 * Selectors are sanitized at save; custom CSS is stripped of tags, `@import`
   and executable values; custom JS requires `unfiltered_html`.
 * Webhooks go through WordPress' safe HTTP API and only accept http(s).
@@ -3121,3 +3122,47 @@ seventh fails, a segment cycle stops at the guard, deleted segment behavior
 for `is`, `is_not`, `not_in` and `contains`, missing/empty segment ids,
 missing-source validation, oversized rule tester input, and nested `any`/
 `none` parity between the editor tester and the runtime.
+
+## 90. 0.10.127 — P1.6 `Checkflow_Capture` follow-up
+
+Harness §86 is extended with bucket expiry, timestamp trimming, malformed
+prefill rows, more control parameters, backslash values from every source,
+duplicate-target fallthrough, current-step empty override, selector shapes
+and token edge values.
+
+### Defects fixed
+
+* **D34 — captured step buckets had no expiry.** Data stayed in the
+  WooCommerce session until the session ended, even across a long active
+  session, so old answers could remain available to rules and prefill for a
+  long time. `remember()` now records a timestamp for each bucket, and
+  `session_data()` drops a bucket older than two days. The TTL is filterable
+  with `checkflow_capture_ttl`; `remember()` also removes expired buckets and
+  keeps the timestamp map aligned when the 12-bucket limit trims old rows.
+  A bucket stored by an older version without a timestamp stays readable.
+* **D35 — control parameters entered captured data.** `request_data()`
+  dropped only five `cf_*` names, so `cf_skip`, `cf_debug`, `cf_variant`,
+  `cf_notice`, `cf_offer`, `cf_do`, `cf_order`, `cf_resume` and
+  `cf_refresh` could be stored as shopper data and appear in rules or
+  tokens. These plugin control parameters are now skipped. A custom field
+  that starts with `cf_` but is not a known control name is still kept.
+* **D36 — malformed prefill rows could raise a PHP error.** `rules()` passed
+  an array source, key or target to string functions. A non-scalar source
+  row is now skipped and a non-scalar key or target is ignored, so valid
+  rows beside it still resolve.
+
+### Checked
+
+`php -l` is clean on changed PHP, `node --check` is clean, the `.pot` is
+regenerated, and the harness proves every operator path and prior capture
+check still passes, `remembered()` cleans the step key, the timestamp map
+trims with the 12-bucket limit, an expired bucket is hidden from
+`session_data()`, `remembered()` and prefill while a fresh bucket is read,
+`remember()` removes expired rows and their timestamps, a legacy bucket
+without a timestamp stays readable, malformed prefill source/key/target
+rows are skipped without an error, extra control parameters are dropped on
+GET and POST while a custom `cf_` field stays, backslashes survive query,
+POST, cookie and session values, a duplicate target falls through when its
+first rule is empty, an empty current-step answer overrides an older step
+value, `value_for()` matches all selector shapes and skips a malformed row,
+and `string_for_token()` handles zero, false and an empty string.
