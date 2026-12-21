@@ -3,7 +3,7 @@ Contributors: virtualwave
 Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
-Stable tag: 0.10.131
+Stable tag: 0.10.132
 Requires PHP: 7.4
 License: GPLv2 or later
 
@@ -72,6 +72,12 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.132 =
+* Fix: an empty or non-scalar schedule value no longer returns the current time or raises a PHP warning; it is treated as no schedule boundary.
+* Fix: a malformed preview variant or preview flag query value is ignored without a PHP error.
+* Fix: a declared auto-stop winner is now served from the stored record immediately, so a later traffic swing cannot replace it; the winner still stops serving when its own schedule closes.
+* Test: the harness now covers sticky assignment, weight 0, weights that do not sum to 100, UTC schedule boundaries, auto-stop for new visitors, closed winner schedules and preview ignoring schedules.
 
 = 0.10.131 =
 * Fix: duplicate add-on step type keys are refused so the first registration stays; malformed keys and labels are ignored without PHP warnings, and a `checkflow_step_types` filter that returns a non-array leaves the registry unchanged.

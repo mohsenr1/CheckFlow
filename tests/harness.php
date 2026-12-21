@@ -6849,6 +6849,314 @@ $_SERVER['REQUEST_METHOD'] = $cf_st_method_before;
 wp_set_current_user( 0 );
 
 // ---------------------------------------------------------------------------
+// 90. P1.10 Variants: sticky assignment, weights, UTC schedules, auto-stop
+// winner for new visitors, closed winner schedule and preview.
+// ---------------------------------------------------------------------------
+$cf_v_get_before     = $_GET;
+$cf_v_post_before    = $_POST;
+$cf_v_request_before = $_REQUEST;
+$cf_v_cookie_before  = $_COOKIE;
+$cf_v_method_before  = isset( $_SERVER['REQUEST_METHOD'] ) ? $_SERVER['REQUEST_METHOD'] : 'GET';
+$cf_v_user_before    = get_current_user_id();
+$cf_v_assign_prop    = new ReflectionProperty( 'Checkflow_Variants', 'assignments' );
+$cf_v_assign_prop->setAccessible( true );
+$cf_v_resolved_prop  = new ReflectionProperty( 'Checkflow_Variants', 'resolved' );
+$cf_v_resolved_prop->setAccessible( true );
+$cf_v_assign_before   = $cf_v_assign_prop->getValue();
+$cf_v_resolved_before = $cf_v_resolved_prop->getValue();
+$cf_v_reset = function ( $assignments = null, $resolved = array() ) use ( $cf_v_assign_prop, $cf_v_resolved_prop ) {
+	$cf_v_assign_prop->setValue( null, $assignments );
+	$cf_v_resolved_prop->setValue( null, $resolved );
+};
+global $wpdb;
+$cf_v_visitors_table = Checkflow_Schema::table( 'visitors' );
+$cf_v_events_table   = Checkflow_Schema::table( 'events' );
+$cf_v_sid            = checkflow_sid();
+$cf_v_visitor_before = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$cf_v_visitors_table} WHERE session_id = %s", $cf_v_sid ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+$cf_v_make = function ( $label, $weight, $id = 0 ) {
+	$variant = new Checkflow_Variant();
+	$variant->id     = $id;
+	$variant->label  = $label;
+	$variant->weight = $weight;
+	return $variant;
+};
+$cf_v_zero = $cf_v_make( 'Zero', 0, 1 );
+$cf_v_full = $cf_v_make( 'Full', 100, 2 );
+$cf_v_zero_ok = true;
+for ( $i = 0; $i < 30; $i++ ) {
+	$cf_v_pick_one = Checkflow_Variants::pick( array( $cf_v_zero, $cf_v_full ) );
+	if ( ! $cf_v_pick_one || 'Full' !== $cf_v_pick_one->label ) {
+		$cf_v_zero_ok = false;
+	}
+}
+cf_test_assert( 'a weight-0 variant is never picked while another variant has positive weight', $cf_v_zero_ok );
+$cf_v_negative_ok = true;
+for ( $i = 0; $i < 10; $i++ ) {
+	$cf_v_pick_neg = Checkflow_Variants::pick( array( $cf_v_make( 'Negative', -10, 3 ), $cf_v_full ) );
+	if ( ! $cf_v_pick_neg || 'Full' !== $cf_v_pick_neg->label ) {
+		$cf_v_negative_ok = false;
+	}
+}
+cf_test_assert( 'a negative weight is treated as zero', $cf_v_negative_ok );
+$cf_v_all_zero = Checkflow_Variants::pick( array( $cf_v_zero, $cf_v_make( 'Zero two', 0, 4 ) ) );
+cf_test_assert( 'when every weight is zero a configured variant is still returned', $cf_v_all_zero && in_array( $cf_v_all_zero->label, array( 'Zero', 'Zero two' ), true ), wp_json_encode( $cf_v_all_zero ) );
+cf_test_assert( 'pick returns null for an empty list', null === Checkflow_Variants::pick( array() ) );
+
+$cf_v_one   = $cf_v_make( 'One', 1, 5 );
+$cf_v_three = $cf_v_make( 'Three', 3, 6 );
+$cf_v_seen  = array( 'One' => 0, 'Three' => 0 );
+$cf_v_sum_ok = true;
+for ( $i = 0; $i < 100; $i++ ) {
+	$cf_v_pick_sum = Checkflow_Variants::pick( array( $cf_v_one, $cf_v_three ) );
+	if ( ! $cf_v_pick_sum || ! isset( $cf_v_seen[ $cf_v_pick_sum->label ] ) ) {
+		$cf_v_sum_ok = false;
+		break;
+	}
+	$cf_v_seen[ $cf_v_pick_sum->label ]++;
+}
+cf_test_assert( 'weights that do not sum to 100 both take part in the rotation', $cf_v_sum_ok && $cf_v_seen['One'] > 0 && $cf_v_seen['Three'] > 0, wp_json_encode( $cf_v_seen ) );
+
+cf_test_eq( 'schedule_timestamp parses a UTC datetime-local value', Checkflow_Variants::schedule_timestamp( '2000-01-01T00:00' ), 946684800 );
+cf_test_eq( 'schedule_timestamp parses a stored UTC datetime', Checkflow_Variants::schedule_timestamp( '2000-01-01 00:00:00' ), 946684800 );
+cf_test_eq( 'schedule_timestamp keeps an explicit UTC offset', Checkflow_Variants::schedule_timestamp( '2000-01-01T02:00:00+02:00' ), 946684800 );
+cf_test_eq( 'schedule_timestamp returns zero for an empty value', Checkflow_Variants::schedule_timestamp( '' ), 0 );
+cf_test_eq( 'schedule_timestamp returns zero for unreadable text', Checkflow_Variants::schedule_timestamp( 'not-a-date' ), 0 );
+cf_test_eq( 'schedule_timestamp returns zero for a non-scalar value', Checkflow_Variants::schedule_timestamp( array( '2000-01-01' ) ), 0 );
+$cf_v_bad_schedule = new Checkflow_Variant();
+$cf_v_bad_schedule->settings = array( 'schedule_start' => array( 'bad' ), 'schedule_end' => array( 'bad' ) );
+cf_test_assert( 'a malformed schedule value is ignored without a PHP error', Checkflow_Variants::is_scheduled_in( $cf_v_bad_schedule ) );
+
+$cf_v_slug = 'harness-variants-' . wp_rand( 10000, 99999 );
+$cf_v_id   = Checkflow_Repository::save(
+	array(
+		'name'     => 'Harness variants',
+		'slug'     => $cf_v_slug,
+		'status'   => 'active',
+		'priority' => 95,
+		'settings' => array(),
+	)
+);
+Checkflow_Repository::save_steps(
+	$cf_v_id,
+	array(
+		array(
+			'key'      => 'pick',
+			'type'     => 'custom',
+			'title'    => 'Pick',
+			'settings' => array(),
+			'variants' => array(
+				array( 'label' => 'Control', 'weight' => 50, 'settings' => array( 'tag' => 'control' ) ),
+				array( 'label' => 'Alt', 'weight' => 50, 'settings' => array( 'tag' => 'alt' ) ),
+			),
+		),
+		array(
+			'key'      => 'auto',
+			'type'     => 'custom',
+			'title'    => 'Auto',
+			'settings' => array( 'variant_autostop' => 1 ),
+			'variants' => array(
+				array( 'label' => 'Control', 'weight' => 50, 'settings' => array() ),
+				array( 'label' => 'Winner', 'weight' => 50, 'settings' => array() ),
+			),
+		),
+	)
+);
+Checkflow_Repository::flush_cache();
+$cf_v_funnel = Checkflow_Repository::get_by_slug( $cf_v_slug );
+$cf_v_pick_step = $cf_v_funnel ? $cf_v_funnel->step( 'pick' ) : null;
+$cf_v_auto_step = $cf_v_funnel ? $cf_v_funnel->step( 'auto' ) : null;
+$cf_v_pick_variants = $cf_v_pick_step ? $cf_v_pick_step->variants() : array();
+$cf_v_auto_variants = $cf_v_auto_step ? $cf_v_auto_step->variants() : array();
+$cf_v_pick_control  = isset( $cf_v_pick_variants[0] ) ? $cf_v_pick_variants[0] : null;
+$cf_v_pick_alt      = isset( $cf_v_pick_variants[1] ) ? $cf_v_pick_variants[1] : null;
+$cf_v_auto_control  = isset( $cf_v_auto_variants[0] ) ? $cf_v_auto_variants[0] : null;
+$cf_v_auto_winner   = isset( $cf_v_auto_variants[1] ) ? $cf_v_auto_variants[1] : null;
+cf_test_assert( 'the variants test funnel has both steps and their variants', $cf_v_pick_step && $cf_v_auto_step && $cf_v_pick_control && $cf_v_pick_alt && $cf_v_auto_control && $cf_v_auto_winner );
+
+$_GET = array();
+$_POST = array();
+wp_set_current_user( 0 );
+$cf_v_reset( array(), array() );
+$cf_v_first = Checkflow_Variants::for_step( clone $cf_v_pick_step );
+$cf_v_first_assign = Checkflow_Variants::assignments();
+cf_test_assert(
+	'a new visitor gets a variant and the pick is stored',
+	$cf_v_first && in_array( $cf_v_first->id, array( $cf_v_pick_control->id, $cf_v_pick_alt->id ), true )
+		&& isset( $cf_v_first_assign[ $cf_v_pick_step->id ] ) && (int) $cf_v_first_assign[ $cf_v_pick_step->id ] === (int) $cf_v_first->id,
+	wp_json_encode( $cf_v_first_assign )
+);
+$cf_v_reset( null, array() );
+$cf_v_again = Checkflow_Variants::for_step( clone $cf_v_pick_step );
+cf_test_assert( 'a returning visitor keeps the stored variant from the database', $cf_v_again && (int) $cf_v_again->id === (int) $cf_v_first->id, wp_json_encode( $cf_v_again ) );
+
+$cf_v_pick_alt->weight = 0;
+$cf_v_pick_control->weight = 100;
+$cf_v_reset( array( $cf_v_pick_step->id => $cf_v_pick_alt->id ), array() );
+$cf_v_sticky_zero = Checkflow_Variants::for_step( clone $cf_v_pick_step );
+cf_test_assert( 'a stored assignment keeps its variant after its weight becomes 0', $cf_v_sticky_zero && (int) $cf_v_sticky_zero->id === (int) $cf_v_pick_alt->id, wp_json_encode( $cf_v_sticky_zero ) );
+$cf_v_new_only_control = true;
+for ( $i = 0; $i < 15; $i++ ) {
+	$cf_v_reset( array(), array() );
+	$cf_v_new_pick = Checkflow_Variants::for_step( clone $cf_v_pick_step );
+	if ( ! $cf_v_new_pick || (int) $cf_v_new_pick->id !== (int) $cf_v_pick_control->id ) {
+		$cf_v_new_only_control = false;
+	}
+}
+cf_test_assert( 'a new visitor never gets a weight-0 variant while another variant is open', $cf_v_new_only_control );
+$cf_v_pick_alt->weight = 50;
+$cf_v_pick_control->weight = 50;
+
+$cf_v_pick_alt->settings['schedule_end'] = gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS );
+$cf_v_reset( array( $cf_v_pick_step->id => $cf_v_pick_alt->id ), array() );
+$cf_v_expired = Checkflow_Variants::for_step( clone $cf_v_pick_step );
+$cf_v_expired_assign = Checkflow_Variants::assignments();
+cf_test_assert(
+	'an assignment outside its schedule falls back and stores the open variant',
+	$cf_v_expired && (int) $cf_v_expired->id === (int) $cf_v_pick_control->id
+		&& isset( $cf_v_expired_assign[ $cf_v_pick_step->id ] ) && (int) $cf_v_expired_assign[ $cf_v_pick_step->id ] === (int) $cf_v_pick_control->id,
+	wp_json_encode( $cf_v_expired_assign )
+);
+unset( $cf_v_pick_alt->settings['schedule_end'] );
+
+$cf_v_pick_alt->settings['schedule_start'] = gmdate( 'Y-m-d H:i:s', time() + HOUR_IN_SECONDS );
+$cf_v_future_only_control = true;
+for ( $i = 0; $i < 8; $i++ ) {
+	$cf_v_reset( array(), array() );
+	$cf_v_sched_pick = Checkflow_Variants::for_step( clone $cf_v_pick_step );
+	if ( ! $cf_v_sched_pick || (int) $cf_v_sched_pick->id !== (int) $cf_v_pick_control->id ) {
+		$cf_v_future_only_control = false;
+	}
+}
+cf_test_assert( 'a future-scheduled variant takes no new visitors', $cf_v_future_only_control );
+unset( $cf_v_pick_alt->settings['schedule_start'] );
+
+$cf_v_pick_control->settings['schedule_end']   = gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS );
+$cf_v_pick_alt->settings['schedule_start']     = gmdate( 'Y-m-d H:i:s', time() + HOUR_IN_SECONDS );
+$cf_v_reset( array(), array() );
+$cf_v_all_closed = Checkflow_Variants::for_step( clone $cf_v_pick_step );
+$cf_v_closed_assign = Checkflow_Variants::assignments();
+cf_test_assert( 'when every variant is closed the step returns no variant and stores nothing', null === $cf_v_all_closed && ! isset( $cf_v_closed_assign[ $cf_v_pick_step->id ] ), wp_json_encode( $cf_v_closed_assign ) );
+
+wp_set_current_user( 1 );
+$cf_v_reset( array(), array() );
+$_GET = array( 'cf_preview' => '1', 'cf_variant' => (string) $cf_v_pick_alt->id );
+$cf_v_preview_alt = Checkflow_Variants::for_step( clone $cf_v_pick_step );
+$cf_v_preview_assign = Checkflow_Variants::assignments();
+cf_test_assert( 'a preview variant ignores its schedule and does not store an assignment', $cf_v_preview_alt && (int) $cf_v_preview_alt->id === (int) $cf_v_pick_alt->id && ! isset( $cf_v_preview_assign[ $cf_v_pick_step->id ] ), wp_json_encode( $cf_v_preview_alt ) );
+$cf_v_reset( array(), array() );
+$_GET['cf_variant'] = (string) $cf_v_pick_control->id;
+$cf_v_preview_control = Checkflow_Variants::for_step( clone $cf_v_pick_step );
+cf_test_assert( 'a preview variant whose window ended still opens', $cf_v_preview_control && (int) $cf_v_preview_control->id === (int) $cf_v_pick_control->id, wp_json_encode( $cf_v_preview_control ) );
+$cf_v_reset( array(), array() );
+$_GET['cf_variant'] = '999999';
+$cf_v_preview_missing = Checkflow_Variants::for_step( clone $cf_v_pick_step );
+cf_test_assert( 'an unknown preview variant falls back to the normal closed-variant result', null === $cf_v_preview_missing, wp_json_encode( $cf_v_preview_missing ) );
+$cf_v_reset( array(), array() );
+$_GET['cf_variant'] = array( 'bad' );
+$cf_v_preview_array = Checkflow_Variants::for_step( clone $cf_v_pick_step );
+cf_test_assert( 'a malformed preview variant value is ignored without a PHP error', null === $cf_v_preview_array, wp_json_encode( $cf_v_preview_array ) );
+$cf_v_reset( array(), array() );
+$_GET = array( 'cf_preview' => array( '1' ), 'cf_variant' => (string) $cf_v_pick_alt->id );
+$cf_v_preview_param = Checkflow_Variants::for_step( clone $cf_v_pick_step );
+cf_test_assert( 'a malformed preview flag is ignored without a PHP error', null === $cf_v_preview_param, wp_json_encode( $cf_v_preview_param ) );
+$_GET = array();
+wp_set_current_user( 0 );
+unset( $cf_v_pick_control->settings['schedule_end'], $cf_v_pick_alt->settings['schedule_start'] );
+
+$cf_v_notify_filter = '__return_false';
+add_filter( 'checkflow_autostop_notify', $cf_v_notify_filter );
+$cf_v_args_control = array( 'funnel_id' => $cf_v_id, 'step_id' => $cf_v_auto_step->id, 'variant_id' => $cf_v_auto_control->id );
+$cf_v_args_winner  = array( 'funnel_id' => $cf_v_id, 'step_id' => $cf_v_auto_step->id, 'variant_id' => $cf_v_auto_winner->id );
+for ( $i = 0; $i < 200; $i++ ) {
+	Checkflow_Events::record( 'view', $cf_v_args_control + array( 'session_id' => 'cf-v-a-' . $i ) );
+	Checkflow_Events::record( 'view', $cf_v_args_winner + array( 'session_id' => 'cf-v-b-' . $i ) );
+}
+for ( $i = 0; $i < 10; $i++ ) {
+	Checkflow_Events::record( 'order_created', $cf_v_args_control + array( 'session_id' => 'cf-v-a-' . $i, 'value' => 10 ) );
+}
+for ( $i = 0; $i < 40; $i++ ) {
+	Checkflow_Events::record( 'order_created', $cf_v_args_winner + array( 'session_id' => 'cf-v-b-' . $i, 'value' => 10 ) );
+}
+$wpdb->query( $wpdb->prepare( 'UPDATE ' . $cf_v_events_table . ' SET created_at = %s WHERE funnel_id = %d AND step_id = %d', gmdate( 'Y-m-d H:i:s', time() - ( 8 * DAY_IN_SECONDS ) ), (int) $cf_v_id, (int) $cf_v_auto_step->id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+
+$cf_v_reset( array( $cf_v_auto_step->id => $cf_v_auto_control->id ), array() );
+$cf_v_returning = Checkflow_Variants::for_step( clone $cf_v_auto_step );
+cf_test_assert( 'a returning visitor keeps the control before auto-stop is declared', $cf_v_returning && (int) $cf_v_returning->id === (int) $cf_v_auto_control->id, wp_json_encode( $cf_v_returning ) );
+$cf_v_auto_before = Checkflow_Repository::get_step( $cf_v_auto_step->id );
+cf_test_assert( 'no winner record exists before a new visitor asks for the step', null === Checkflow_Stats::auto_stop_winner_record( $cf_v_auto_before ) );
+
+$cf_v_reset( array(), array() );
+$cf_v_new_auto_step = clone $cf_v_auto_step;
+$cf_v_new_auto = Checkflow_Variants::for_step( $cf_v_new_auto_step );
+$cf_v_new_assign = Checkflow_Variants::assignments();
+cf_test_assert(
+	'a new visitor gets the auto-stop winner and it becomes their stored assignment',
+	$cf_v_new_auto && (int) $cf_v_new_auto->id === (int) $cf_v_auto_winner->id
+		&& isset( $cf_v_new_assign[ $cf_v_auto_step->id ] ) && (int) $cf_v_new_assign[ $cf_v_auto_step->id ] === (int) $cf_v_auto_winner->id,
+	wp_json_encode( $cf_v_new_auto ) . ' ' . wp_json_encode( $cf_v_new_assign )
+);
+Checkflow_Repository::flush_cache();
+$cf_v_auto_db = Checkflow_Repository::get_step( $cf_v_auto_step->id );
+$cf_v_winner_record = Checkflow_Stats::auto_stop_winner_record( $cf_v_auto_db );
+cf_test_assert( 'the declared winner is stored on the step', $cf_v_winner_record && (int) $cf_v_winner_record['variant_id'] === (int) $cf_v_auto_winner->id && (float) $cf_v_winner_record['chance'] >= 0.99, wp_json_encode( $cf_v_winner_record ) );
+
+$cf_v_reset( null, array() );
+$cf_v_winner_again = Checkflow_Variants::for_step( clone $cf_v_auto_db );
+cf_test_assert( 'a fresh visitor request serves the stored winner', $cf_v_winner_again && (int) $cf_v_winner_again->id === (int) $cf_v_auto_winner->id, wp_json_encode( $cf_v_winner_again ) );
+
+$cf_v_closed_winner_step = Checkflow_Repository::get_step( $cf_v_auto_step->id );
+foreach ( $cf_v_closed_winner_step->variants() as $cf_v_closed_variant ) {
+	if ( (int) $cf_v_closed_variant->id === (int) $cf_v_auto_winner->id ) {
+		$cf_v_closed_variant->settings['schedule_end'] = gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS );
+	}
+}
+$cf_v_reset( array(), array() );
+$cf_v_closed_fallback = Checkflow_Variants::for_step( $cf_v_closed_winner_step );
+$cf_v_closed_fallback_assign = Checkflow_Variants::assignments();
+cf_test_assert(
+	'a winner whose schedule closed is not served and the open weighted variant runs instead',
+	$cf_v_closed_fallback && (int) $cf_v_closed_fallback->id === (int) $cf_v_auto_control->id
+		&& isset( $cf_v_closed_fallback_assign[ $cf_v_auto_step->id ] ) && (int) $cf_v_closed_fallback_assign[ $cf_v_auto_step->id ] === (int) $cf_v_auto_control->id,
+	wp_json_encode( $cf_v_closed_fallback ) . ' ' . wp_json_encode( $cf_v_closed_fallback_assign )
+);
+
+for ( $i = 0; $i < 250; $i++ ) {
+	Checkflow_Events::record( 'view', $cf_v_args_control + array( 'session_id' => 'cf-v-c-' . $i ) );
+	Checkflow_Events::record( 'order_created', $cf_v_args_control + array( 'session_id' => 'cf-v-c-' . $i, 'value' => 10 ) );
+}
+Checkflow_Repository::flush_cache();
+$cf_v_swing_step = Checkflow_Repository::get_step( $cf_v_auto_step->id );
+$cf_v_swing_report = Checkflow_Stats::variants( $cf_v_swing_step, 30 );
+$cf_v_swing_leader = '';
+foreach ( $cf_v_swing_report as $cf_v_swing_row ) {
+	if ( ! empty( $cf_v_swing_row['leader'] ) ) {
+		$cf_v_swing_leader = $cf_v_swing_row['variant']->label;
+	}
+}
+cf_test_eq( 'a later traffic swing makes the control the report leader', $cf_v_swing_leader, 'Control' );
+$cf_v_reset( array(), array() );
+$cf_v_swing_pick = Checkflow_Variants::for_step( clone $cf_v_swing_step );
+cf_test_assert( 'the stored winner stays authoritative after a later traffic swing', $cf_v_swing_pick && (int) $cf_v_swing_pick->id === (int) $cf_v_auto_winner->id, wp_json_encode( $cf_v_swing_pick ) );
+
+remove_filter( 'checkflow_autostop_notify', $cf_v_notify_filter );
+$wpdb->delete( $cf_v_events_table, array( 'funnel_id' => (int) $cf_v_id ), array( '%d' ) );
+Checkflow_Repository::delete( $cf_v_id );
+Checkflow_Repository::flush_cache();
+$wpdb->delete( $cf_v_visitors_table, array( 'session_id' => $cf_v_sid ), array( '%s' ) );
+if ( is_array( $cf_v_visitor_before ) ) {
+	$wpdb->insert( $cf_v_visitors_table, $cf_v_visitor_before );
+}
+$cf_v_assign_prop->setValue( null, $cf_v_assign_before );
+$cf_v_resolved_prop->setValue( null, $cf_v_resolved_before );
+$_GET     = $cf_v_get_before;
+$_POST    = $cf_v_post_before;
+$_REQUEST = $cf_v_request_before;
+$_COOKIE  = $cf_v_cookie_before;
+$_SERVER['REQUEST_METHOD'] = $cf_v_method_before;
+wp_set_current_user( $cf_v_user_before );
+
+// ---------------------------------------------------------------------------
 // Output.
 // ---------------------------------------------------------------------------
 $results = $GLOBALS['cf_test_results'];

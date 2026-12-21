@@ -492,17 +492,9 @@ class Checkflow_Stats {
 		if ( ! empty( $step->settings['variant_autostop'] ) ) {
 			$stored = self::auto_stop_winner_record( $step );
 			if ( is_array( $stored ) && ! empty( $stored['variant_id'] ) && isset( $stored['chance'] ) && (float) $stored['chance'] >= self::AUTOSTOP_DECISION_CONFIDENCE ) {
-				$declared = 0;
-				if ( ! empty( $stored['declared_at_gmt'] ) ) {
-					$declared = strtotime( (string) $stored['declared_at_gmt'] . ' UTC' );
-				} elseif ( ! empty( $stored['declared_at'] ) ) {
-					$declared = strtotime( (string) $stored['declared_at'] . ' UTC' );
-				}
-				if ( ! $declared || ( time() - $declared ) >= ( self::AUTOSTOP_MIN_DAYS * DAY_IN_SECONDS ) ) {
-					foreach ( $step->variants() as $variant ) {
-						if ( (int) $variant->id === (int) $stored['variant_id'] && Checkflow_Variants::is_scheduled_in( $variant ) ) {
-							return $variant;
-						}
+				foreach ( $step->variants() as $variant ) {
+					if ( (int) $variant->id === (int) $stored['variant_id'] && Checkflow_Variants::is_scheduled_in( $variant ) ) {
+						return $variant;
 					}
 				}
 			}

@@ -22,7 +22,7 @@ class Checkflow_Variants {
 	 * Variant shown for a step in this request.
 	 *
 	 * @param Checkflow_Step $step Step.
-	 * @return Checkflow_Variant
+	 * @return Checkflow_Variant|null
 	 */
 	public static function for_step( $step ) {
 		$hash = spl_object_hash( $step ) . ':' . $step->id;
@@ -124,8 +124,14 @@ class Checkflow_Variants {
 	 * @return int Unix timestamp, or 0 when unreadable.
 	 */
 	public static function schedule_timestamp( $value ) {
+		if ( ! is_scalar( $value ) ) {
+			return 0;
+		}
 		$value = str_replace( 'T', ' ', trim( (string) $value ) );
-		$ts    = strtotime( $value . ' UTC' );
+		if ( '' === $value ) {
+			return 0;
+		}
+		$ts = strtotime( $value . ' UTC' );
 		return $ts ? (int) $ts : 0;
 	}
 
@@ -164,7 +170,7 @@ class Checkflow_Variants {
 	 * @return Checkflow_Variant|null
 	 */
 	public static function preview_variant( $step ) {
-		if ( empty( $_GET['cf_variant'] ) || ! checkflow_is_preview_request() ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( ! isset( $_GET['cf_variant'] ) || ! is_scalar( $_GET['cf_variant'] ) || '' === (string) $_GET['cf_variant'] || ! checkflow_is_preview_request() ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 			return null;
 		}
 		$id = (int) $_GET['cf_variant']; // phpcs:ignore WordPress.Security.NonceVerification.Recommended

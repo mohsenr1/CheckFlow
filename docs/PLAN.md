@@ -3298,3 +3298,39 @@ variant settings, `hide_default` and footer behavior, preview variants,
 throwing and non-scalar callbacks, shared resolver and next-step routing,
 show and skip conditions, variant assignment and view analytics, and all
 prior checks still pass. Gate: 1071 passed, 0 failed; flow 9/5/15/3.
+
+## 95. 0.10.132 — P1.10 `Checkflow_Variants`
+
+Harness §90 is added for sticky assignments across requests and weight
+changes, weight 0 and negative weights, weights that do not sum to 100,
+UTC schedule parsing, malformed schedules, expired or future assignments,
+preview ignoring schedules, auto-stop for new visitors only, and a closed
+winner schedule falling back to open variants.
+
+### Defects fixed
+
+* **D45 — an empty or non-scalar schedule value returned the current time.**
+  `schedule_timestamp('')` ran `strtotime(' UTC')`, which is now, so an empty
+  boundary became the current moment instead of no boundary; non-scalar
+  values raised an array-to-string warning. Empty text, non-scalars and
+  unreadable text now return 0 without warnings.
+* **D46 — malformed preview query values could select a variant.** An array
+  `cf_variant` cast to 1 and an array `cf_preview` raised a warning. Both
+  now require scalar values; a malformed preview flag or variant ID is
+  ignored and the normal schedule applies.
+* **D47 — a stored auto-stop winner was ignored for seven days.**
+  `Checkflow_Stats::auto_stop()` only served a stored winner when its
+  declared time was at least seven days old, so a fresh declaration was
+  recomputed and a later traffic swing could replace the winner. A valid
+  stored winner now serves immediately while its variant exists and its
+  schedule is open; when its schedule closes, the open weighted variants
+  run instead.
+
+### Checked
+
+`php -l` is clean on changed PHP, the `.pot` is regenerated, and the
+harness proves sticky assignments, the weight rules, UTC schedule parsing
+and boundaries, preview ignoring schedules and storing nothing, auto-stop
+serving only new visitors, the stored winner staying authoritative after
+a traffic swing, a closed winner falling back to open variants, and all
+prior checks still pass. Gate: 1104 passed, 0 failed; flow 9/5/15/3.

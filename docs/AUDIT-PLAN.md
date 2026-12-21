@@ -13,16 +13,16 @@ Status (updated 2026-12-20, P0 close-out):
 - **P0.1 and P0.2 are done.** `http://test-84.local` answered HTTP 200 and
   `bash bin/run-tests.sh http://test-84.local` reported **715 passed, 0
   failed**, plus 9 flow text, 5 layout, 15 links and 3 touch checks. Exit 0.
-- **P1.1–P1.9 are done in 0.10.119–0.10.131** (schema, repository/models,
-  resolver, router, conditions, capture, forms, branches, step types;
-  defects D17–D44 fixed, including the P1.4 router, P1.5 conditions and
-  P1.6 capture follow-ups in 0.10.125–0.10.127, the browser form handoff
-  check in 0.10.128, the P1.8 branches audit in 0.10.129, the D37 editor
-  options round-trip fix in 0.10.130 and the P1.9 step types audit in
-  0.10.131).
+- **P1.1–P1.10 are done in 0.10.119–0.10.132** (schema, repository/models,
+  resolver, router, conditions, capture, forms, branches, step types,
+  variants; defects D17–D47 fixed, including the P1.4 router, P1.5
+  conditions and P1.6 capture follow-ups in 0.10.125–0.10.127, the browser
+  form handoff check in 0.10.128, the P1.8 branches audit in 0.10.129, the
+  D37 editor options round-trip fix in 0.10.130, the P1.9 step types audit
+  in 0.10.131 and the P1.10 variants audit in 0.10.132).
   **D6–D9 are fixed in 0.10.120** (recovery erasure by phone, order-meta
   decision, unused capability removed, settings unknown-key test). Harness:
-  1071 passed, 0 failed. P1.10 is the next open microtask.
+  1104 passed, 0 failed. P1.11 is the next open microtask.
 - P0.3 had nothing to fix.
 - **P0.4, P0.5 and P0.6 are done** (below): the class and screen map, the
   route table and the one-command gate in `bin/run-tests.sh`.
@@ -108,11 +108,11 @@ section N. "Uncovered" names the microtask that must add coverage.
 | `Checkflow_Shortcodes` (`class-shortcodes.php`) | Funnel shortcodes | **Uncovered** — P1.24 |
 | `Checkflow_Sms` (`class-sms.php`) | SMS presets and sending | **Uncovered** — P1.12 (only stored SMS log rows in §5, §78) |
 | `Checkflow_Square_Charging` (`class-square-charging.php`) | Square off-session charge | Harness §27e |
-| `Checkflow_Stats` (`class-stats.php`) | Views, orders, revenue, variants | Harness §1, §9, §10 |
+| `Checkflow_Stats` (`class-stats.php`) | Views, orders, revenue, variants | Harness §1, §9, §10, §90 |
 | `Checkflow_Step_Types` (`class-step-types.php`) | Step type registration and render callbacks | Harness §10, §89 |
 | `Checkflow_Steps` (`class-steps.php`) | Step routing and validation | Harness §4, §10 |
 | `Checkflow_Stripe_Charging` (`class-stripe-charging.php`) | Stripe off-session charge | Harness §27b, §27c, §28 |
-| `Checkflow_Variants` (`class-variants.php`) | A/B weights, schedules, auto-stop | Harness §7, §10 |
+| `Checkflow_Variants` (`class-variants.php`) | A/B weights, schedules, auto-stop | Harness §7, §10, §90 |
 | `Checkflow_WooPayments_Charging` (`class-woopayments-charging.php`) | WooPayments off-session charge | Harness §27d |
 | `Checkflow_WPML` (`class-wpml.php`) | WPML string and URL integration | **Uncovered** — P1.26 |
 | `helpers.php` (no class) | Shared helper functions | Covered indirectly by every harness section |
@@ -206,7 +206,8 @@ normal path and one for the failure path.
   0.10.131; harness §89.
 - **P1.10** `Checkflow_Variants` — sticky assignment, weight 0, weights not
   summing to 100, schedule start/end UTC, auto-stop winner only for new
-  visitors, winner schedule closes, preview ignores schedule.
+  visitors, winner schedule closes, preview ignores schedule. Done in
+  0.10.132; harness §90.
 - **P1.11** `Checkflow_Auth` — password, phone OTP, JWT, SSO, verified-phone
   gate, nonce/rate limit on OTP, code expiry, replay, logged-in bypass,
   redirect back, guest access when allowed.
@@ -573,6 +574,22 @@ Microtasks:
 - Gate: 1000 passed, 0 failed; flow 9/5/15/3; `php -l` and `node --check`
   clean. Version 0.10.127.
 
+### 2026-12-21 — P1.10 Variants (0.10.132)
+
+- **P1.10** `Checkflow_Variants` (§90 in harness): fixed D45 so empty,
+  non-scalar and unreadable schedule values return 0 without warnings, D46
+  so malformed preview flag or variant query values are ignored, and D47 so
+  a stored auto-stop winner is served immediately instead of being ignored
+  for seven days and replaced by a later traffic swing. Added tests for
+  sticky assignments across requests and weight changes, weight 0 and
+  negative weights, weights not summing to 100, UTC schedule parsing and
+  malformed schedules, expired and future assignments, closed variants,
+  preview ignoring schedules without storing an assignment, auto-stop for
+  new visitors, a closed winner schedule falling back to open variants and
+  the stored winner staying authoritative after a traffic swing.
+- Gate: 1104 passed, 0 failed; flow 9/5/15/3; `php -l` clean. Version
+  0.10.132.
+
 ### 2026-12-21 — P1.9 Step types (0.10.131)
 
 - **P1.9** `Checkflow_Step_Types` (§89 in harness): fixed D42 so malformed
@@ -792,6 +809,12 @@ Microtasks:
   Fixed in 0.10.131; §89.
 - **D44 (P1.9) A throwing or non-scalar step type render callback could break
   the step.** Fixed in 0.10.131; §89.
+- **D45 (P1.10) An empty or non-scalar schedule value returned the current
+  time or raised a PHP warning.** Fixed in 0.10.132; §90.
+- **D46 (P1.10) Malformed preview query values could select a variant or
+  raise a PHP warning.** Fixed in 0.10.132; §90.
+- **D47 (P1.10) A stored auto-stop winner was ignored for seven days, so a
+  later traffic swing could replace it.** Fixed in 0.10.132; §90.
 
 ### Open
 

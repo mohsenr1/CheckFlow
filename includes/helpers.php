@@ -126,7 +126,7 @@ function checkflow_is_previewing() {
 		return false;
 	}
 	if ( isset( $_GET['cf_preview'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		return '1' === (string) $_GET['cf_preview']; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		return is_scalar( $_GET['cf_preview'] ) && '1' === (string) $_GET['cf_preview']; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	}
 	return isset( $_COOKIE['checkflow_preview'] ) && '1' === (string) $_COOKIE['checkflow_preview'];
 }
