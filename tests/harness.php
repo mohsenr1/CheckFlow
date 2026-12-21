@@ -5726,7 +5726,21 @@ $cf_forms_field_row->setAccessible( true );
 ob_start();
 $cf_forms_field_row->invoke( null, 0, array( 'name' => 'choices', 'type' => 'radio', 'options' => array( array( 'value' => 'a', 'label' => 'Alpha' ), array( 'value' => 'b', 'label' => 'Beta' ) ) ) );
 $cf_forms_field_html = (string) ob_get_clean();
-cf_test_assert( 'the admin field row keeps array options as Label|value lines', false !== strpos( $cf_forms_field_html, 'Alpha|a' ) && false !== strpos( $cf_forms_field_html, 'Beta|b' ), $cf_forms_field_html );
+$cf_forms_rendered_value = '';
+if ( preg_match( '/name="[^"]*\[options\]" value="([^"]*)"/', $cf_forms_field_html, $cf_forms_options_match ) ) {
+	$cf_forms_rendered_value = html_entity_decode( $cf_forms_options_match[1], ENT_QUOTES, 'UTF-8' );
+}
+cf_test_assert( 'the admin field row renders array options as comma-separated Label|value pairs', 'Alpha|a, Beta|b' === $cf_forms_rendered_value, $cf_forms_field_html );
+$cf_forms_comma_options = Checkflow_Forms::options( $cf_forms_rendered_value );
+cf_test_assert(
+	'the rendered comma-separated options parse back to the same values and labels',
+	array( array( 'value' => 'a', 'label' => 'Alpha' ), array( 'value' => 'b', 'label' => 'Beta' ) ) === $cf_forms_comma_options,
+	wp_json_encode( $cf_forms_comma_options )
+);
+cf_test_assert(
+	'options still accepts Label|value pairs and plain labels in a comma list',
+	array( array( 'value' => 'a', 'label' => 'Alpha' ), array( 'value' => 'b', 'label' => 'Beta' ), array( 'value' => 'Plain', 'label' => 'Plain' ) ) === Checkflow_Forms::options( 'Alpha|a, Beta|b, Plain' )
+);
 cf_test_assert( 'show_if refuses an unknown operator', array() === Checkflow_Forms::show_if( array( 'source' => 'field.plan', 'operator' => 'bogus' ) ) );
 $cf_forms_conditions = Checkflow_Forms::conditions( $cf_forms_lead );
 cf_test_assert( 'conditions returns only fields with a show_if rule', array( 'notes' ) === array_keys( $cf_forms_conditions ) && 'field.plan' === $cf_forms_conditions['notes']['source'], wp_json_encode( $cf_forms_conditions ) );

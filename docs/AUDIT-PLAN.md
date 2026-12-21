@@ -13,14 +13,15 @@ Status (updated 2026-12-20, P0 close-out):
 - **P0.1 and P0.2 are done.** `http://test-84.local` answered HTTP 200 and
   `bash bin/run-tests.sh http://test-84.local` reported **715 passed, 0
   failed**, plus 9 flow text, 5 layout, 15 links and 3 touch checks. Exit 0.
-- **P1.1–P1.8 are done in 0.10.119–0.10.129** (schema, repository/models,
-  resolver, router, conditions, capture, forms, branches; defects D17–D40
+- **P1.1–P1.8 are done in 0.10.119–0.10.130** (schema, repository/models,
+  resolver, router, conditions, capture, forms, branches; defects D17–D41
   fixed, including the P1.4 router, P1.5 conditions and P1.6 capture
   follow-ups in 0.10.125–0.10.127, the browser form handoff check in
-  0.10.128 and the P1.8 branches audit in 0.10.129).
+  0.10.128, the P1.8 branches audit in 0.10.129 and the D37 editor options
+  round-trip fix in 0.10.130).
   **D6–D9 are fixed in 0.10.120** (recovery erasure by phone, order-meta
   decision, unused capability removed, settings unknown-key test). Harness:
-  1045 passed, 0 failed. P1.9 is the next open microtask.
+  1047 passed, 0 failed. P1.9 is the next open microtask.
 - P0.3 had nothing to fix.
 - **P0.4, P0.5 and P0.6 are done** (below): the class and screen map, the
   route table and the one-command gate in `bin/run-tests.sh`.
@@ -570,6 +571,17 @@ Microtasks:
 - Gate: 1000 passed, 0 failed; flow 9/5/15/3; `php -l` and `node --check`
   clean. Version 0.10.127.
 
+### 2026-12-21 — D37 options round-trip follow-up (0.10.130)
+
+- **D37 follow-up** `Checkflow_Admin::form_field_row()` now joins array
+  options with `, ` instead of newlines in the single-line options input, so
+  saving the editor cannot merge adjacent choices. `Checkflow_Forms::options()`
+  still parses both comma and newline lists with `Label|value` pairs or plain
+  labels. The harness checks the exact rendered value and parse round-trip,
+  and the live editor shows `Alpha|a, Beta|b`.
+- Gate: 1047 passed, 0 failed; flow 9/5/15/3; `php -l` and `node --check`
+  clean. Version 0.10.130.
+
 ### 2026-12-21 — P1.8 Branches (0.10.129)
 
 - **P1.8** `Checkflow_Branches` (§88 in harness): fixed D38 so malformed
@@ -756,6 +768,9 @@ Microtasks:
   branches.** Fixed in 0.10.129; §88.
 - **D40 (P1.8) `fire()` read a missing webhook method key.** Fixed in
   0.10.129; §88.
+- **D41 (D37 follow-up) Array form options were rendered with newlines in a
+  single-line editor input, so saving could merge choices.** Fixed in
+  0.10.130; §93.
 
 ### Open
 

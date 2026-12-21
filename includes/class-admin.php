@@ -2392,7 +2392,7 @@ class Checkflow_Admin {
 					}
 					$option_lines[] = ( '' !== $option_label && $option_label !== $option_value ) ? $option_label . '|' . $option_value : $option_value;
 				}
-				$options_text = implode( "\n", $option_lines );
+				$options_text = implode( ', ', $option_lines );
 			}
 		}
 		$types = array(

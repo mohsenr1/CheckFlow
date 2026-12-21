@@ -3240,3 +3240,27 @@ and bad nonce failures, normal handoff send and redirect, forget action
 capability, nonce, success and missing row, invalid resend recipient,
 resend fallback summary and limit clamps, and all prior checks still pass.
 Gate: 1045 passed, 0 failed; flow 9/5/15/3.
+
+## 93. 0.10.130 — D37 follow-up: comma-separated editor options
+
+`form_field_row()` rendered array options as newline-separated `Label|value`
+lines in a single-line input. The browser removes newlines from a single-line
+input value, so saving would merge adjacent choices. Array options now render
+with `, ` between items, and the existing `Checkflow_Forms::options()` parser
+still accepts both commas and newlines as before.
+
+### Defect fixed
+
+* **D41 — D37 follow-up: array options could merge on save.** The editor
+  rendered array options with newlines in a single-line input. They now use a
+  comma-separated line. The live editor for Harness forms 900 showed
+  `Alpha|a, Beta|b` in the radio options field.
+
+### Checked
+
+`php -l` is clean on changed PHP, `node --check` is clean, the `.pot` is
+regenerated, and the harness proves the rendered options input has the exact
+value `Alpha|a, Beta|b`, that value parses back to the same labels and values,
+plain labels and `Label|value` pairs still parse in a comma list, all prior
+checks still pass, and the live editor shows the comma-separated value.
+Gate: 1047 passed, 0 failed; flow 9/5/15/3.
