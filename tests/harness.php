@@ -7157,6 +7157,479 @@ $_SERVER['REQUEST_METHOD'] = $cf_v_method_before;
 wp_set_current_user( $cf_v_user_before );
 
 // ---------------------------------------------------------------------------
+// 91. P1.11 Auth: password, OTP, JWT, SSO, login gate, redirects and nonce.
+// ---------------------------------------------------------------------------
+if ( ! function_exists( 'wp_delete_user' ) ) {
+	require_once ABSPATH . 'wp-admin/includes/user.php';
+}
+$cf_auth_settings_before = get_option( 'checkflow_settings', array() );
+$cf_auth_user_before     = get_current_user_id();
+$cf_auth_remote_before   = isset( $_SERVER['REMOTE_ADDR'] ) ? $_SERVER['REMOTE_ADDR'] : null;
+$cf_auth_users           = array();
+$cf_auth_phones          = array();
+$cf_auth_secret          = 'harness-auth-secret-' . wp_rand( 100000, 999999 );
+$cf_auth_ip1             = '203.0.113.' . wp_rand( 10, 240 );
+$cf_auth_ip2             = '198.51.100.' . wp_rand( 10, 240 );
+Checkflow_Settings::update(
+	array(
+		'default_country'      => '',
+		'otp_length'           => 6,
+		'otp_ttl'              => 10,
+		'jwt_secret'           => $cf_auth_secret,
+		'jwt_alg'              => 'HS256',
+		'jwt_issuer'           => '',
+		'jwt_audience'         => '',
+		'jwt_claim'            => 'sub',
+		'jwt_provision_users'  => 0,
+		'jwt_require_exp'      => 1,
+		'guest_email_domain'   => 'no-email.invalid',
+	)
+);
+
+$cf_auth_make_funnel = function ( $auth ) {
+	$funnel           = new Checkflow_Funnel();
+	$funnel->id       = 0;
+	$funnel->slug     = 'harness-auth-' . wp_rand( 10000, 99999 );
+	$funnel->name     = 'Harness auth';
+	$funnel->status   = 'active';
+	$funnel->settings = array( 'auth' => $auth );
+	return $funnel;
+};
+$cf_auth_attach_step = function ( $funnel, $key, $type ) {
+	$step             = new Checkflow_Step();
+	$step->key        = $key;
+	$step->type       = $type;
+	$step->title      = ucfirst( $key );
+	$step->funnel     = $funnel;
+	$step->settings   = array();
+	$funnel->steps[ $key ] = $step;
+	return $step;
+};
+$cf_auth_make_user = function ( $role = 'customer', $phone = '' ) use ( &$cf_auth_users ) {
+	$login    = 'cf_auth_' . wp_rand( 100000, 999999 );
+	$password = 'HarnessPass!234';
+	$email    = 'cf-auth-' . wp_rand( 100000, 999999 ) . '@example.com';
+	$id       = wp_insert_user(
+		array(
+			'user_login' => $login,
+			'user_pass'  => $password,
+			'user_email' => $email,
+			'role'       => $role,
+		)
+	);
+	if ( is_wp_error( $id ) ) {
+		return null;
+	}
+	$cf_auth_users[] = (int) $id;
+	if ( $phone ) {
+		update_user_meta( $id, 'checkflow_phone', $phone );
+	}
+	return array( 'id' => (int) $id, 'login' => $login, 'email' => $email, 'password' => $password );
+};
+
+$cf_auth_guest_funnel    = $cf_auth_make_funnel( array( 'mode' => 'guest', 'providers' => array( 'phone_otp', 'password' ), 'require_verified_phone' => 0 ) );
+$cf_auth_optional_funnel = $cf_auth_make_funnel( array( 'mode' => 'optional', 'providers' => array( 'phone_otp', 'password' ), 'require_verified_phone' => 0 ) );
+$cf_auth_required_funnel = $cf_auth_make_funnel( array( 'mode' => 'required', 'providers' => array( 'phone_otp', 'password', 'jwt' ), 'require_verified_phone' => 0 ) );
+$cf_auth_verify_funnel   = $cf_auth_make_funnel( array( 'mode' => 'required', 'providers' => array( 'phone_otp' ), 'require_verified_phone' => 1 ) );
+$cf_auth_weird_funnel    = $cf_auth_make_funnel( array( 'mode' => 'weird', 'providers' => array( 'jwt', 'unknown' ) ) );
+$cf_auth_empty_providers = $cf_auth_make_funnel( array( 'providers' => array() ) );
+$cf_auth_nested_funnel   = $cf_auth_make_funnel( array( 'providers' => array( 'jwt', array( 'bad' ), 'password' ) ) );
+
+cf_test_eq( 'guest mode allows a guest without sign-in', Checkflow_Auth::required( $cf_auth_guest_funnel ), false );
+cf_test_eq( 'optional mode allows guest access', Checkflow_Auth::required( $cf_auth_optional_funnel ), false );
+cf_test_eq( 'required mode blocks a guest', Checkflow_Auth::required( $cf_auth_required_funnel ), true );
+cf_test_eq( 'an unknown auth mode behaves as guest', Checkflow_Auth::mode( $cf_auth_weird_funnel ), Checkflow_Auth::MODE_GUEST );
+cf_test_eq( 'an unknown auth mode does not block', Checkflow_Auth::required( $cf_auth_weird_funnel ), false );
+cf_test_assert( 'a guest is not satisfied even in guest mode', ! Checkflow_Auth::satisfied( $cf_auth_guest_funnel ) );
+cf_test_eq( 'enabled providers drop unknown names', Checkflow_Auth::enabled_providers( $cf_auth_weird_funnel ), array( 'jwt' ) );
+cf_test_eq( 'an empty provider list falls back to password', Checkflow_Auth::enabled_providers( $cf_auth_empty_providers ), array( 'password' ) );
+cf_test_eq( 'malformed provider values are ignored', Checkflow_Auth::enabled_providers( $cf_auth_nested_funnel ), array( 'jwt', 'password' ) );
+
+$cf_auth_bad_provider_filter = function () {
+	return 'not-an-array';
+};
+add_filter( 'checkflow_auth_providers', $cf_auth_bad_provider_filter, 10, 1 );
+cf_test_eq( 'a non-array provider filter is ignored', Checkflow_Auth::providers(), array() );
+cf_test_eq( 'the provider fallback still offers password when the filter breaks', Checkflow_Auth::enabled_providers( $cf_auth_weird_funnel ), array( 'password' ) );
+remove_filter( 'checkflow_auth_providers', $cf_auth_bad_provider_filter, 10 );
+$cf_auth_add_provider_filter = function ( $providers ) {
+	$providers['custom'] = array( 'label' => 'Custom', 'icon' => '', 'desc' => '' );
+	return $providers;
+};
+add_filter( 'checkflow_auth_providers', $cf_auth_add_provider_filter, 10, 1 );
+cf_test_assert( 'the provider filter can add a provider', isset( Checkflow_Auth::providers()['custom'] ) );
+cf_test_eq( 'an added provider can be enabled', Checkflow_Auth::enabled_providers( $cf_auth_make_funnel( array( 'providers' => array( 'custom' ) ) ) ), array( 'custom' ) );
+remove_filter( 'checkflow_auth_providers', $cf_auth_add_provider_filter, 10 );
+
+$cf_auth_customer    = $cf_auth_make_user( 'customer' );
+$cf_auth_admin       = $cf_auth_make_user( 'administrator' );
+$cf_auth_pass_phone  = '+1555' . wp_rand( 1000000, 9999999 );
+$cf_auth_pass_user   = $cf_auth_make_user( 'customer', $cf_auth_pass_phone );
+cf_test_assert( 'the auth test users were created', $cf_auth_customer && $cf_auth_admin && $cf_auth_pass_user );
+
+wp_set_current_user( 0 );
+cf_test_eq( 'a guest is blocked by the required wall', Checkflow_Auth::required( $cf_auth_required_funnel ), true );
+wp_set_current_user( $cf_auth_customer['id'] );
+cf_test_assert( 'a logged-in customer bypasses the wall without a phone check', ! Checkflow_Auth::required( $cf_auth_required_funnel ) && Checkflow_Auth::satisfied( $cf_auth_required_funnel ) );
+cf_test_assert( 'a logged-in customer without a verified phone is blocked', Checkflow_Auth::required( $cf_auth_verify_funnel ) && ! Checkflow_Auth::satisfied( $cf_auth_verify_funnel ) );
+cf_test_assert( 'phone_verified is false without verification meta', ! Checkflow_Auth::phone_verified( $cf_auth_customer['id'] ) );
+update_user_meta( $cf_auth_customer['id'], 'checkflow_phone_verified', time() );
+cf_test_assert( 'a verified phone passes the verified-phone gate', Checkflow_Auth::phone_verified( $cf_auth_customer['id'] ) && ! Checkflow_Auth::required( $cf_auth_verify_funnel ) && Checkflow_Auth::satisfied( $cf_auth_verify_funnel ) );
+cf_test_assert( 'phone_verified with no user id checks the current user', Checkflow_Auth::phone_verified( 0 ) );
+delete_user_meta( $cf_auth_customer['id'], 'checkflow_phone_verified' );
+wp_set_current_user( $cf_auth_admin['id'] );
+cf_test_assert( 'an administrator bypasses the verified-phone gate', ! Checkflow_Auth::phone_verified( $cf_auth_admin['id'] ) && ! Checkflow_Auth::required( $cf_auth_verify_funnel ) && Checkflow_Auth::satisfied( $cf_auth_verify_funnel ) );
+wp_set_current_user( 0 );
+
+$cf_auth_page_funnel = $cf_auth_make_funnel( array( 'mode' => 'required', 'providers' => array( 'phone_otp', 'password', 'jwt' ), 'require_verified_phone' => 0 ) );
+$cf_auth_login_step  = $cf_auth_attach_step( $cf_auth_page_funnel, 'login', 'login' );
+$cf_auth_cart_step   = $cf_auth_attach_step( $cf_auth_page_funnel, 'cart', 'cart' );
+ob_start();
+echo Checkflow_Steps::auth_screen( $cf_auth_page_funnel, $cf_auth_login_step, 'Sign in to continue' );
+$cf_auth_login_html_required = ob_get_clean();
+cf_test_assert( 'the login screen renders the enabled provider panels', false !== strpos( $cf_auth_login_html_required, 'data-cf-provider="phone_otp"' ) && false !== strpos( $cf_auth_login_html_required, 'data-cf-provider="password"' ) && false !== strpos( $cf_auth_login_html_required, 'data-cf-provider="jwt"' ) );
+cf_test_assert( 'the required login screen has no guest link', false === strpos( $cf_auth_login_html_required, 'Continue as guest' ) );
+$cf_auth_page_funnel->settings['auth']['mode'] = 'optional';
+ob_start();
+echo Checkflow_Steps::auth_screen( $cf_auth_page_funnel, $cf_auth_login_step, 'Sign in to continue' );
+$cf_auth_login_html_optional = ob_get_clean();
+cf_test_assert( 'optional mode offers guest access on the login screen', false !== strpos( $cf_auth_login_html_optional, 'Continue as guest' ) && ! Checkflow_Auth::required( $cf_auth_page_funnel ) );
+$cf_auth_page_funnel->settings['auth']['mode'] = 'guest';
+ob_start();
+echo Checkflow_Steps::auth_screen( $cf_auth_page_funnel, $cf_auth_login_step, 'Sign in to continue' );
+$cf_auth_login_html_guest = ob_get_clean();
+cf_test_assert( 'guest mode offers guest access on the login screen', false !== strpos( $cf_auth_login_html_guest, 'Continue as guest' ) && ! Checkflow_Auth::required( $cf_auth_page_funnel ) );
+$cf_auth_page_funnel->settings['auth']['mode'] = 'required';
+
+wp_set_current_user( 0 );
+$cf_auth_wrong = Checkflow_Auth::password_login( $cf_auth_pass_user['login'], 'wrong-password' );
+cf_test_assert( 'a wrong password is rejected', is_wp_error( $cf_auth_wrong ) && 'checkflow_login' === $cf_auth_wrong->get_error_code() && 401 === (int) $cf_auth_wrong->get_error_data()['status'] );
+$cf_auth_pass_login = Checkflow_Auth::password_login( $cf_auth_pass_user['login'], $cf_auth_pass_user['password'] );
+cf_test_assert( 'the correct username and password sign the customer in', $cf_auth_pass_login instanceof WP_User && (int) $cf_auth_pass_login->ID === $cf_auth_pass_user['id'] && get_current_user_id() === $cf_auth_pass_user['id'], wp_json_encode( array( 'error' => is_wp_error( $cf_auth_pass_login ) ? $cf_auth_pass_login->get_error_code() . ':' . $cf_auth_pass_login->get_error_message() : '', 'id' => $cf_auth_pass_login instanceof WP_User ? $cf_auth_pass_login->ID : 0, 'current' => get_current_user_id(), 'user' => $cf_auth_pass_user['id'], 'login' => $cf_auth_pass_user['login'] ) ) );
+wp_set_current_user( 0 );
+$cf_auth_phone_login = Checkflow_Auth::password_login( $cf_auth_pass_phone, $cf_auth_pass_user['password'] );
+cf_test_assert( 'a customer can sign in with their phone and password', $cf_auth_phone_login instanceof WP_User && (int) $cf_auth_phone_login->ID === $cf_auth_pass_user['id'] );
+wp_set_current_user( 0 );
+$cf_auth_email_login = Checkflow_Auth::password_login( $cf_auth_pass_user['email'], $cf_auth_pass_user['password'] );
+cf_test_assert( 'a customer can sign in with their email and password', $cf_auth_email_login instanceof WP_User && (int) $cf_auth_email_login->ID === $cf_auth_pass_user['id'] );
+wp_set_current_user( 0 );
+$cf_auth_bad_login = Checkflow_Auth::password_login( array( 'bad' ), array( 'bad' ) );
+cf_test_assert( 'malformed password credentials are rejected without a PHP error', is_wp_error( $cf_auth_bad_login ) && 'checkflow_login' === $cf_auth_bad_login->get_error_code() );
+
+$_SERVER['REMOTE_ADDR'] = $cf_auth_ip1;
+$cf_auth_sms_calls = array();
+$cf_auth_sms_fail  = false;
+$cf_auth_sms_filter = function ( $handled, $phone, $message, $context ) use ( &$cf_auth_sms_calls, &$cf_auth_sms_fail ) {
+	if ( $cf_auth_sms_fail ) {
+		return new WP_Error( 'checkflow_sms_down', 'SMS is down' );
+	}
+	$cf_auth_sms_calls[] = array( 'phone' => $phone, 'message' => $message, 'context' => $context );
+	return true;
+};
+add_filter( 'checkflow_sms_send', $cf_auth_sms_filter, 10, 4 );
+$cf_auth_bad_phone = Checkflow_Auth::send_otp( '123' );
+cf_test_assert( 'an invalid phone number is rejected before sending', is_wp_error( $cf_auth_bad_phone ) && 'checkflow_phone' === $cf_auth_bad_phone->get_error_code() );
+$cf_auth_array_phone = Checkflow_Auth::send_otp( array( 'phone' ) );
+cf_test_assert( 'a non-scalar phone number is rejected without a PHP error', is_wp_error( $cf_auth_array_phone ) && 'checkflow_phone' === $cf_auth_array_phone->get_error_code() );
+
+$cf_auth_p1 = '+1555' . wp_rand( 1000000, 9999999 );
+$cf_auth_phones[] = $cf_auth_p1;
+$cf_auth_sent = Checkflow_Auth::send_otp( $cf_auth_p1, 'harness-auth' );
+$cf_auth_last = end( $cf_auth_sms_calls );
+$cf_auth_code1 = isset( $cf_auth_last['context']['code'] ) ? $cf_auth_last['context']['code'] : '';
+cf_test_assert( 'a valid phone receives an OTP response', is_array( $cf_auth_sent ) && ! empty( $cf_auth_sent['sent'] ) && $cf_auth_p1 === $cf_auth_sent['phone'] && 600 === (int) $cf_auth_sent['expires_in'], wp_json_encode( $cf_auth_sent ) );
+cf_test_assert( 'the generated OTP code has the configured length', (bool) preg_match( '/^\d{6}$/', $cf_auth_code1 ), $cf_auth_code1 );
+$cf_auth_otp_data1 = get_transient( 'checkflow_otp_' . md5( $cf_auth_p1 ) );
+cf_test_assert( 'the OTP is stored hashed, not in plain text', is_array( $cf_auth_otp_data1 ) && ! empty( $cf_auth_otp_data1['hash'] ) && $cf_auth_otp_data1['hash'] !== $cf_auth_code1 && wp_check_password( $cf_auth_code1, $cf_auth_otp_data1['hash'] ) && 0 === (int) $cf_auth_otp_data1['attempts'] && 600 === (int) $cf_auth_otp_data1['ttl'] );
+$cf_auth_verified = Checkflow_Auth::verify_otp( $cf_auth_p1, $cf_auth_code1 );
+cf_test_assert( 'a correct OTP signs in and creates the customer', $cf_auth_verified instanceof WP_User && (int) get_user_meta( $cf_auth_verified->ID, 'checkflow_phone_verified', true ) > 0 && $cf_auth_p1 === (string) get_user_meta( $cf_auth_verified->ID, 'checkflow_phone', true ) );
+if ( $cf_auth_verified instanceof WP_User ) {
+	$cf_auth_users[] = (int) $cf_auth_verified->ID;
+}
+$cf_auth_replay = Checkflow_Auth::verify_otp( $cf_auth_p1, $cf_auth_code1 );
+cf_test_assert( 'the same OTP cannot be replayed', is_wp_error( $cf_auth_replay ) && 'checkflow_otp_expired' === $cf_auth_replay->get_error_code() && false === get_transient( 'checkflow_otp_' . md5( $cf_auth_p1 ) ) );
+
+$cf_auth_p2 = '+1555' . wp_rand( 1000000, 9999999 );
+$cf_auth_phones[] = $cf_auth_p2;
+Checkflow_Auth::send_otp( $cf_auth_p2, '' );
+$cf_auth_last2 = end( $cf_auth_sms_calls );
+$cf_auth_code2 = isset( $cf_auth_last2['context']['code'] ) ? $cf_auth_last2['context']['code'] : '';
+$cf_auth_wrong_ok = true;
+for ( $i = 0; $i < 5; $i++ ) {
+	$cf_auth_wrong_try = Checkflow_Auth::verify_otp( $cf_auth_p2, '000000' );
+	if ( ! is_wp_error( $cf_auth_wrong_try ) || 'checkflow_otp_invalid' !== $cf_auth_wrong_try->get_error_code() ) {
+		$cf_auth_wrong_ok = false;
+	}
+}
+$cf_auth_otp_data2 = get_transient( 'checkflow_otp_' . md5( $cf_auth_p2 ) );
+cf_test_assert( 'five wrong OTP attempts are counted', $cf_auth_wrong_ok && is_array( $cf_auth_otp_data2 ) && 5 === (int) $cf_auth_otp_data2['attempts'] );
+$cf_auth_locked = Checkflow_Auth::verify_otp( $cf_auth_p2, $cf_auth_code2 );
+cf_test_assert( 'a sixth attempt is blocked even with the correct code', is_wp_error( $cf_auth_locked ) && 'checkflow_otp_attempts' === $cf_auth_locked->get_error_code() && 429 === (int) $cf_auth_locked->get_error_data()['status'] && false === get_transient( 'checkflow_otp_' . md5( $cf_auth_p2 ) ) );
+$cf_auth_p2_user = Checkflow_Auth::user_for_phone( $cf_auth_p2, false );
+cf_test_assert( 'a locked OTP does not create an account', is_wp_error( $cf_auth_p2_user ) && 'checkflow_user_missing' === $cf_auth_p2_user->get_error_code() );
+
+$cf_auth_p3 = '+1555' . wp_rand( 1000000, 9999999 );
+$cf_auth_phones[] = $cf_auth_p3;
+Checkflow_Auth::send_otp( $cf_auth_p3, '' );
+$cf_auth_last3 = end( $cf_auth_sms_calls );
+$cf_auth_code3 = isset( $cf_auth_last3['context']['code'] ) ? $cf_auth_last3['context']['code'] : '';
+$cf_auth_key3  = 'checkflow_otp_' . md5( $cf_auth_p3 );
+$cf_auth_data3 = get_transient( $cf_auth_key3 );
+$cf_auth_data3['created'] = time() - 700;
+set_transient( $cf_auth_key3, $cf_auth_data3, 30 );
+$cf_auth_expired = Checkflow_Auth::verify_otp( $cf_auth_p3, $cf_auth_code3 );
+cf_test_assert( 'an OTP past its time limit is expired even when still cached', is_wp_error( $cf_auth_expired ) && 'checkflow_otp_expired' === $cf_auth_expired->get_error_code() && false === get_transient( $cf_auth_key3 ) );
+$cf_auth_p3_user = Checkflow_Auth::user_for_phone( $cf_auth_p3, false );
+cf_test_assert( 'an expired OTP does not create an account', is_wp_error( $cf_auth_p3_user ) && 'checkflow_user_missing' === $cf_auth_p3_user->get_error_code() );
+
+$cf_auth_p4 = '+1555' . wp_rand( 1000000, 9999999 );
+$cf_auth_phones[] = $cf_auth_p4;
+$cf_auth_sms_fail = true;
+$cf_auth_sms_error = Checkflow_Auth::send_otp( $cf_auth_p4, '' );
+$cf_auth_sms_fail = false;
+cf_test_assert( 'a failed SMS returns its error and stores no pending code', is_wp_error( $cf_auth_sms_error ) && 'checkflow_sms_down' === $cf_auth_sms_error->get_error_code() && false === get_transient( 'checkflow_otp_' . md5( $cf_auth_p4 ) ) );
+
+$cf_auth_p5 = '+1555' . wp_rand( 1000000, 9999999 );
+$cf_auth_phones[] = $cf_auth_p5;
+$cf_auth_count_before = count( $cf_auth_sms_calls );
+$cf_auth_five_ok = true;
+for ( $i = 0; $i < 5; $i++ ) {
+	$cf_auth_sent5 = Checkflow_Auth::send_otp( $cf_auth_p5, '' );
+	if ( is_wp_error( $cf_auth_sent5 ) ) {
+		$cf_auth_five_ok = false;
+	}
+}
+$cf_auth_count_after = count( $cf_auth_sms_calls );
+cf_test_assert( 'five OTP requests for one phone are allowed', $cf_auth_five_ok && 5 === ( $cf_auth_count_after - $cf_auth_count_before ) );
+$cf_auth_phone_throttled = Checkflow_Auth::send_otp( $cf_auth_p5, '' );
+cf_test_assert( 'a sixth OTP request for the same phone is rate limited', is_wp_error( $cf_auth_phone_throttled ) && 'checkflow_throttled' === $cf_auth_phone_throttled->get_error_code() && 429 === (int) $cf_auth_phone_throttled->get_error_data()['status'] && count( $cf_auth_sms_calls ) === $cf_auth_count_after );
+
+$cf_auth_perm_req = new WP_REST_Request( 'POST', '/checkflow/v1/auth/otp' );
+$cf_auth_perm_none = Checkflow_Rest::public_permission( $cf_auth_perm_req );
+cf_test_assert( 'the OTP REST route refuses a missing nonce', is_wp_error( $cf_auth_perm_none ) && 'checkflow_nonce' === $cf_auth_perm_none->get_error_code() && 403 === (int) $cf_auth_perm_none->get_error_data()['status'] );
+$cf_auth_perm_req->set_header( 'X-WP-Nonce', 'not-a-nonce' );
+$cf_auth_perm_bad = Checkflow_Rest::public_permission( $cf_auth_perm_req );
+cf_test_assert( 'the OTP REST route refuses a bad nonce', is_wp_error( $cf_auth_perm_bad ) && 'checkflow_nonce' === $cf_auth_perm_bad->get_error_code() );
+$cf_auth_perm_req->set_header( 'X-WP-Nonce', wp_create_nonce( 'wp_rest' ) );
+cf_test_assert( 'the OTP REST route accepts a valid REST nonce', true === Checkflow_Rest::public_permission( $cf_auth_perm_req ) );
+$cf_auth_p6 = '+1555' . wp_rand( 1000000, 9999999 );
+$cf_auth_phones[] = $cf_auth_p6;
+$cf_auth_perm_req->set_param( 'phone', $cf_auth_p6 );
+$cf_auth_perm_req->set_param( 'funnel', 'harness-auth' );
+$cf_auth_otp_response = Checkflow_Rest::otp( $cf_auth_perm_req );
+cf_test_assert( 'the OTP REST callback sends a code', $cf_auth_otp_response instanceof WP_REST_Response && 200 === $cf_auth_otp_response->get_status() && ! empty( $cf_auth_otp_response->get_data()['sent'] ) && is_array( get_transient( 'checkflow_otp_' . md5( $cf_auth_p6 ) ) ) );
+
+$_SERVER['REMOTE_ADDR'] = $cf_auth_ip2;
+$cf_auth_ip_base = wp_rand( 100000, 800000 );
+$cf_auth_ip_ok = true;
+for ( $i = 0; $i < 20; $i++ ) {
+	$cf_auth_ip_phone = '+1999' . str_pad( (string) ( $cf_auth_ip_base + $i ), 7, '0', STR_PAD_LEFT );
+	$cf_auth_phones[] = $cf_auth_ip_phone;
+	$cf_auth_ip_sent = Checkflow_Auth::send_otp( $cf_auth_ip_phone, '' );
+	if ( is_wp_error( $cf_auth_ip_sent ) ) {
+		$cf_auth_ip_ok = false;
+	}
+}
+cf_test_assert( 'twenty OTP requests from one IP address are allowed', $cf_auth_ip_ok );
+$cf_auth_ip_phone21 = '+1999' . str_pad( (string) ( $cf_auth_ip_base + 20 ), 7, '0', STR_PAD_LEFT );
+$cf_auth_phones[] = $cf_auth_ip_phone21;
+$cf_auth_ip_throttled = Checkflow_Auth::send_otp( $cf_auth_ip_phone21, '' );
+cf_test_assert( 'a twenty-first OTP request from one IP address is rate limited', is_wp_error( $cf_auth_ip_throttled ) && 'checkflow_throttled' === $cf_auth_ip_throttled->get_error_code() && 429 === (int) $cf_auth_ip_throttled->get_error_data()['status'] );
+remove_filter( 'checkflow_sms_send', $cf_auth_sms_filter, 10 );
+$_SERVER['REMOTE_ADDR'] = $cf_auth_ip1;
+
+$cf_auth_b64u = function ( $data ) {
+	return rtrim( strtr( base64_encode( (string) $data ), '+/', '-_' ), '=' );
+};
+$cf_auth_sign = function ( $claims, $secret, $alg = 'HS256' ) use ( $cf_auth_b64u ) {
+	$map    = array( 'HS256' => 'sha256', 'HS384' => 'sha384', 'HS512' => 'sha512' );
+	$header = $cf_auth_b64u( wp_json_encode( array( 'typ' => 'JWT', 'alg' => $alg ) ) );
+	$body   = $cf_auth_b64u( wp_json_encode( $claims ) );
+	$sig    = isset( $map[ $alg ] ) ? hash_hmac( $map[ $alg ], $header . '.' . $body, $secret, true ) : '';
+	return $header . '.' . $body . '.' . $cf_auth_b64u( $sig );
+};
+$cf_auth_jwt_code = function ( $token ) {
+	$result = Checkflow_Auth::verify_jwt( $token );
+	return is_wp_error( $result ) ? $result->get_error_code() : 'ok';
+};
+$cf_auth_uid = (string) $cf_auth_pass_user['id'];
+$cf_auth_jwt_ok = $cf_auth_sign( array( 'sub' => $cf_auth_uid, 'exp' => time() + 300 ), $cf_auth_secret );
+$cf_auth_jwt_user = Checkflow_Auth::verify_jwt( $cf_auth_jwt_ok );
+cf_test_assert( 'a valid JWT signs in the matching user by id', $cf_auth_jwt_user instanceof WP_User && (int) $cf_auth_jwt_user->ID === $cf_auth_pass_user['id'] );
+cf_test_eq( 'a malformed JWT is rejected', $cf_auth_jwt_code( 'abc.def' ), 'checkflow_jwt_format' );
+cf_test_eq( 'a JWT with a non-object payload is rejected', $cf_auth_jwt_code( $cf_auth_b64u( 'not-json' ) . '.' . $cf_auth_b64u( '{}' ) . '.x' ), 'checkflow_jwt_format' );
+cf_test_eq( 'a non-scalar JWT is rejected without a PHP error', $cf_auth_jwt_code( array( 'token' ) ), 'checkflow_jwt_format' );
+$cf_auth_alg_array = $cf_auth_b64u( '{"alg":["HS256"],"typ":"JWT"}' ) . '.' . $cf_auth_b64u( wp_json_encode( array( 'sub' => $cf_auth_uid, 'exp' => time() + 300 ) ) ) . '.' . $cf_auth_b64u( 'x' );
+cf_test_eq( 'a non-string JWT algorithm header is rejected without a PHP error', $cf_auth_jwt_code( $cf_auth_alg_array ), 'checkflow_jwt_alg' );
+$cf_auth_none = $cf_auth_b64u( '{"alg":"none"}' ) . '.' . $cf_auth_b64u( wp_json_encode( array( 'sub' => $cf_auth_uid, 'exp' => time() + 300 ) ) ) . '.';
+cf_test_eq( 'an unsigned none-algorithm JWT is rejected', $cf_auth_jwt_code( $cf_auth_none ), 'checkflow_jwt_alg' );
+cf_test_eq( 'a JWT with the wrong signature is rejected', $cf_auth_jwt_code( $cf_auth_sign( array( 'sub' => $cf_auth_uid, 'exp' => time() + 300 ), $cf_auth_secret . '-wrong' ) ), 'checkflow_jwt_signature' );
+Checkflow_Settings::update( array( 'jwt_secret' => '' ) );
+cf_test_eq( 'JWT login reports a missing secret', $cf_auth_jwt_code( $cf_auth_jwt_ok ), 'checkflow_jwt_unconfigured' );
+Checkflow_Settings::update( array( 'jwt_secret' => $cf_auth_secret ) );
+cf_test_eq( 'an expired JWT is rejected', $cf_auth_jwt_code( $cf_auth_sign( array( 'sub' => $cf_auth_uid, 'exp' => time() - 10 ), $cf_auth_secret ) ), 'checkflow_jwt_exp' );
+$cf_auth_no_exp = $cf_auth_sign( array( 'sub' => $cf_auth_uid ), $cf_auth_secret );
+cf_test_eq( 'a JWT without an expiry is rejected when expiry is required', $cf_auth_jwt_code( $cf_auth_no_exp ), 'checkflow_jwt_exp' );
+Checkflow_Settings::update( array( 'jwt_require_exp' => 0 ) );
+$cf_auth_exp_off = Checkflow_Auth::verify_jwt( $cf_auth_no_exp );
+cf_test_assert( 'a JWT without an expiry works when expiry is not required', $cf_auth_exp_off instanceof WP_User && (int) $cf_auth_exp_off->ID === $cf_auth_pass_user['id'] );
+Checkflow_Settings::update( array( 'jwt_require_exp' => 1 ) );
+cf_test_eq( 'a JWT before its not-before time is rejected', $cf_auth_jwt_code( $cf_auth_sign( array( 'sub' => $cf_auth_uid, 'exp' => time() + 300, 'nbf' => time() + 300 ), $cf_auth_secret ) ), 'checkflow_jwt_nbf' );
+cf_test_eq( 'a JWT with a non-numeric not-before claim is rejected', $cf_auth_jwt_code( $cf_auth_sign( array( 'sub' => $cf_auth_uid, 'exp' => time() + 300, 'nbf' => 'soon' ), $cf_auth_secret ) ), 'checkflow_jwt_nbf' );
+$cf_auth_384 = $cf_auth_sign( array( 'sub' => $cf_auth_uid, 'exp' => time() + 300 ), $cf_auth_secret, 'HS384' );
+cf_test_eq( 'a JWT signed with another algorithm than configured is rejected', $cf_auth_jwt_code( $cf_auth_384 ), 'checkflow_jwt_alg' );
+Checkflow_Settings::update( array( 'jwt_alg' => 'HS384' ) );
+$cf_auth_384_ok = Checkflow_Auth::verify_jwt( $cf_auth_384 );
+cf_test_assert( 'the configured HS384 algorithm is accepted', $cf_auth_384_ok instanceof WP_User && (int) $cf_auth_384_ok->ID === $cf_auth_pass_user['id'] );
+Checkflow_Settings::update( array( 'jwt_alg' => 'HS256' ) );
+Checkflow_Settings::update( array( 'jwt_issuer' => 'issuer-a' ) );
+cf_test_eq( 'a JWT with another issuer is rejected', $cf_auth_jwt_code( $cf_auth_sign( array( 'sub' => $cf_auth_uid, 'exp' => time() + 300, 'iss' => 'issuer-b' ), $cf_auth_secret ) ), 'checkflow_jwt_issuer' );
+$cf_auth_issuer_ok = Checkflow_Auth::verify_jwt( $cf_auth_sign( array( 'sub' => $cf_auth_uid, 'exp' => time() + 300, 'iss' => 'issuer-a' ), $cf_auth_secret ) );
+cf_test_assert( 'the configured JWT issuer is accepted', $cf_auth_issuer_ok instanceof WP_User && (int) $cf_auth_issuer_ok->ID === $cf_auth_pass_user['id'] );
+Checkflow_Settings::update( array( 'jwt_issuer' => '' ) );
+Checkflow_Settings::update( array( 'jwt_audience' => 'aud-a' ) );
+cf_test_eq( 'a JWT with another audience is rejected', $cf_auth_jwt_code( $cf_auth_sign( array( 'sub' => $cf_auth_uid, 'exp' => time() + 300, 'aud' => 'aud-b' ), $cf_auth_secret ) ), 'checkflow_jwt_audience' );
+$cf_auth_aud_ok = Checkflow_Auth::verify_jwt( $cf_auth_sign( array( 'sub' => $cf_auth_uid, 'exp' => time() + 300, 'aud' => array( 'aud-a', 'aud-b' ) ), $cf_auth_secret ) );
+cf_test_assert( 'an audience array containing the configured audience is accepted', $cf_auth_aud_ok instanceof WP_User && (int) $cf_auth_aud_ok->ID === $cf_auth_pass_user['id'] );
+Checkflow_Settings::update( array( 'jwt_audience' => '' ) );
+$cf_auth_email_ok = Checkflow_Auth::verify_jwt( $cf_auth_sign( array( 'sub' => $cf_auth_pass_user['email'], 'exp' => time() + 300 ), $cf_auth_secret ) );
+cf_test_assert( 'a JWT subject can be an email address', $cf_auth_email_ok instanceof WP_User && (int) $cf_auth_email_ok->ID === $cf_auth_pass_user['id'] );
+$cf_auth_phone_ok = Checkflow_Auth::verify_jwt( $cf_auth_sign( array( 'sub' => $cf_auth_pass_phone, 'exp' => time() + 300 ), $cf_auth_secret ) );
+cf_test_assert( 'a JWT subject can be a phone number', $cf_auth_phone_ok instanceof WP_User && (int) $cf_auth_phone_ok->ID === $cf_auth_pass_user['id'] );
+cf_test_eq( 'a JWT with an unknown user id is rejected', $cf_auth_jwt_code( $cf_auth_sign( array( 'sub' => '9999999', 'exp' => time() + 300 ), $cf_auth_secret ) ), 'checkflow_jwt_user' );
+cf_test_eq( 'a JWT with an unknown email is rejected', $cf_auth_jwt_code( $cf_auth_sign( array( 'sub' => 'missing-' . wp_rand( 1000, 9999 ) . '@example.com', 'exp' => time() + 300 ), $cf_auth_secret ) ), 'checkflow_jwt_user' );
+Checkflow_Settings::update( array( 'jwt_claim' => 'customer_id' ) );
+$cf_auth_claim_ok = Checkflow_Auth::verify_jwt( $cf_auth_sign( array( 'customer_id' => (int) $cf_auth_pass_user['id'], 'exp' => time() + 300 ), $cf_auth_secret ) );
+cf_test_assert( 'the configured subject claim is read', $cf_auth_claim_ok instanceof WP_User && (int) $cf_auth_claim_ok->ID === $cf_auth_pass_user['id'] );
+$cf_auth_claim_fallback = Checkflow_Auth::verify_jwt( $cf_auth_sign( array( 'sub' => $cf_auth_uid, 'exp' => time() + 300 ), $cf_auth_secret ) );
+cf_test_assert( 'the sub claim is a fallback when the configured claim is missing', $cf_auth_claim_fallback instanceof WP_User && (int) $cf_auth_claim_fallback->ID === $cf_auth_pass_user['id'] );
+$cf_auth_claim_array = Checkflow_Auth::verify_jwt( $cf_auth_sign( array( 'customer_id' => array( 'bad' ), 'sub' => $cf_auth_uid, 'exp' => time() + 300 ), $cf_auth_secret ) );
+cf_test_assert( 'a non-scalar subject claim falls back to sub without a PHP error', $cf_auth_claim_array instanceof WP_User && (int) $cf_auth_claim_array->ID === $cf_auth_pass_user['id'] );
+cf_test_eq( 'a JWT with no subject claim is rejected', $cf_auth_jwt_code( $cf_auth_sign( array( 'exp' => time() + 300 ), $cf_auth_secret ) ), 'checkflow_jwt_subject' );
+Checkflow_Settings::update( array( 'jwt_claim' => 'sub' ) );
+$cf_auth_jwt_phone = '+1555' . wp_rand( 1000000, 9999999 );
+$cf_auth_jwt_phone_claims = array( 'sub' => $cf_auth_jwt_phone, 'exp' => time() + 300 );
+cf_test_eq( 'a JWT for an unknown phone is rejected when provisioning is off', $cf_auth_jwt_code( $cf_auth_sign( $cf_auth_jwt_phone_claims, $cf_auth_secret ) ), 'checkflow_user_missing' );
+Checkflow_Settings::update( array( 'jwt_provision_users' => 1 ) );
+$cf_auth_provisioned = Checkflow_Auth::verify_jwt( $cf_auth_sign( $cf_auth_jwt_phone_claims, $cf_auth_secret ) );
+cf_test_assert( 'a JWT phone subject creates a customer when provisioning is on', $cf_auth_provisioned instanceof WP_User && $cf_auth_jwt_phone === (string) get_user_meta( $cf_auth_provisioned->ID, 'checkflow_phone', true ) );
+if ( $cf_auth_provisioned instanceof WP_User ) {
+	$cf_auth_users[] = (int) $cf_auth_provisioned->ID;
+}
+Checkflow_Settings::update( array( 'jwt_provision_users' => 0 ) );
+
+$cf_auth_sso_filter = function ( $result, $token ) use ( $cf_auth_pass_user ) {
+	if ( 'good-sso' === $token ) {
+		return get_user_by( 'id', $cf_auth_pass_user['id'] );
+	}
+	if ( 'denied-sso' === $token ) {
+		return new WP_Error( 'checkflow_sso_denied', 'Denied', array( 'status' => 403 ) );
+	}
+	return $result;
+};
+add_filter( 'checkflow_verify_sso', $cf_auth_sso_filter, 10, 2 );
+$cf_auth_sso_ok = Checkflow_Auth::verify_sso( 'good-sso' );
+cf_test_assert( 'the SSO filter signs in the returned user', $cf_auth_sso_ok instanceof WP_User && (int) $cf_auth_sso_ok->ID === $cf_auth_pass_user['id'] );
+$cf_auth_sso_err = Checkflow_Auth::verify_sso( 'denied-sso' );
+cf_test_assert( 'an SSO WP_Error is returned to the caller', is_wp_error( $cf_auth_sso_err ) && 'checkflow_sso_denied' === $cf_auth_sso_err->get_error_code() );
+$cf_auth_sso_unset = Checkflow_Auth::verify_sso( 'unknown-sso' );
+cf_test_assert( 'an unhandled SSO token reports no provider', is_wp_error( $cf_auth_sso_unset ) && 'checkflow_sso_unconfigured' === $cf_auth_sso_unset->get_error_code() && 501 === (int) $cf_auth_sso_unset->get_error_data()['status'] );
+$cf_auth_sso_bad = Checkflow_Auth::verify_sso( array( 'bad' ) );
+cf_test_assert( 'a non-scalar SSO token is rejected without a PHP error', is_wp_error( $cf_auth_sso_bad ) && 'checkflow_sso_format' === $cf_auth_sso_bad->get_error_code() );
+remove_filter( 'checkflow_verify_sso', $cf_auth_sso_filter, 10 );
+$cf_auth_sso_after = Checkflow_Auth::verify_sso( 'good-sso' );
+cf_test_assert( 'SSO is unconfigured when no provider filter handles the token', is_wp_error( $cf_auth_sso_after ) && 'checkflow_sso_unconfigured' === $cf_auth_sso_after->get_error_code() );
+
+$cf_auth_resolver_before = array();
+foreach ( array( 'resolved', 'funnel', 'step', 'resolving', 'native_checkout', 'native_cart' ) as $cf_auth_prop ) {
+	$cf_auth_ref = new ReflectionProperty( 'Checkflow_Resolver', $cf_auth_prop );
+	$cf_auth_ref->setAccessible( true );
+	$cf_auth_resolver_before[ $cf_auth_prop ] = $cf_auth_ref->getValue();
+}
+$cf_auth_set_resolver = function ( $funnel, $step ) {
+	$values = array( 'resolved' => true, 'funnel' => $funnel, 'step' => $step, 'resolving' => false, 'native_checkout' => false, 'native_cart' => false );
+	foreach ( $values as $cf_auth_name => $cf_auth_value ) {
+		$cf_auth_ref = new ReflectionProperty( 'Checkflow_Resolver', $cf_auth_name );
+		$cf_auth_ref->setAccessible( true );
+		$cf_auth_ref->setValue( null, $cf_auth_value );
+	}
+};
+$cf_auth_safe = home_url( '/after-login/' );
+$cf_auth_set_resolver( $cf_auth_page_funnel, $cf_auth_login_step );
+cf_test_eq( 'a login step redirects to the funnel cart step', Checkflow_Auth::redirect_after_login( $cf_auth_page_funnel ), $cf_auth_cart_step->url() );
+cf_test_eq( 'the funnel login URL carries the redirect back', Checkflow_Auth::login_url( $cf_auth_page_funnel ), $cf_auth_login_step->url( array( 'redirect_to' => $cf_auth_cart_step->url() ) ) );
+cf_test_eq( 'a requested same-site URL is the redirect target', Checkflow_Auth::redirect_after_login( $cf_auth_page_funnel, $cf_auth_safe ), $cf_auth_safe );
+cf_test_eq( 'an external redirect target is rejected', Checkflow_Auth::redirect_after_login( $cf_auth_page_funnel, 'https://evil.example/steal' ), home_url( '/' ) );
+cf_test_eq( 'a protocol-relative redirect target is rejected', Checkflow_Auth::redirect_after_login( $cf_auth_page_funnel, '//evil.example/steal' ), home_url( '/' ) );
+cf_test_eq( 'a javascript redirect target is rejected', Checkflow_Auth::redirect_after_login( $cf_auth_page_funnel, 'javascript:alert(1)' ), home_url( '/' ) );
+cf_test_eq( 'a non-scalar redirect target falls back to the funnel step', Checkflow_Auth::redirect_after_login( $cf_auth_page_funnel, array( 'bad' ) ), $cf_auth_cart_step->url() );
+$cf_auth_set_resolver( $cf_auth_page_funnel, $cf_auth_cart_step );
+cf_test_eq( 'a non-login step keeps its own redirect target', Checkflow_Auth::redirect_after_login( $cf_auth_page_funnel ), $cf_auth_cart_step->url() );
+$cf_auth_set_resolver( $cf_auth_page_funnel, null );
+cf_test_eq( 'a funnel with no current step redirects to its cart step', Checkflow_Auth::redirect_after_login( $cf_auth_page_funnel ), $cf_auth_cart_step->url() );
+$cf_auth_no_cart_funnel = $cf_auth_make_funnel( array( 'mode' => 'required' ) );
+$cf_auth_set_resolver( $cf_auth_no_cart_funnel, null );
+cf_test_eq( 'a funnel without a cart step redirects home', Checkflow_Auth::redirect_after_login( $cf_auth_no_cart_funnel ), home_url( '/' ) );
+$cf_auth_no_login_funnel = $cf_auth_make_funnel( array( 'mode' => 'required' ) );
+$cf_auth_no_login_cart   = $cf_auth_attach_step( $cf_auth_no_login_funnel, 'cart', 'cart' );
+$cf_auth_set_resolver( $cf_auth_no_login_funnel, null );
+cf_test_eq( 'a funnel without a login step uses wp-login with a redirect back', Checkflow_Auth::login_url( $cf_auth_no_login_funnel ), wp_login_url( $cf_auth_no_login_cart->url() ) );
+$cf_auth_set_resolver( null, null );
+cf_test_eq( 'outside a funnel the login URL is plain wp-login', Checkflow_Auth::login_url(), wp_login_url() );
+
+wp_set_current_user( 0 );
+add_filter( 'checkflow_verify_sso', $cf_auth_sso_filter, 10, 2 );
+$cf_auth_set_resolver( $cf_auth_page_funnel, $cf_auth_cart_step );
+$cf_auth_verify_req = new WP_REST_Request( 'POST', '/checkflow/v1/auth/verify' );
+$cf_auth_verify_req->set_param( 'provider', 'sso' );
+$cf_auth_verify_req->set_param( 'token', 'good-sso' );
+$cf_auth_verify_req->set_param( 'remember', false );
+$cf_auth_verify_req->set_param( 'redirect', $cf_auth_safe );
+$cf_auth_rest_ok = Checkflow_Rest::verify( $cf_auth_verify_req );
+$cf_auth_rest_data = $cf_auth_rest_ok instanceof WP_REST_Response ? $cf_auth_rest_ok->get_data() : array();
+cf_test_assert( 'the REST verify endpoint signs in and returns the requested redirect back', $cf_auth_rest_ok instanceof WP_REST_Response && ! empty( $cf_auth_rest_data['ok'] ) && $cf_auth_safe === $cf_auth_rest_data['redirect'] && (int) $cf_auth_rest_data['user']['id'] === $cf_auth_pass_user['id'] && get_current_user_id() === $cf_auth_pass_user['id'], wp_json_encode( $cf_auth_rest_data ) );
+wp_set_current_user( 0 );
+$cf_auth_verify_req->set_param( 'redirect', 'https://evil.example/steal' );
+$cf_auth_rest_safe = Checkflow_Rest::verify( $cf_auth_verify_req );
+$cf_auth_rest_safe_data = $cf_auth_rest_safe instanceof WP_REST_Response ? $cf_auth_rest_safe->get_data() : array();
+cf_test_assert( 'the REST verify endpoint rejects an external redirect back', ! empty( $cf_auth_rest_safe_data['redirect'] ) && home_url( '/' ) === $cf_auth_rest_safe_data['redirect'], wp_json_encode( $cf_auth_rest_safe_data ) );
+wp_set_current_user( 0 );
+$cf_auth_verify_req->set_param( 'provider', 'unknown' );
+$cf_auth_rest_unknown = Checkflow_Rest::verify( $cf_auth_verify_req );
+cf_test_assert( 'the REST verify endpoint rejects an unknown provider', is_wp_error( $cf_auth_rest_unknown ) && 'checkflow_provider' === $cf_auth_rest_unknown->get_error_code() && 400 === (int) $cf_auth_rest_unknown->get_error_data()['status'] );
+wp_set_current_user( 0 );
+$cf_auth_verify_req->set_param( 'provider', 'sso' );
+$cf_auth_verify_req->set_param( 'token', 'unknown-sso' );
+$cf_auth_rest_unset = Checkflow_Rest::verify( $cf_auth_verify_req );
+cf_test_assert( 'the REST verify endpoint reports an unconfigured SSO provider', is_wp_error( $cf_auth_rest_unset ) && 'checkflow_sso_unconfigured' === $cf_auth_rest_unset->get_error_code() );
+remove_filter( 'checkflow_verify_sso', $cf_auth_sso_filter, 10 );
+
+wp_set_current_user( $cf_auth_user_before );
+foreach ( array_unique( $cf_auth_phones ) as $cf_auth_clean_phone ) {
+	delete_transient( 'checkflow_otp_' . md5( $cf_auth_clean_phone ) );
+	delete_transient( 'checkflow_rl_' . md5( 'phone_' . $cf_auth_clean_phone ) );
+}
+foreach ( array( 'ip_' . $cf_auth_ip1, 'ip_' . $cf_auth_ip2 ) as $cf_auth_rl_key ) {
+	delete_transient( 'checkflow_rl_' . md5( $cf_auth_rl_key ) );
+}
+if ( null === $cf_auth_remote_before ) {
+	unset( $_SERVER['REMOTE_ADDR'] );
+} else {
+	$_SERVER['REMOTE_ADDR'] = $cf_auth_remote_before;
+}
+foreach ( array_unique( $cf_auth_users ) as $cf_auth_clean_user ) {
+	wp_delete_user( (int) $cf_auth_clean_user );
+}
+update_option( 'checkflow_settings', is_array( $cf_auth_settings_before ) ? $cf_auth_settings_before : array() );
+checkflow_settings( true );
+foreach ( $cf_auth_resolver_before as $cf_auth_prop => $cf_auth_value ) {
+	$cf_auth_ref = new ReflectionProperty( 'Checkflow_Resolver', $cf_auth_prop );
+	$cf_auth_ref->setAccessible( true );
+	$cf_auth_ref->setValue( null, $cf_auth_value );
+}
+wp_set_current_user( $cf_auth_user_before );
+
+// ---------------------------------------------------------------------------
 // Output.
 // ---------------------------------------------------------------------------
 $results = $GLOBALS['cf_test_results'];

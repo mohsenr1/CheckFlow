@@ -3334,3 +3334,44 @@ and boundaries, preview ignoring schedules and storing nothing, auto-stop
 serving only new visitors, the stored winner staying authoritative after
 a traffic swing, a closed winner falling back to open variants, and all
 prior checks still pass. Gate: 1104 passed, 0 failed; flow 9/5/15/3.
+
+## 96. 0.10.133 — P1.11 `Checkflow_Auth`
+
+Harness §91 is added for password login, phone OTP send, attempts, expiry,
+replay and rate limits, REST nonce checks, JWT verification, claims and
+account mapping, SSO filters, login gate modes, verified-phone bypasses,
+guest access, login screen rendering, redirect back and the REST verify
+endpoint.
+
+### Defects fixed
+
+* **D48 — malformed auth inputs and JWT claims could raise PHP warnings.**
+  Non-scalar phones, codes, tokens, login credentials and redirect targets,
+  a non-array provider filter, nested provider values, non-string JWT
+  algorithm headers and non-scalar subject claims are now rejected or
+  ignored. A non-numeric JWT `nbf` or `exp` claim is rejected.
+* **D49 — an OTP could stay valid past its time limit.** Attempts refreshed
+  the transient with at least 60 seconds and `verify_otp()` trusted the
+  cache instead of its stored start time. The stored time limit is now
+  checked on every verify, expired codes are deleted, and the transient is
+  never extended past the limit.
+* **D50 — a failed SMS send left a pending OTP stored.** The transient was
+  written before delivery. It is now written only after the SMS succeeds,
+  so a delivery error stores no code.
+* **D51 — password login did not set the current user in the same request.**
+  `password_login()` called `wp_signon()` and returned, so current user data
+  stayed stale until the next request. It now calls `wp_set_current_user()`
+  after a correct password.
+
+### Checked
+
+`php -l` is clean on changed PHP, the `.pot` is regenerated, and the harness
+proves the auth config modes, provider filtering, guest and optional access,
+logged-in bypass, verified-phone gate and admin bypass, login screen
+guest links, correct and wrong password login by username, phone and email,
+OTP send and response, hashed storage, wrong-code attempts, lockout, expiry,
+replay, SMS failure, phone and IP rate limits, REST nonce checks and OTP
+callback, JWT format, algorithm, signature, expiry, `nbf`, issuer, audience,
+subject and phone provisioning paths, SSO success, error and missing-provider
+paths, login redirects and safe redirect rejects, the REST verify endpoint,
+and all prior checks still pass. Gate: 1205 passed, 0 failed; flow 9/5/15/3.

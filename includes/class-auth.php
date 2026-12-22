@@ -72,7 +72,8 @@ class Checkflow_Auth {
 		 *
 		 * @param array $providers Providers.
 		 */
-		return apply_filters( 'checkflow_auth_providers', $providers );
+		$providers = apply_filters( 'checkflow_auth_providers', $providers );
+		return is_array( $providers ) ? $providers : array();
 	}
 
 	/**
@@ -82,9 +83,11 @@ class Checkflow_Auth {
 	 * @return array
 	 */
 	public static function enabled_providers( $funnel = null ) {
-		$config    = self::config( $funnel );
-		$available = array_keys( self::providers() );
-		$enabled   = array_values( array_intersect( (array) $config['providers'], $available ) );
+		$config     = self::config( $funnel );
+		$available  = array_keys( self::providers() );
+		$configured = is_array( $config['providers'] ) ? $config['providers'] : array( $config['providers'] );
+		$configured = array_map( 'strval', array_filter( $configured, 'is_scalar' ) );
+		$enabled    = array_values( array_intersect( $configured, $available ) );
 		return $enabled ? $enabled : array( 'password' );
 	}
 
@@ -151,8 +154,11 @@ class Checkflow_Auth {
 	 * @return array|WP_Error
 	 */
 	public static function send_otp( $phone, $funnel = '' ) {
-		$config  = self::config();
-		$phone   = checkflow_normalize_phone( $phone, (string) checkflow_setting( 'default_country', '' ) );
+		$config = self::config();
+		if ( ! is_scalar( $phone ) ) {
+			return new WP_Error( 'checkflow_phone', __( 'Enter a valid phone number.', 'checkflow' ), array( 'status' => 400 ) );
+		}
+		$phone   = checkflow_normalize_phone( (string) $phone, (string) checkflow_setting( 'default_country', '' ) );
 		$digits  = preg_replace( '/[^0-9]/', '', $phone );
 		if ( strlen( $digits ) < 7 || strlen( $digits ) > 15 ) {
 			return new WP_Error( 'checkflow_phone', __( 'Enter a valid phone number.', 'checkflow' ), array( 'status' => 400 ) );
@@ -171,17 +177,6 @@ class Checkflow_Auth {
 		$code   = (string) wp_rand( (int) pow( 10, $length - 1 ), (int) pow( 10, $length ) - 1 );
 		$ttl    = max( 2, (int) checkflow_setting( 'otp_ttl', 10 ) ) * MINUTE_IN_SECONDS;
 
-		set_transient(
-			self::otp_key( $phone ),
-			array(
-				'hash'     => wp_hash_password( $code ),
-				'attempts' => 0,
-				'funnel'   => $funnel,
-				'created'  => time(),
-			),
-			$ttl
-		);
-
 		$message = sprintf(
 			/* translators: 1: code, 2: site name, 3: minutes */
 			__( '%1$s is your %2$s verification code. It expires in %3$d minutes.', 'checkflow' ),
@@ -194,6 +189,18 @@ class Checkflow_Auth {
 		if ( is_wp_error( $sent ) ) {
 			return $sent;
 		}
+
+		set_transient(
+			self::otp_key( $phone ),
+			array(
+				'hash'     => wp_hash_password( $code ),
+				'attempts' => 0,
+				'funnel'   => $funnel,
+				'created'  => time(),
+				'ttl'      => $ttl,
+			),
+			$ttl
+		);
 
 		$response = array(
 			'sent'       => true,
@@ -217,20 +224,33 @@ class Checkflow_Auth {
 	 * @return WP_User|WP_Error
 	 */
 	public static function verify_otp( $phone, $code ) {
-		$phone = checkflow_normalize_phone( $phone, (string) checkflow_setting( 'default_country', '' ) );
+		if ( ! is_scalar( $phone ) ) {
+			return new WP_Error( 'checkflow_phone', __( 'Enter a valid phone number.', 'checkflow' ), array( 'status' => 400 ) );
+		}
+		$phone = checkflow_normalize_phone( (string) $phone, (string) checkflow_setting( 'default_country', '' ) );
+		$code  = is_scalar( $code ) ? (string) $code : '';
 		$key   = self::otp_key( $phone );
 		$data  = get_transient( $key );
-		if ( ! is_array( $data ) || empty( $data['hash'] ) ) {
+		if ( ! is_array( $data ) || empty( $data['hash'] ) || ! is_string( $data['hash'] ) ) {
 			return new WP_Error( 'checkflow_otp_expired', __( 'That code expired. Request a new one.', 'checkflow' ), array( 'status' => 400 ) );
 		}
-		if ( (int) $data['attempts'] >= 5 ) {
+		$attempts = isset( $data['attempts'] ) ? (int) $data['attempts'] : 0;
+		if ( $attempts >= 5 ) {
 			delete_transient( $key );
 			return new WP_Error( 'checkflow_otp_attempts', __( 'Too many attempts. Request a new code.', 'checkflow' ), array( 'status' => 429 ) );
 		}
-		$data['attempts']++;
-		set_transient( $key, $data, max( 60, (int) ( $data['created'] + ( (int) checkflow_setting( 'otp_ttl', 10 ) * MINUTE_IN_SECONDS ) - time() ) ) );
+		$default_ttl = max( 2, (int) checkflow_setting( 'otp_ttl', 10 ) ) * MINUTE_IN_SECONDS;
+		$ttl         = isset( $data['ttl'] ) && (int) $data['ttl'] > 0 ? (int) $data['ttl'] : $default_ttl;
+		$created     = isset( $data['created'] ) ? (int) $data['created'] : 0;
+		$expires     = $created + $ttl;
+		if ( $created <= 0 || time() >= $expires ) {
+			delete_transient( $key );
+			return new WP_Error( 'checkflow_otp_expired', __( 'That code expired. Request a new one.', 'checkflow' ), array( 'status' => 400 ) );
+		}
+		$data['attempts'] = $attempts + 1;
+		set_transient( $key, $data, max( 1, $expires - time() ) );
 
-		if ( ! wp_check_password( (string) $code, $data['hash'] ) ) {
+		if ( ! wp_check_password( $code, $data['hash'] ) ) {
 			return new WP_Error( 'checkflow_otp_invalid', __( 'That code is not correct.', 'checkflow' ), array( 'status' => 400 ) );
 		}
 		delete_transient( $key );
@@ -320,6 +340,9 @@ class Checkflow_Auth {
 	 * @return WP_User|WP_Error
 	 */
 	public static function verify_jwt( $token ) {
+		if ( ! is_scalar( $token ) ) {
+			return new WP_Error( 'checkflow_jwt_format', __( 'Malformed token.', 'checkflow' ), array( 'status' => 400 ) );
+		}
 		$parts = explode( '.', (string) $token );
 		if ( 3 !== count( $parts ) ) {
 			return new WP_Error( 'checkflow_jwt_format', __( 'Malformed token.', 'checkflow' ), array( 'status' => 400 ) );
@@ -331,7 +354,7 @@ class Checkflow_Auth {
 			return new WP_Error( 'checkflow_jwt_format', __( 'Malformed token payload.', 'checkflow' ), array( 'status' => 400 ) );
 		}
 
-		$alg      = isset( $header['alg'] ) ? (string) $header['alg'] : '';
+		$alg      = isset( $header['alg'] ) && is_scalar( $header['alg'] ) ? (string) $header['alg'] : '';
 		$expected = (string) checkflow_setting( 'jwt_alg', 'HS256' );
 		$allowed  = array(
 			'HS256' => 'sha256',
@@ -352,11 +375,11 @@ class Checkflow_Auth {
 		}
 
 		$now = time();
-		if ( ! empty( $claims['nbf'] ) && $now < (int) $claims['nbf'] ) {
+		if ( isset( $claims['nbf'] ) && '' !== $claims['nbf'] && ( ! is_numeric( $claims['nbf'] ) || $now < (int) $claims['nbf'] ) ) {
 			return new WP_Error( 'checkflow_jwt_nbf', __( 'Token is not valid yet.', 'checkflow' ), array( 'status' => 401 ) );
 		}
 		if ( isset( $claims['exp'] ) ) {
-			if ( $now >= (int) $claims['exp'] ) {
+			if ( ! is_numeric( $claims['exp'] ) || $now >= (int) $claims['exp'] ) {
 				return new WP_Error( 'checkflow_jwt_exp', __( 'Token expired.', 'checkflow' ), array( 'status' => 401 ) );
 			}
 		} elseif ( checkflow_setting( 'jwt_require_exp', 1 ) ) {
@@ -376,10 +399,11 @@ class Checkflow_Auth {
 			}
 		}
 
-		$claim = (string) checkflow_setting( 'jwt_claim', 'sub' );
-		$sub   = isset( $claims[ $claim ] ) ? $claims[ $claim ] : '';
-		if ( '' === $sub && ! empty( $claims['sub'] ) ) {
-			$sub = $claims['sub'];
+		$claim      = (string) checkflow_setting( 'jwt_claim', 'sub' );
+		$raw_subject = isset( $claims[ $claim ] ) ? $claims[ $claim ] : '';
+		$sub        = is_scalar( $raw_subject ) ? (string) $raw_subject : '';
+		if ( '' === $sub && ! empty( $claims['sub'] ) && is_scalar( $claims['sub'] ) ) {
+			$sub = (string) $claims['sub'];
 		}
 		if ( '' === $sub ) {
 			return new WP_Error( 'checkflow_jwt_subject', __( 'Token has no subject.', 'checkflow' ), array( 'status' => 401 ) );
@@ -410,6 +434,9 @@ class Checkflow_Auth {
 	 * @return WP_User|WP_Error
 	 */
 	public static function verify_sso( $token ) {
+		if ( ! is_scalar( $token ) ) {
+			return new WP_Error( 'checkflow_sso_format', __( 'Malformed token.', 'checkflow' ), array( 'status' => 400 ) );
+		}
 		/**
 		 * Verify an external identity assertion.
 		 *
@@ -437,7 +464,8 @@ class Checkflow_Auth {
 	 * @return WP_User|WP_Error
 	 */
 	public static function password_login( $login, $password ) {
-		$login = trim( (string) $login );
+		$login    = is_scalar( $login ) ? trim( (string) $login ) : '';
+		$password = is_scalar( $password ) ? (string) $password : '';
 		if ( false !== strpos( $login, '@' ) || ctype_digit( preg_replace( '/[^0-9]/', '', $login ) ) && strlen( preg_replace( '/[^0-9]/', '', $login ) ) > 6 ) {
 			// Phone login: resolve the account created by the phone provider.
 			$phone = checkflow_normalize_phone( $login, (string) checkflow_setting( 'default_country', '' ) );
@@ -464,6 +492,7 @@ class Checkflow_Auth {
 		if ( is_wp_error( $user ) ) {
 			return new WP_Error( 'checkflow_login', __( 'Those credentials are not correct.', 'checkflow' ), array( 'status' => 401 ) );
 		}
+		wp_set_current_user( $user->ID );
 		return $user;
 	}
 
@@ -488,8 +517,8 @@ class Checkflow_Auth {
 	 * @return string
 	 */
 	public static function redirect_after_login( $funnel = null, $requested = '' ) {
-		if ( $requested ) {
-			return checkflow_safe_redirect( $requested );
+		if ( $requested && is_scalar( $requested ) ) {
+			return checkflow_safe_redirect( (string) $requested );
 		}
 		$funnel = $funnel ? $funnel : Checkflow_Resolver::funnel();
 		if ( $funnel ) {

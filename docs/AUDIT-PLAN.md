@@ -13,16 +13,17 @@ Status (updated 2026-12-20, P0 close-out):
 - **P0.1 and P0.2 are done.** `http://test-84.local` answered HTTP 200 and
   `bash bin/run-tests.sh http://test-84.local` reported **715 passed, 0
   failed**, plus 9 flow text, 5 layout, 15 links and 3 touch checks. Exit 0.
-- **P1.1–P1.10 are done in 0.10.119–0.10.132** (schema, repository/models,
+- **P1.1–P1.11 are done in 0.10.119–0.10.133** (schema, repository/models,
   resolver, router, conditions, capture, forms, branches, step types,
-  variants; defects D17–D47 fixed, including the P1.4 router, P1.5
+  variants, auth; defects D17–D51 fixed, including the P1.4 router, P1.5
   conditions and P1.6 capture follow-ups in 0.10.125–0.10.127, the browser
   form handoff check in 0.10.128, the P1.8 branches audit in 0.10.129, the
   D37 editor options round-trip fix in 0.10.130, the P1.9 step types audit
-  in 0.10.131 and the P1.10 variants audit in 0.10.132).
+  in 0.10.131, the P1.10 variants audit in 0.10.132 and the P1.11 auth
+  audit in 0.10.133).
   **D6–D9 are fixed in 0.10.120** (recovery erasure by phone, order-meta
   decision, unused capability removed, settings unknown-key test). Harness:
-  1104 passed, 0 failed. P1.11 is the next open microtask.
+  1205 passed, 0 failed. P1.12 is the next open microtask.
 - P0.3 had nothing to fix.
 - **P0.4, P0.5 and P0.6 are done** (below): the class and screen map, the
   route table and the one-command gate in `bin/run-tests.sh`.
@@ -73,7 +74,7 @@ section N. "Uncovered" names the microtask that must add coverage.
 | `Checkflow_Admin` (`class-admin.php`) | Admin screens, funnel save, settings save, AJAX testers, maintenance actions | Harness §4, §6, §7, §26c, §26g, §26h, §27b, §27c, §28b, §30, §79; browser P3 pass |
 | `Checkflow_Assets` (`class-assets.php`) | Admin and front-end script/style loading | **Uncovered** — P1.28 |
 | `Checkflow_Attribution` (`class-attribution.php`) | First-touch traffic source | Harness §9 |
-| `Checkflow_Auth` (`class-auth.php`) | Password, OTP, JWT, SSO sign-in | **Uncovered** — P1.11 (only OTP row erasure in §78) |
+| `Checkflow_Auth` (`class-auth.php`) | Password, OTP, JWT, SSO sign-in | Harness §78, §91 |
 | `Checkflow_Blocks` (`class-blocks.php`) | Checkout and funnel blocks | **Uncovered** — P1.24 |
 | `Checkflow_Branches` (`class-branches.php`) | Branch selection, email/webhook actions, failed-email log | Harness §4, §26e, §26f, §26g, §26h, §29, §88 |
 | `Checkflow_Bumps` (`class-bumps.php`) | Order bumps in the cart | Harness §3 |
@@ -210,7 +211,7 @@ normal path and one for the failure path.
   0.10.132; harness §90.
 - **P1.11** `Checkflow_Auth` — password, phone OTP, JWT, SSO, verified-phone
   gate, nonce/rate limit on OTP, code expiry, replay, logged-in bypass,
-  redirect back, guest access when allowed.
+  redirect back, guest access when allowed. Done in 0.10.133; harness §91.
 - **P1.12** `Checkflow_SMS` — provider presets, `checkflow_sms_send` hook,
   missing credentials error, timeout handling, no key in logs.
 - **P1.13** `Checkflow_Bumps` — conditional eligibility, price/tax/shipping,
@@ -574,6 +575,21 @@ Microtasks:
 - Gate: 1000 passed, 0 failed; flow 9/5/15/3; `php -l` and `node --check`
   clean. Version 0.10.127.
 
+### 2026-12-21 — P1.11 Auth (0.10.133)
+
+- **P1.11** `Checkflow_Auth` (§91 in harness): fixed D48 so malformed auth
+  inputs, provider filters and JWT claims are rejected or ignored without
+  warnings, D49 so an OTP cannot verify or stay cached past its time limit,
+  D50 so a failed SMS leaves no pending code, and D51 so password login sets
+  the current user in the same request. Added tests for password login,
+  phone OTP send, attempts, expiry, replay, phone and IP throttle limits,
+  REST nonce and OTP callback, JWT verification, claims and account
+  mapping, SSO filters, guest/optional/required modes, verified-phone gate
+  and admin bypass, login screen rendering, redirects back and the REST
+  verify endpoint.
+- Gate: 1205 passed, 0 failed; flow 9/5/15/3; `php -l` clean. Version
+  0.10.133.
+
 ### 2026-12-21 — P1.10 Variants (0.10.132)
 
 - **P1.10** `Checkflow_Variants` (§90 in harness): fixed D45 so empty,
@@ -815,6 +831,14 @@ Microtasks:
   raise a PHP warning.** Fixed in 0.10.132; §90.
 - **D47 (P1.10) A stored auto-stop winner was ignored for seven days, so a
   later traffic swing could replace it.** Fixed in 0.10.132; §90.
+- **D48 (P1.11) Malformed auth inputs, provider lists and JWT claims could
+  raise PHP warnings or be accepted.** Fixed in 0.10.133; §91.
+- **D49 (P1.11) An OTP could stay valid or cached past its time limit.**
+  Fixed in 0.10.133; §91.
+- **D50 (P1.11) A failed SMS left a pending OTP stored.** Fixed in 0.10.133;
+  §91.
+- **D51 (P1.11) Password login did not set the current user in the same
+  request.** Fixed in 0.10.133; §91.
 
 ### Open
 

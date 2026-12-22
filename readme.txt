@@ -3,7 +3,7 @@ Contributors: virtualwave
 Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
-Stable tag: 0.10.132
+Stable tag: 0.10.133
 Requires PHP: 7.4
 License: GPLv2 or later
 
@@ -72,6 +72,13 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.133 =
+* Fix: an OTP code can no longer stay valid past its time limit when attempts are recorded, and an expired cached code is rejected and deleted.
+* Fix: a failed SMS send no longer leaves a pending OTP stored.
+* Fix: password login now sets the current user in the same request after `wp_signon()` succeeds.
+* Fix: malformed auth inputs, provider lists, JWT headers and claims are rejected or ignored without PHP warnings.
+* Test: the harness now covers password login, phone OTP send, expiry, attempts, replay and rate limits, REST nonce checks, JWT verification and claims, SSO filters, the login gate, verified-phone requirements, guest access, redirects and the REST verify endpoint.
 
 = 0.10.132 =
 * Fix: an empty or non-scalar schedule value no longer returns the current time or raises a PHP warning; it is treated as no schedule boundary.
