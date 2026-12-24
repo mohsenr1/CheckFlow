@@ -1214,3 +1214,264 @@
 	border-color: #7c7f86;
 	color: #fff;
 }
+
+/* Date fields and calendar pickers */
+.checkflow-form__row--date {
+	position: relative;
+}
+
+.checkflow-date {
+	position: relative;
+	display: block;
+}
+
+.checkflow-date .checkflow-date__native {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: 0;
+	padding: 0;
+	opacity: 0;
+	overflow: hidden;
+	pointer-events: none;
+}
+
+.checkflow-date .checkflow-date__display {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	width: 100%;
+	padding: 11px 13px;
+	font: inherit;
+	line-height: 1.25;
+	color: inherit;
+	text-align: start;
+	background: #fff;
+	border: 1px solid var(--cf-line, #d0d5dd);
+	border-radius: 10px;
+	cursor: pointer;
+}
+
+/* The Checkout block text input has line-height: 0 and a floating label. */
+.wc-block-components-text-input .checkflow-date {
+	line-height: normal;
+	white-space: normal;
+}
+
+.wc-block-components-text-input .checkflow-date .checkflow-date__display {
+	box-sizing: border-box;
+	height: 50px;
+	min-height: 50px;
+	padding: 24px 12px 8px;
+	line-height: 20px;
+	border-radius: 4px;
+}
+
+.wc-block-components-text-input .checkflow-date + label[for] {
+	top: 6px;
+	transform: scale(0.82);
+	pointer-events: none;
+}
+
+.wc-block-components-text-input .checkflow-date__popup {
+	white-space: normal;
+}
+
+.checkflow-date__display::after {
+	content: "▾";
+	opacity: 0.6;
+	font-size: 12px;
+}
+
+.checkflow-date .checkflow-date__display:focus-visible,
+.checkflow-date .checkflow-date__nav:focus-visible,
+.checkflow-date .checkflow-date__day:focus-visible,
+.checkflow-date .checkflow-date__leap:focus-visible,
+.checkflow-date .checkflow-date__link:focus-visible {
+	outline: 2px solid #0b5cff;
+	outline-offset: 1px;
+	box-shadow: none;
+}
+
+.checkflow-date__popup {
+	position: absolute;
+	z-index: 100;
+	inset-inline-start: 0;
+	top: calc(100% + 6px);
+	width: min(320px, 100%);
+	min-width: 256px;
+	padding: 12px;
+	color: #101828;
+	background: #fff;
+	border: 1px solid var(--cf-line, #d0d5dd);
+	border-radius: 12px;
+	box-shadow: 0 12px 32px rgba(16, 24, 40, 0.16);
+}
+
+.checkflow-date__popup[hidden] {
+	display: none;
+}
+
+.checkflow-date__head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-bottom: 8px;
+}
+
+.checkflow-date__title {
+	flex: 1;
+	text-align: center;
+	font-size: 14px;
+	font-weight: 600;
+}
+
+.checkflow-date .checkflow-date__nav,
+.checkflow-date .checkflow-date__leap {
+	min-width: 30px;
+	height: 30px;
+	padding: 0 8px;
+	font: inherit;
+	color: inherit;
+	background: #fff;
+	border: 1px solid var(--cf-line, #d0d5dd);
+	border-radius: 8px;
+	cursor: pointer;
+}
+
+.checkflow-date .checkflow-date__nav:hover,
+.checkflow-date .checkflow-date__leap:hover {
+	background: #f2f4f7;
+}
+
+.checkflow-date .checkflow-date__leap[aria-pressed="true"] {
+	color: #fff;
+	background: #0b5cff;
+	border-color: #0b5cff;
+}
+
+.checkflow-date__week,
+.checkflow-date__grid {
+	display: grid;
+	grid-template-columns: repeat(7, 1fr);
+	gap: 2px;
+}
+
+.checkflow-date__week span {
+	padding: 4px 0;
+	font-size: 11px;
+	font-weight: 600;
+	text-align: center;
+	opacity: 0.65;
+}
+
+.checkflow-date__blank {
+	display: block;
+}
+
+.checkflow-date .checkflow-date__day {
+	padding: 6px 0;
+	font: inherit;
+	font-size: 13px;
+	color: inherit;
+	background: transparent;
+	border: 0;
+	border-radius: 8px;
+	cursor: pointer;
+}
+
+.checkflow-date .checkflow-date__day:hover {
+	background: rgba(11, 92, 255, 0.08);
+}
+
+.checkflow-date .checkflow-date__day.is-today {
+	box-shadow: inset 0 0 0 1px #0b5cff;
+}
+
+.checkflow-date .checkflow-date__day.is-selected {
+	color: #fff;
+	background: #0b5cff;
+}
+
+.checkflow-date__foot {
+	display: flex;
+	justify-content: space-between;
+	gap: 8px;
+	margin-top: 8px;
+}
+
+.checkflow-date .checkflow-date__link {
+	padding: 4px 2px;
+	font: inherit;
+	font-size: 13px;
+	color: #0b5cff;
+	background: transparent;
+	border: 0;
+	cursor: pointer;
+}
+
+.checkflow-date--style-compact .checkflow-date__popup {
+	width: min(264px, 100%);
+	min-width: 224px;
+	padding: 8px;
+	border-radius: 8px;
+}
+
+.checkflow-date--style-compact .checkflow-date__day {
+	padding: 4px 0;
+	font-size: 12px;
+}
+
+.checkflow-date--style-compact .checkflow-date__title {
+	font-size: 13px;
+}
+
+.checkflow-date--style-dark .checkflow-date__popup {
+	color: #f9fafb;
+	background: #101828;
+	border-color: #344054;
+	box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.checkflow-date--style-dark .checkflow-date__display {
+	color: #f9fafb;
+	background: #101828;
+	border-color: #344054;
+}
+
+.checkflow-date .checkflow-date__link:hover {
+	background: transparent;
+	text-decoration: underline;
+}
+
+.checkflow-date--style-dark .checkflow-date__nav,
+.checkflow-date--style-dark .checkflow-date__leap {
+	color: #f9fafb;
+	background: #1d2939;
+	border-color: #475467;
+}
+
+.checkflow-date--style-dark .checkflow-date__nav:hover,
+.checkflow-date--style-dark .checkflow-date__leap:hover {
+	background: #1d2939;
+}
+
+.checkflow-date--style-dark .checkflow-date__day:hover {
+	background: rgba(255, 255, 255, 0.1);
+}
+
+.checkflow-date--style-dark .checkflow-date__day.is-today {
+	box-shadow: inset 0 0 0 1px #84caff;
+}
+
+.checkflow-date--style-dark .checkflow-date__day.is-selected,
+.checkflow-date--style-dark .checkflow-date__leap[aria-pressed="true"] {
+	color: #fff;
+	background: #3b82f6;
+	border-color: #3b82f6;
+}
+
+.checkflow-date--style-dark .checkflow-date__link {
+	color: #84caff;
+}

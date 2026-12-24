@@ -35,6 +35,7 @@ class Checkflow_Assets {
 		wp_enqueue_style( 'dashicons' );
 		wp_enqueue_style( 'checkflow', CHECKFLOW_URL . 'assets/css/checkflow.css', array(), CHECKFLOW_VERSION );
 		wp_enqueue_script( 'checkflow', CHECKFLOW_URL . 'assets/js/checkflow.js', array(), CHECKFLOW_VERSION, true );
+		wp_enqueue_script( 'checkflow-date-picker', CHECKFLOW_URL . 'assets/js/date-picker.js', array( 'checkflow' ), CHECKFLOW_VERSION, true );
 
 		if ( in_array( $step->type, array( 'cart', 'checkout' ), true ) && function_exists( 'WC' ) ) {
 			foreach ( array( 'wc-cart', 'wc-checkout', 'wc-cart-fragments', 'wc-add-to-cart' ) as $handle ) {
@@ -86,6 +87,7 @@ class Checkflow_Assets {
 				'debug'      => (bool) ( is_user_logged_in() && current_user_can( 'manage_woocommerce' ) && isset( $_GET['cf_debug'] ) && '1' === (string) $_GET['cf_debug'] ), // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 				'fields'     => Checkflow_Fields::js_config(),
 				'fieldMap'   => Checkflow_Fields::field_map(),
+				'date'       => Checkflow_Calendar::js_config(),
 				'stepData'   => array(
 					'button'      => Checkflow_Forms::button_config( $step ),
 					'prefill'     => Checkflow_Capture::prefill_rows( $step ),

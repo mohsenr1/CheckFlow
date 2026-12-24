@@ -34,6 +34,7 @@ Checkflow turns the WooCommerce cart → checkout → thank-you flow into an edi
 * **Scheduled variants** — give an A/B variant a start and end date so a test can run for a fixed window.
 * **Funnel export and import** — move a journey between staging and live as one JSON file, or start from the template library: three checkout starters plus lead-capture, webinar and waitlist starters, with a filter template packs use to add their own, or a template-pack URL that is fetched, validated and cached. Checkflow → Templates lets you search and filter those starters, add-on templates and catalogue packs by category and source.
 * **Traffic-source attribution** — the first visit's `utm_source`/`utm_medium` or external referrer is remembered for 30 days, recorded on every event, reported as revenue per source, and available to rules as `visitor.source`.
+* **Calendar-aware date fields** — form date fields and custom checkout date fields can use the Gregorian, Persian (Solar Hijri), Hijri or Chinese lunar calendar, with the browser picker or the built-in Checkflow picker in classic, compact or dark style. Each date field also has localization options: picker language, digits (including Chinese numerals), first day of the week and date display format. The saved value is always the standard `YYYY-MM-DD` date; other calendars convert it only for display and picking, including the order edit screen, customer order details, emails and invoices.
 
 == Installation ==
 
@@ -92,6 +93,70 @@ Checkflow stores an anonymous visitor identifier, funnel and variant assignments
 = 0.10.148 =
 * Add: each A/B variant can pick its own WordPress page as its design, built with any page builder; the step page stays the fallback. Visitors are sent to the assigned variant page, and a variant page resolves to its step.
 * Add: the step editor shows a page selector in each variant row, the Health check validates variant pages, and export/import keeps variant pages that exist in the store.
+
+= 0.10.147 =
+* Tweak: date field help text in the step editor now sits once above the form fields section and once above the custom fields section, not under every row.
+* Tweak: form field settings store calendar and localization keys only for date fields, and the unused date label attribute was removed.
+
+= 0.10.146 =
+* Fix: the Checkflow thank-you step prints the order details and custom fields once again. The WooCommerce core order details table hook is removed while the `woocommerce_thankyou` action runs, because the step already prints the details with localized field values.
+* Test: a saved Checkout block order with Persian, Hijri and Chinese date fields was checked on the order confirmation page, the customer order details page and the Checkflow thank-you step. Each shows the fields once with localized dates and no raw `YYYY-MM-DD` values.
+
+= 0.10.145 =
+* Fix: the Checkflow thank-you step now runs the WooCommerce thank-you page actions (`woocommerce_before_thankyou`, `woocommerce_thankyou_{payment_method}` and `woocommerce_thankyou`), so content added by third-party plugins shows on it.
+* Test: the harness now covers the thank-you actions and their output on the Checkflow thank-you step.
+
+= 0.10.144 =
+* Fix: customer order details now show saved custom checkout fields again, with date fields in the calendar chosen for the field. Checkout block orders no longer show raw `YYYY-MM-DD` values in WooCommerce's Additional information list, and Checkout block emails no longer repeat the raw dates next to the localized Checkflow fields.
+* Fix: the invoice PDF keeps a Latin field label before a localized Persian or Hijri date instead of splitting the label around the date, and Chinese date field values use numeric lunar dates in the PDF because the bundled PDF fonts have no Chinese glyphs.
+* Test: a saved classic order and a saved Checkout block order with Persian, Hijri and Chinese date fields were checked on the admin order screen, customer order details, order emails and invoice (HTML and PDF).
+
+= 0.10.143 =
+* Add: Chinese is a digit option for date fields, with Chinese numerals for months and days (十一月, 十五) and digit-by-digit years (二〇二六).
+* Fix: date field localization was checked in a browser on a form date field and on classic and Checkout block custom date fields at desktop and phone widths.
+
+= 0.10.142 =
+* Add: date fields now have localization options for the calendar display and picker: picker language (site, English, Persian, Arabic or Chinese), digits (Latin, Persian or Arabic), first day of the week and date display format (numbers or month name).
+* Add: a custom language, digit set or first day of the week switches the field to the Checkflow picker, and saved order dates, emails and invoices use the same language and digits.
+* Test: the harness now covers the localization option lists, fallback values, picker forcing, localized date formatting, picker config, admin rows, parsing, form and block attributes and classic checkout output.
+
+= 0.10.141 =
+* Feature: custom checkout date fields now appear in the saved calendar in Checkflow order emails and invoice shortcodes/PDFs.
+
+= 0.10.140 =
+* Tweak: custom checkout fields stay on the admin order screen only. Removed the customer order details display hook and its duplicate-field filter so customer order details keep WooCommerce's default output.
+
+= 0.10.139 =
+* Fix: Checkout block date fields keep the block input height and label position, so the picker control no longer collapses or overlaps its label.
+* Fix: block checkout orders stamp their Checkflow funnel, step and variant, so the order screens find the saved custom fields.
+* Fix: block checkout dates no longer appear a second time in ISO format in the admin order address box; the admin Checkout fields panel shows each date in its chosen calendar.
+* Fix: block checkout date fields use the configured placeholder in the picker button.
+
+= 0.10.138 =
+* Fix: the Required checkbox in custom checkout field rows and form field rows now sits inline with its label instead of stacking above it.
+* Test: the Checkout fields custom field rows, Add custom field button and date selects were checked in a browser at desktop and phone widths.
+
+= 0.10.137 =
+* Fix: Checkout block custom date fields now convert a picked calendar date to the standard `YYYY-MM-DD` date on save (sanitizer and mirrored order meta), and the date picker updates React-controlled block inputs so the picked date reaches the order.
+* Add: custom checkout fields now show on the admin order edit screen and customer order details, with date values shown in the calendar chosen for the field while the saved order meta stays `YYYY-MM-DD`.
+* Test: the harness now covers saving and displaying Persian, Hijri and Chinese lunar dates (including a leap month) on orders, block save sanitization and mirroring, and form date display in each calendar.
+
+= 0.10.136 =
+* Add: custom checkout fields now have admin rows in the Checkout fields section of the step editor, with calendar, picker library and picker style controls for date fields.
+* Add: custom fields can be added, edited and removed without editing the advanced JSON field rules; hand-written JSON custom fields and extra keys still load and save, and custom fields now appear in the conditional field picker.
+* Test: the harness now covers the custom field row markup, the JSON remainder, and saving custom date fields with calendar settings and conditional visibility.
+
+= 0.10.135 =
+* Fix: date picker buttons keep their classic, compact and dark styles when a theme styles hover or focus on buttons.
+* Fix: Chinese lunar month navigation now moves through leap months in order, the popup stays open on month arrows and the leap toggle, and the title and chosen date mark the leap month.
+* Fix: date fields rendered after page load now get the calendar picker too.
+* Test: the date picker was checked in a browser on a form date field and a custom checkout date field at desktop and phone widths.
+
+= 0.10.134 =
+* Add: form date fields and custom checkout date fields accept a calendar (Gregorian, Persian, Hijri, Chinese lunar), a picker library (browser native or Checkflow) and a Checkflow picker style (classic, compact, dark).
+* Add: non-Gregorian calendars convert the stored standard `YYYY-MM-DD` date only for display and picking, including Chinese leap months; the saved value stays ISO.
+* Add: the `checkflow_date_pickers` filter lets a plugin add date picker libraries and their styles.
+* Test: the harness now covers calendar conversion and leap months, picker and style resolution, form date rendering and ISO validation, admin field row and parser output, custom checkout field attributes, and standard-date saving.
 
 = 0.10.133 =
 * Fix: an OTP code can no longer stay valid past its time limit when attempts are recorded, and an expired cached code is rejected and deleted.

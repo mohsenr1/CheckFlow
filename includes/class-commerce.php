@@ -19,6 +19,7 @@ class Checkflow_Commerce {
 	 */
 	public static function boot() {
 		add_action( 'woocommerce_checkout_create_order', array( __CLASS__, 'stamp_order' ), 10, 2 );
+		add_action( 'woocommerce_store_api_checkout_update_order_from_request', array( __CLASS__, 'stamp_order' ), 10, 1 );
 		add_action( 'woocommerce_checkout_order_processed', array( __CLASS__, 'record_order' ), 20, 1 );
 		add_action( 'woocommerce_store_api_checkout_order_processed', array( __CLASS__, 'record_order' ), 20, 1 );
 		add_filter( 'woocommerce_get_checkout_order_received_url', array( __CLASS__, 'order_received_url' ), 20, 2 );

@@ -224,6 +224,9 @@ class Checkflow_Steps {
 
 		ob_start();
 		echo '<div class="checkflow-thankyou">';
+		// Run the same actions as WooCommerce's thank-you template, so
+		// third-party plugin content shows on this step too.
+		do_action( 'woocommerce_before_thankyou', $order->get_id() );
 		echo '<div class="checkflow-thankyou__badge"><span class="dashicons dashicons-yes-alt" aria-hidden="true"></span></div>';
 		echo '<h2 class="checkflow-thankyou__title">' . esc_html__( 'Thank you. Your order is confirmed.', 'checkflow' ) . '</h2>';
 		echo '<p class="checkflow-thankyou__meta">' . sprintf( /* translators: %s order number */ esc_html__( 'Order #%s', 'checkflow' ), esc_html( $order->get_order_number() ) ) . '</p>';
@@ -237,6 +240,14 @@ class Checkflow_Steps {
 				'show_downloads' => (bool) $order->get_downloadable_items(),
 			)
 		);
+		// WooCommerce hooks its own order details table on
+		// `woocommerce_thankyou`, but this step already printed the order
+		// details above (with downloads only when the order has some), so
+		// remove that hook while the thank-you action runs and put it back.
+		remove_action( 'woocommerce_thankyou', 'woocommerce_order_details_table', 10 );
+		do_action( 'woocommerce_thankyou_' . $order->get_payment_method(), $order->get_id() );
+		do_action( 'woocommerce_thankyou', $order->get_id() );
+		add_action( 'woocommerce_thankyou', 'woocommerce_order_details_table', 10 );
 		echo Checkflow_Offers::render( $step, $order ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 		echo $continue; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 		echo '</div>';

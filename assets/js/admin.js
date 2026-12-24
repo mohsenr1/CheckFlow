@@ -754,6 +754,10 @@
 			event.preventDefault();
 			appendRow( card, '.checkflow-formfield-row', '.checkflow-formfields-rows', '{{ff}}', 'ff' );
 		}
+		if ( target.classList.contains( 'checkflow-add-customfield' ) ) {
+			event.preventDefault();
+			appendRow( card, '.checkflow-customfield-row', '.checkflow-customfields-rows', '{{cf}}', 'cf' );
+		}
 		if ( target.classList.contains( 'checkflow-add-prefill' ) ) {
 			event.preventDefault();
 			appendRow( card, '.checkflow-prefill-row', '.checkflow-prefill-rows', '{{p}}', 'p' );

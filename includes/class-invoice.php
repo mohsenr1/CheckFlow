@@ -285,6 +285,16 @@ class Checkflow_Invoice {
 					</table>
 				</div>
 
+				<?php $cf_invoice_rows = Checkflow_Fields::order_field_rows( $order ); ?>
+				<?php if ( $cf_invoice_rows ) : ?>
+					<div class="checkflow-invoice__fields">
+						<span class="checkflow-invoice__label"><?php esc_html_e( 'Checkout fields', 'checkflow' ); ?></span>
+						<?php foreach ( $cf_invoice_rows as $cf_invoice_row ) : ?>
+							<div><strong><?php echo esc_html( $cf_invoice_row['label'] ); ?>:</strong> <?php echo esc_html( $cf_invoice_row['display'] ); ?></div>
+						<?php endforeach; ?>
+					</div>
+				<?php endif; ?>
+
 				<?php if ( $note ) : ?>
 					<p class="checkflow-invoice__note"><?php echo esc_html( $note ); ?></p>
 				<?php endif; ?>
@@ -608,6 +618,21 @@ class Checkflow_Invoice {
 			self::pdf_font( $pdf, $total_money, 11, 'B' );
 			$pdf->Cell( 35, 8, $total_money, 0, 1, 'R' );
 
+			$cf_invoice_rows = Checkflow_Fields::order_field_rows( $order, true );
+			if ( $cf_invoice_rows ) {
+				$pdf->Ln( 6 );
+				$pdf->SetTextColor( 110, 118, 132 );
+				$fields_label = strtoupper( self::pdf_text( __( 'Checkout fields', 'checkflow' ) ) );
+				self::pdf_font( $pdf, $fields_label, 7.5, 'B' );
+				$pdf->Cell( 0, 5, self::pdf_display( $fields_label ), 0, 1, 'L' );
+				$pdf->SetTextColor( 20, 24, 35 );
+				foreach ( $cf_invoice_rows as $cf_invoice_row ) {
+					$line = self::pdf_text( $cf_invoice_row['label'] . ': ' . $cf_invoice_row['display'] );
+					self::pdf_font( $pdf, $line, 9 );
+					self::pdf_block( $pdf, $line, 180, 9, '', 5 );
+				}
+			}
+
 			if ( $note ) {
 				$pdf->Ln( 7 );
 				$pdf->SetTextColor( 60, 66, 80 );
@@ -777,12 +802,15 @@ class Checkflow_Invoice {
 			return;
 		}
 		self::pdf_font( $pdf, $text, $size, $style );
-		$rtl     = Checkflow_PDF_Text::is_rtl( $text );
 		$support = self::pdf_support( self::pdf_family( $text ) );
 		self::pdf_note_missing( $text, $support );
 		$start = $pdf->GetX();
 		$lines = Checkflow_PDF_Text::wrap( $text, array( $pdf, 'GetStringWidth' ), $width, $support );
 		foreach ( $lines as $line ) {
+			// Use the first strong character of each line as the base
+			// direction. A Latin label with a Persian date stays left to
+			// right, so the label does not split around the date.
+			$rtl = 'rtl' === Checkflow_PDF_Text::direction( $line );
 			// Cell() returns X to the left margin after every line, which would
 			// pull a second column's second line under the first column.
 			$pdf->SetX( $start );

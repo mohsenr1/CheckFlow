@@ -7894,6 +7894,809 @@ foreach ( $cf_auth_resolver_before as $cf_auth_prop => $cf_auth_value ) {
 wp_set_current_user( $cf_auth_user_before );
 
 // ---------------------------------------------------------------------------
+// 92. P1.12 Date fields: calendars, picker libraries and styles, standard
+// storage and display conversion.
+// ---------------------------------------------------------------------------
+$cf_cal_post_before = $_POST;
+cf_test_assert( 'all four calendars are offered', array( 'gregorian', 'persian', 'hijri', 'chinese' ) === array_keys( Checkflow_Calendar::calendars() ) );
+$cf_cal_pickers = Checkflow_Calendar::pickers();
+cf_test_assert( 'picker libraries list their styles', isset( $cf_cal_pickers['native']['styles']['native'], $cf_cal_pickers['checkflow']['styles']['classic'], $cf_cal_pickers['checkflow']['styles']['compact'], $cf_cal_pickers['checkflow']['styles']['dark'] ) );
+cf_test_assert( 'an unknown calendar falls back to Gregorian', 'gregorian' === Checkflow_Calendar::sanitize_calendar( 'bogus' ) && 'persian' === Checkflow_Calendar::sanitize_calendar( 'Persian' ) );
+cf_test_assert( 'an unknown picker or style falls back safely', 'native' === Checkflow_Calendar::sanitize_picker( 'bogus' ) && 'classic' === Checkflow_Calendar::sanitize_style( 'bogus' ) );
+$cf_cal_resolved = Checkflow_Calendar::resolve( 'persian', 'native', 'dark' );
+cf_test_assert( 'a non-Gregorian calendar forces the Checkflow picker and keeps its style', 'persian' === $cf_cal_resolved['calendar'] && 'checkflow' === $cf_cal_resolved['picker'] && 'dark' === $cf_cal_resolved['style'], wp_json_encode( $cf_cal_resolved ) );
+$cf_cal_greg = Checkflow_Calendar::resolve( 'gregorian', 'native', 'classic' );
+cf_test_assert( 'the native picker keeps its native style', 'native' === $cf_cal_greg['picker'] && 'native' === $cf_cal_greg['style'], wp_json_encode( $cf_cal_greg ) );
+$cf_cal_added_picker = function ( $pickers ) {
+	$pickers['flatpickr'] = array( 'label' => 'Flatpickr', 'styles' => array( 'airbnb' => 'Airbnb' ) );
+	return $pickers;
+};
+add_filter( 'checkflow_date_pickers', $cf_cal_added_picker );
+$cf_cal_custom_picker = Checkflow_Calendar::resolve( 'gregorian', 'flatpickr', 'airbnb' );
+cf_test_assert( 'a filter can add a picker library and its style', 'flatpickr' === $cf_cal_custom_picker['picker'] && 'airbnb' === $cf_cal_custom_picker['style'] && isset( Checkflow_Calendar::styles()['airbnb'] ), wp_json_encode( $cf_cal_custom_picker ) );
+remove_filter( 'checkflow_date_pickers', $cf_cal_added_picker );
+cf_test_assert( 'ISO date validation accepts a real date and rejects a fake one', Checkflow_Calendar::is_iso_date( '2024-02-29' ) && ! Checkflow_Calendar::is_iso_date( '2023-02-29' ) && ! Checkflow_Calendar::is_iso_date( '2024-02-30' ) && ! Checkflow_Calendar::is_iso_date( '1403-13-01' ) );
+cf_test_eq( 'a stored ISO date formats as Persian', Checkflow_Calendar::format_iso( '2024-03-20', 'persian' ), '1403-01-01' );
+cf_test_eq( 'a stored ISO date formats as Hijri', Checkflow_Calendar::format_iso( '2000-01-01', 'hijri' ), '1420-09-24' );
+cf_test_eq( 'a stored ISO date formats as Chinese lunar', Checkflow_Calendar::format_iso( '2024-02-10', 'chinese' ), '2024-01-01' );
+cf_test_eq( 'a Chinese leap month is marked in the formatted date', Checkflow_Calendar::format_iso( '2023-03-22', 'chinese' ), '2023-02L-01' );
+cf_test_assert( 'calendar dates convert back to the standard ISO date', '2024-03-20' === Checkflow_Calendar::to_standard( '1403-01-01', 'persian' ) && '2000-01-01' === Checkflow_Calendar::to_standard( '1420-09-24', 'hijri' ) && '2023-03-22' === Checkflow_Calendar::to_standard( '2023-02L-01', 'chinese' ) && '2024-02-10' === Checkflow_Calendar::to_standard( '2024-01-01', 'chinese' ) );
+cf_test_assert( 'invalid calendar dates are rejected', '' === Checkflow_Calendar::to_standard( '1403-13-01', 'persian' ) && '' === Checkflow_Calendar::to_standard( '2024-13-01', 'chinese' ) && '' === Checkflow_Calendar::to_standard( 'not-a-date', 'gregorian' ) );
+cf_test_assert( 'calendar month lengths are correct', 30 === Checkflow_Calendar::month_length( 'persian', 1403, 12 ) && 30 === Checkflow_Calendar::month_length( 'hijri', 1445, 9 ) && 29 === Checkflow_Calendar::month_length( 'chinese', 2023, 2, true ) && 29 === Checkflow_Calendar::month_length( 'chinese', 2024, 1 ) && 30 === Checkflow_Calendar::month_length( 'chinese', 2024, 2 ) );
+$cf_cal_js = Checkflow_Calendar::js_config();
+cf_test_assert( 'the picker config carries weekdays, month names and labels', 7 === count( $cf_cal_js['weekdays'] ) && 12 === count( $cf_cal_js['months']['persian'] ) && 12 === count( $cf_cal_js['months']['hijri'] ) && 12 === count( $cf_cal_js['months']['chinese'] ) && ! empty( $cf_cal_js['labels']['today'] ) && ! empty( $cf_cal_js['labels']['clear'] ) );
+
+$cf_cal_step = new Checkflow_Step();
+$cf_cal_step->key = 'calendar-form';
+$cf_cal_step->type = 'landing';
+$cf_cal_step->settings = array(
+	'form_fields' => array(
+		array( 'name' => 'event_date', 'label' => 'Event date', 'type' => 'date', 'required' => 1, 'calendar' => 'persian', 'picker' => 'native', 'style' => 'dark' ),
+		array( 'name' => 'plain_date', 'label' => 'Plain date', 'type' => 'date' ),
+		array( 'name' => 'lunar_date', 'label' => 'Lunar date', 'type' => 'date', 'calendar' => 'chinese', 'picker' => 'checkflow', 'style' => 'compact' ),
+	),
+);
+$cf_cal_norm = Checkflow_Forms::fields( $cf_cal_step );
+cf_test_assert( 'form date fields resolve their calendar, picker and style', 'persian' === $cf_cal_norm[0]['calendar'] && 'checkflow' === $cf_cal_norm[0]['picker'] && 'dark' === $cf_cal_norm[0]['style'] && 'gregorian' === $cf_cal_norm[1]['calendar'] && 'native' === $cf_cal_norm[1]['picker'] && 'native' === $cf_cal_norm[1]['style'] && 'chinese' === $cf_cal_norm[2]['calendar'] && 'compact' === $cf_cal_norm[2]['style'], wp_json_encode( $cf_cal_norm ) );
+$cf_cal_field_method = new ReflectionMethod( 'Checkflow_Forms', 'field' );
+$cf_cal_field_method->setAccessible( true );
+ob_start();
+$cf_cal_field_method->invoke( null, $cf_cal_norm[0], '2024-03-20' );
+$cf_cal_persian_html = (string) ob_get_clean();
+cf_test_assert( 'a custom picker date field shows the Persian date and keeps the ISO value', false !== strpos( $cf_cal_persian_html, 'data-cf-date' ) && false !== strpos( $cf_cal_persian_html, 'data-calendar="persian"' ) && false !== strpos( $cf_cal_persian_html, 'data-style="dark"' ) && false !== strpos( $cf_cal_persian_html, 'value="2024-03-20"' ) && false !== strpos( $cf_cal_persian_html, '1403-01-01' ), $cf_cal_persian_html );
+ob_start();
+$cf_cal_field_method->invoke( null, $cf_cal_norm[1], '2024-03-20' );
+$cf_cal_native_html = (string) ob_get_clean();
+cf_test_assert( 'a native date field still renders a browser date input', false !== strpos( $cf_cal_native_html, '<input type="date"' ) && false === strpos( $cf_cal_native_html, 'data-cf-date' ), $cf_cal_native_html );
+cf_test_assert( 'date validation accepts the standard ISO value', array() === Checkflow_Forms::validate( $cf_cal_step, array( 'event_date' => '2024-03-20' ) ) );
+$cf_cal_errors = Checkflow_Forms::validate( $cf_cal_step, array( 'event_date' => '2024-02-30' ) );
+cf_test_assert( 'date validation rejects a calendar-formatted value so only ISO is stored', isset( $cf_cal_errors['event_date'] ), wp_json_encode( $cf_cal_errors ) );
+$cf_cal_parse = new ReflectionMethod( 'Checkflow_Admin', 'parse_form_fields' );
+$cf_cal_parse->setAccessible( true );
+$cf_cal_parsed = $cf_cal_parse->invoke( null, array( 'form_fields' => array( array( 'name' => 'event_date', 'label' => 'Event date', 'type' => 'date', 'calendar' => 'hijri', 'picker' => 'checkflow', 'style' => 'compact' ), array( 'name' => 'bad_date', 'type' => 'date', 'calendar' => 'bogus', 'picker' => 'bogus', 'style' => 'bogus' ) ) ) );
+cf_test_assert( 'the admin parser stores resolved calendar settings', 'hijri' === $cf_cal_parsed[0]['calendar'] && 'checkflow' === $cf_cal_parsed[0]['picker'] && 'compact' === $cf_cal_parsed[0]['style'] && 'gregorian' === $cf_cal_parsed[1]['calendar'] && 'checkflow' === $cf_cal_parsed[1]['picker'] && 'classic' === $cf_cal_parsed[1]['style'], wp_json_encode( $cf_cal_parsed ) );
+$cf_cal_row = new ReflectionMethod( 'Checkflow_Admin', 'form_field_row' );
+$cf_cal_row->setAccessible( true );
+ob_start();
+$cf_cal_row->invoke( null, 0, array( 'name' => 'event_date', 'type' => 'date', 'calendar' => 'persian', 'picker' => 'checkflow', 'style' => 'compact' ) );
+$cf_cal_row_html = (string) ob_get_clean();
+cf_test_assert( 'the admin field row offers calendar, picker library and style selects', false !== strpos( $cf_cal_row_html, '[calendar]' ) && false !== strpos( $cf_cal_row_html, '[picker]' ) && false !== strpos( $cf_cal_row_html, '[style]' ) && (bool) preg_match( '/value="persian"[^>]*selected/', $cf_cal_row_html ) && (bool) preg_match( '/value="compact"[^>]*selected/', $cf_cal_row_html ), $cf_cal_row_html );
+
+$cf_cal_config = array(
+	'custom' => array(
+		array( 'key' => 'delivery_date', 'label' => 'Delivery date', 'type' => 'date', 'calendar' => 'persian', 'picker' => 'native', 'style' => 'dark', 'placeholder' => 'Pick a day' ),
+		array( 'key' => 'plain_date', 'label' => 'Plain date', 'type' => 'date' ),
+	),
+	'conditional' => array(),
+);
+$cf_cal_customs = Checkflow_Fields::custom_fields( $cf_cal_config );
+cf_test_assert( 'custom checkout date fields expose resolved calendar settings', 'persian' === $cf_cal_customs['checkflow_delivery_date']['calendar'] && 'checkflow' === $cf_cal_customs['checkflow_delivery_date']['picker'] && 'dark' === $cf_cal_customs['checkflow_delivery_date']['style'] && 'gregorian' === $cf_cal_customs['checkflow_plain_date']['calendar'], wp_json_encode( $cf_cal_customs ) );
+$cf_cal_block = Checkflow_Fields::block_fields( $cf_cal_config );
+$cf_cal_delivery = isset( $cf_cal_block['checkflow/delivery_date'] ) ? $cf_cal_block['checkflow/delivery_date'] : array();
+cf_test_assert( 'the block checkout carries the date attributes for its date field', isset( $cf_cal_delivery['attributes']['data-cf-date'] ) && 'persian' === $cf_cal_delivery['attributes']['data-calendar'] && 'checkflow' === $cf_cal_delivery['attributes']['data-picker'] && 'dark' === $cf_cal_delivery['attributes']['data-style'] && 'text' === $cf_cal_delivery['type'], wp_json_encode( $cf_cal_delivery ) );
+
+$cf_cal_funnel = new Checkflow_Funnel();
+$cf_cal_funnel->id = 0;
+$cf_cal_funnel->slug = 'harness-calendar-' . wp_rand( 10000, 99999 );
+$cf_cal_funnel->name = 'Harness calendar';
+$cf_cal_funnel->status = 'active';
+$cf_cal_checkout = new Checkflow_Step();
+$cf_cal_checkout->key = 'checkout';
+$cf_cal_checkout->type = 'checkout';
+$cf_cal_checkout->settings = array( 'field_rules' => $cf_cal_config );
+cf_test_assert( 'the calendar test checkout step is built', $cf_cal_funnel && $cf_cal_checkout );
+$cf_cal_resolver_props = array( 'resolved' => true, 'funnel' => $cf_cal_funnel, 'step' => $cf_cal_checkout, 'resolving' => false, 'native_checkout' => false, 'native_cart' => false );
+$cf_cal_resolver_before = array();
+foreach ( $cf_cal_resolver_props as $cf_cal_name => $cf_cal_value ) {
+	$cf_cal_ref = new ReflectionProperty( 'Checkflow_Resolver', $cf_cal_name );
+	$cf_cal_ref->setAccessible( true );
+	$cf_cal_resolver_before[ $cf_cal_name ] = $cf_cal_ref->getValue( null );
+	$cf_cal_ref->setValue( null, $cf_cal_value );
+}
+try {
+	$cf_cal_filtered = Checkflow_Fields::filter_fields( array( 'billing' => array(), 'shipping' => array(), 'order' => array() ) );
+	$cf_cal_filtered_field = isset( $cf_cal_filtered['billing']['checkflow_delivery_date'] ) ? $cf_cal_filtered['billing']['checkflow_delivery_date'] : array();
+	cf_test_assert( 'classic checkout passes calendar attributes to the date field', 'date' === ( isset( $cf_cal_filtered_field['type'] ) ? $cf_cal_filtered_field['type'] : '' ) && '1' === $cf_cal_filtered_field['custom_attributes']['data-cf-date'] && 'persian' === $cf_cal_filtered_field['custom_attributes']['data-calendar'] && 'checkflow' === $cf_cal_filtered_field['custom_attributes']['data-picker'] && 'dark' === $cf_cal_filtered_field['custom_attributes']['data-style'] && 'Pick a day' === $cf_cal_filtered_field['custom_attributes']['data-date-placeholder'], wp_json_encode( $cf_cal_filtered_field ) );
+	$cf_cal_order = function_exists( 'wc_create_order' ) ? wc_create_order() : null;
+	if ( $cf_cal_order && ! is_wp_error( $cf_cal_order ) ) {
+		$_POST['checkflow_delivery_date'] = '1403-02-31';
+		$_POST['checkflow_plain_date']    = '2024-03-20';
+		Checkflow_Fields::save_custom_fields( $cf_cal_order );
+		cf_test_assert( 'a saved custom date stores the standard ISO date', '2024-05-20' === $cf_cal_order->get_meta( '_checkflow_delivery_date' ) && '2024-03-20' === $cf_cal_order->get_meta( '_checkflow_plain_date' ), $cf_cal_order->get_meta( '_checkflow_delivery_date' ) . ' / ' . $cf_cal_order->get_meta( '_checkflow_plain_date' ) );
+		$cf_cal_order->delete( true );
+	} else {
+		cf_test_assert( 'the calendar date field test order is creatable', false );
+	}
+} finally {
+	$_POST = $cf_cal_post_before;
+	foreach ( $cf_cal_resolver_before as $cf_cal_name => $cf_cal_value ) {
+		$cf_cal_ref = new ReflectionProperty( 'Checkflow_Resolver', $cf_cal_name );
+		$cf_cal_ref->setAccessible( true );
+		$cf_cal_ref->setValue( null, $cf_cal_value );
+	}
+}
+
+// ---------------------------------------------------------------------------
+// 93. Custom checkout fields editor: rows, date controls, JSON remainder and
+// saving.
+// ---------------------------------------------------------------------------
+$cf_custom_row_method = new ReflectionMethod( 'Checkflow_Admin', 'custom_field_row' );
+$cf_custom_row_method->setAccessible( true );
+ob_start();
+$cf_custom_row_method->invoke(
+	null,
+	0,
+	array(
+		'key'         => 'checkflow_delivery_date',
+		'label'       => 'Delivery date',
+		'type'        => 'date',
+		'required'    => 1,
+		'placeholder' => 'Pick a day',
+		'calendar'    => 'persian',
+		'picker'      => 'native',
+		'style'       => 'dark',
+	)
+);
+$cf_custom_row_html = (string) ob_get_clean();
+cf_test_assert(
+	'the custom field row offers calendar, picker library and style selects',
+	false !== strpos( $cf_custom_row_html, '[field_rules][custom][{{cf}}][key]' )
+	&& false !== strpos( $cf_custom_row_html, '[field_rules][custom][{{cf}}][calendar]' )
+	&& false !== strpos( $cf_custom_row_html, '[field_rules][custom][{{cf}}][picker]' )
+	&& false !== strpos( $cf_custom_row_html, '[field_rules][custom][{{cf}}][style]' )
+	&& (bool) preg_match( '/value="persian"[^>]*selected/', $cf_custom_row_html )
+	&& (bool) preg_match( '/value="checkflow"[^>]*selected/', $cf_custom_row_html )
+	&& (bool) preg_match( '/value="dark"[^>]*selected/', $cf_custom_row_html ),
+	$cf_custom_row_html
+);
+
+$cf_custom_section_method = new ReflectionMethod( 'Checkflow_Admin', 'section_fields' );
+$cf_custom_section_method->setAccessible( true );
+$cf_custom_section_html = (string) $cf_custom_section_method->invoke(
+	null,
+	0,
+	array(
+		'field_rules' => array(
+			'custom'      => array(
+				array( 'key' => 'delivery_date', 'label' => 'Delivery date', 'type' => 'date', 'calendar' => 'persian', 'picker' => 'native', 'style' => 'compact' ),
+				array( 'key' => 'gift_note', 'label' => 'Gift note', 'type' => 'text' ),
+			),
+			'conditional' => array(
+				array(
+					'field' => 'delivery_date',
+					'rules' => array( 'all' => array( array( 'source' => 'customer.logged_in', 'operator' => 'is', 'value' => '1' ) ) ),
+				),
+			),
+		),
+	)
+);
+cf_test_assert(
+	'the checkout fields section shows custom field rows and an add button',
+	false !== strpos( $cf_custom_section_html, 'checkflow-customfields-rows' )
+	&& false !== strpos( $cf_custom_section_html, 'checkflow-add-customfield' )
+	&& false !== strpos( $cf_custom_section_html, 'checkflow-customfield-row' )
+	&& false !== strpos( $cf_custom_section_html, 'value="checkflow_delivery_date"' )
+	&& false !== strpos( $cf_custom_section_html, 'value="Gift note"' )
+	&& false !== strpos( $cf_custom_section_html, '<option value="checkflow_delivery_date"' )
+	&& (bool) preg_match( '/value="persian"[^>]*selected/', $cf_custom_section_html )
+	&& (bool) preg_match( '/value="compact"[^>]*selected/', $cf_custom_section_html ),
+	$cf_custom_section_html
+);
+
+$cf_custom_json_method = new ReflectionMethod( 'Checkflow_Admin', 'section_json' );
+$cf_custom_json_method->setAccessible( true );
+$cf_custom_json_html = (string) $cf_custom_json_method->invoke(
+	null,
+	0,
+	array(
+		'field_rules' => array(
+			'custom'        => array( array( 'key' => 'delivery_date', 'label' => 'Delivery date', 'type' => 'date' ) ),
+			'smart_country' => 1,
+			'handwritten'   => 'keep',
+		),
+	)
+);
+cf_test_assert(
+	'the advanced field rules JSON leaves row-managed rules out',
+	false !== strpos( $cf_custom_json_html, 'handwritten' )
+	&& false === strpos( $cf_custom_json_html, 'delivery_date' )
+	&& false === strpos( $cf_custom_json_html, 'smart_country' ),
+	$cf_custom_json_html
+);
+
+$cf_custom_parse_method = new ReflectionMethod( 'Checkflow_Admin', 'parse_field_rules' );
+$cf_custom_parse_method->setAccessible( true );
+$cf_custom_errors = array();
+$cf_custom_args   = array(
+	array(
+		'field_rules' => array(
+			'custom'      => array(
+				array( 'key' => 'delivery_date', 'label' => 'Delivery date', 'type' => 'date', 'required' => '1', 'placeholder' => 'Pick a day', 'calendar' => 'persian', 'picker' => 'native', 'style' => 'dark' ),
+				array( 'key' => 'gift_size', 'label' => 'Gift size', 'type' => 'select', 'options' => 'Basic, Pro|pro' ),
+				array( 'key' => 'gift_note', 'label' => 'Gift note', 'type' => 'bogus' ),
+				array( 'key' => '', 'label' => 'No key' ),
+			),
+			'conditional' => array(
+				array( 'field' => 'delivery_date', 'source' => 'customer.logged_in', 'operator' => 'is', 'value' => '1' ),
+			),
+		),
+		'field_rules_advanced' => wp_json_encode(
+			array(
+				'custom'      => array(
+					array( 'key' => 'extra_note', 'label' => 'Extra note', 'type' => 'text' ),
+					array( 'key' => 'delivery_date', 'label' => 'Old label', 'type' => 'text' ),
+				),
+				'handwritten' => 'keep',
+			)
+		),
+	),
+	&$cf_custom_errors,
+);
+$cf_custom_parsed = $cf_custom_parse_method->invokeArgs( null, $cf_custom_args );
+$cf_custom_map    = array();
+foreach ( (array) ( isset( $cf_custom_parsed['custom'] ) ? $cf_custom_parsed['custom'] : array() ) as $cf_custom_item ) {
+	if ( isset( $cf_custom_item['key'] ) ) {
+		$cf_custom_map[ $cf_custom_item['key'] ] = $cf_custom_item;
+	}
+}
+cf_test_assert(
+	'custom date rows save resolved calendar, picker and style and beat a JSON duplicate',
+	isset( $cf_custom_map['checkflow_delivery_date'] )
+	&& 'date' === $cf_custom_map['checkflow_delivery_date']['type']
+	&& 'Delivery date' === $cf_custom_map['checkflow_delivery_date']['label']
+	&& 'persian' === $cf_custom_map['checkflow_delivery_date']['calendar']
+	&& 'checkflow' === $cf_custom_map['checkflow_delivery_date']['picker']
+	&& 'dark' === $cf_custom_map['checkflow_delivery_date']['style']
+	&& 1 === $cf_custom_map['checkflow_delivery_date']['required']
+	&& 'Pick a day' === $cf_custom_map['checkflow_delivery_date']['placeholder'],
+	wp_json_encode( $cf_custom_map )
+);
+cf_test_assert(
+	'custom select rows parse options and hand-written JSON fields survive',
+	isset( $cf_custom_map['checkflow_gift_size']['options'] )
+	&& 2 === count( $cf_custom_map['checkflow_gift_size']['options'] )
+	&& array( 'value' => 'pro', 'label' => 'Pro' ) === $cf_custom_map['checkflow_gift_size']['options'][1]
+	&& isset( $cf_custom_map['checkflow_gift_note'] )
+	&& 'text' === $cf_custom_map['checkflow_gift_note']['type']
+	&& isset( $cf_custom_map['extra_note'] )
+	&& 'Extra note' === $cf_custom_map['extra_note']['label']
+	&& 4 === count( $cf_custom_map ),
+	wp_json_encode( $cf_custom_map )
+);
+cf_test_assert(
+	'a conditional can name a custom field defined by a row and extra JSON keys survive',
+	isset( $cf_custom_parsed['conditional'][0] )
+	&& 'checkflow_delivery_date' === $cf_custom_parsed['conditional'][0]['field']
+	&& 'keep' === $cf_custom_parsed['handwritten'],
+	wp_json_encode( $cf_custom_parsed )
+);
+
+// ---------------------------------------------------------------------------
+// 94. Calendar dates save on the order as ISO dates and display in the chosen
+// calendar on the order screens.
+// ---------------------------------------------------------------------------
+$cf_ord_config = array(
+	'custom' => array(
+		array( 'key' => 'persian_date', 'label' => 'Persian date', 'type' => 'date', 'calendar' => 'persian', 'picker' => 'checkflow', 'style' => 'classic' ),
+		array( 'key' => 'hijri_date', 'label' => 'Hijri date', 'type' => 'date', 'calendar' => 'hijri', 'picker' => 'checkflow', 'style' => 'classic' ),
+		array( 'key' => 'chinese_date', 'label' => 'Chinese date', 'type' => 'date', 'calendar' => 'chinese', 'picker' => 'checkflow', 'style' => 'classic' ),
+		array( 'key' => 'chinese_leap', 'label' => 'Chinese leap date', 'type' => 'date', 'calendar' => 'chinese', 'picker' => 'checkflow', 'style' => 'classic' ),
+	),
+);
+$cf_ord_step = new Checkflow_Step();
+$cf_ord_step->key = 'checkout';
+$cf_ord_step->type = 'checkout';
+$cf_ord_step->settings = array( 'field_rules' => $cf_ord_config );
+$cf_ord_funnel = new Checkflow_Funnel();
+$cf_ord_funnel->id = 0;
+$cf_ord_funnel->slug = 'harness-order-calendar-' . wp_rand( 10000, 99999 );
+$cf_ord_funnel->name = 'Harness order calendar';
+$cf_ord_funnel->status = 'active';
+$cf_ord_resolver_props = array( 'resolved' => true, 'funnel' => $cf_ord_funnel, 'step' => $cf_ord_step, 'resolving' => false, 'native_checkout' => false, 'native_cart' => false );
+$cf_ord_resolver_before = array();
+foreach ( $cf_ord_resolver_props as $cf_ord_name => $cf_ord_value ) {
+	$cf_ord_ref = new ReflectionProperty( 'Checkflow_Resolver', $cf_ord_name );
+	$cf_ord_ref->setAccessible( true );
+	$cf_ord_resolver_before[ $cf_ord_name ] = $cf_ord_ref->getValue( null );
+	$cf_ord_ref->setValue( null, $cf_ord_value );
+}
+$cf_ord_post_before = $_POST;
+$cf_ord_hijri_iso = Checkflow_Calendar::to_standard( '1445-02-29', 'hijri' );
+cf_test_assert( 'the Hijri date that is not a Gregorian date converts to ISO', Checkflow_Calendar::is_iso_date( $cf_ord_hijri_iso ) && '1445-02-29' === Checkflow_Calendar::format_iso( $cf_ord_hijri_iso, 'hijri' ), $cf_ord_hijri_iso );
+try {
+	$cf_ord_order = function_exists( 'wc_create_order' ) ? wc_create_order() : null;
+	if ( $cf_ord_order && ! is_wp_error( $cf_ord_order ) ) {
+		// The picker writes the standard ISO date into the field: picking
+		// 1403-01-01 Persian writes 2024-03-20, 1420-09-24 Hijri writes
+		// 2000-01-01, 2024-01-01 Chinese writes 2024-02-10 and the Chinese
+		// leap month 2023-02L-01 writes 2023-03-22.
+		$_POST['checkflow_persian_date'] = '2024-03-20';
+		$_POST['checkflow_hijri_date']   = '2000-01-01';
+		$_POST['checkflow_chinese_date'] = '2024-02-10';
+		$_POST['checkflow_chinese_leap'] = '2023-03-22';
+		Checkflow_Fields::save_custom_fields( $cf_ord_order );
+		$cf_ord_saved = array(
+			'persian' => $cf_ord_order->get_meta( '_checkflow_persian_date' ),
+			'hijri'   => $cf_ord_order->get_meta( '_checkflow_hijri_date' ),
+			'chinese' => $cf_ord_order->get_meta( '_checkflow_chinese_date' ),
+			'leap'    => $cf_ord_order->get_meta( '_checkflow_chinese_leap' ),
+		);
+		cf_test_assert(
+			'picked Persian, Hijri and Chinese lunar dates save on the order as standard ISO dates',
+			'2024-03-20' === $cf_ord_saved['persian'] && '2000-01-01' === $cf_ord_saved['hijri'] && '2024-02-10' === $cf_ord_saved['chinese'] && '2023-03-22' === $cf_ord_saved['leap'],
+			wp_json_encode( $cf_ord_saved )
+		);
+		$cf_ord_rows = Checkflow_Fields::order_field_rows( $cf_ord_order );
+		$cf_ord_displays = array();
+		foreach ( $cf_ord_rows as $cf_ord_row ) {
+			$cf_ord_displays[ $cf_ord_row['key'] ] = $cf_ord_row['display'];
+		}
+		cf_test_assert(
+			'the order displays each saved date back in its chosen calendar',
+			'1403-01-01' === ( isset( $cf_ord_displays['checkflow_persian_date'] ) ? $cf_ord_displays['checkflow_persian_date'] : '' )
+			&& '1420-09-24' === ( isset( $cf_ord_displays['checkflow_hijri_date'] ) ? $cf_ord_displays['checkflow_hijri_date'] : '' )
+			&& '2024-01-01' === ( isset( $cf_ord_displays['checkflow_chinese_date'] ) ? $cf_ord_displays['checkflow_chinese_date'] : '' )
+			&& '2023-02L-01' === ( isset( $cf_ord_displays['checkflow_chinese_leap'] ) ? $cf_ord_displays['checkflow_chinese_leap'] : '' )
+			&& '2024-03-20' === ( isset( $cf_ord_rows[0]['value'] ) ? $cf_ord_rows[0]['value'] : '' ),
+			wp_json_encode( $cf_ord_displays )
+		);
+		ob_start();
+		Checkflow_Fields::render_admin_order_fields( $cf_ord_order );
+		$cf_ord_admin_html = (string) ob_get_clean();
+		cf_test_assert(
+			'the order edit screen shows custom fields in the chosen calendar',
+			false !== strpos( $cf_ord_admin_html, 'Persian date' ) && false !== strpos( $cf_ord_admin_html, '1403-01-01' ) && false !== strpos( $cf_ord_admin_html, '1420-09-24' ) && false !== strpos( $cf_ord_admin_html, '2024-01-01' ) && false !== strpos( $cf_ord_admin_html, '2023-02L-01' ),
+			$cf_ord_admin_html
+		);
+		ob_start();
+		Checkflow_Fields::render_order_fields( $cf_ord_order );
+		$cf_ord_customer_html = (string) ob_get_clean();
+		cf_test_assert(
+			'the customer order details page shows custom dates in the chosen calendar',
+			false !== strpos( $cf_ord_customer_html, 'Checkout fields' ) && false !== strpos( $cf_ord_customer_html, 'Persian date:' ) && false !== strpos( $cf_ord_customer_html, '1403-01-01' ) && false !== strpos( $cf_ord_customer_html, '1420-09-24' ) && false !== strpos( $cf_ord_customer_html, '2024-01-01' ) && false !== strpos( $cf_ord_customer_html, '2023-02L-01' ),
+			$cf_ord_customer_html
+		);
+		ob_start();
+		Checkflow_Fields::render_email_order_fields( $cf_ord_order, false, true );
+		$cf_ord_email_text = (string) ob_get_clean();
+		cf_test_assert(
+			'order emails show custom dates in the saved calendar',
+			false !== strpos( $cf_ord_email_text, 'Persian date: 1403-01-01' ) && false !== strpos( $cf_ord_email_text, 'Chinese leap date: 2023-02L-01' ),
+			$cf_ord_email_text
+		);
+		ob_start();
+		Checkflow_Fields::render_email_order_fields( $cf_ord_order, false, false );
+		$cf_ord_email_html = (string) ob_get_clean();
+		cf_test_assert(
+			'HTML order emails show the Checkout fields section',
+			false !== strpos( $cf_ord_email_html, '<h2>Checkout fields</h2>' ) && false !== strpos( $cf_ord_email_html, '1403-01-01' ),
+			$cf_ord_email_html
+		);
+		$cf_ord_order->delete( true );
+	} else {
+		cf_test_assert( 'the order calendar test order is creatable', false );
+	}
+
+	$cf_ord_block_fields = Checkflow_Fields::block_fields( $cf_ord_config );
+	$cf_ord_sanitize = function ( $id, $value ) use ( $cf_ord_block_fields ) {
+		return isset( $cf_ord_block_fields[ $id ]['sanitize_callback'] ) && is_callable( $cf_ord_block_fields[ $id ]['sanitize_callback'] ) ? call_user_func( $cf_ord_block_fields[ $id ]['sanitize_callback'], $value ) : null;
+	};
+	$cf_ord_sanitized = array(
+		'persian' => $cf_ord_sanitize( 'checkflow/persian_date', '1403-02-31' ),
+		'hijri'   => $cf_ord_sanitize( 'checkflow/hijri_date', '1445-02-29' ),
+		'chinese' => $cf_ord_sanitize( 'checkflow/chinese_date', '2024-02-10' ),
+		'leap'    => $cf_ord_sanitize( 'checkflow/chinese_leap', '2023-02L-01' ),
+	);
+	cf_test_assert(
+		'the block checkout sanitizer turns picked calendar dates into standard ISO dates',
+		'2024-05-20' === $cf_ord_sanitized['persian'] && $cf_ord_hijri_iso === $cf_ord_sanitized['hijri'] && '2024-02-10' === $cf_ord_sanitized['chinese'] && '2023-03-22' === $cf_ord_sanitized['leap'],
+		wp_json_encode( $cf_ord_sanitized )
+	);
+
+	$cf_ord_block_order = function_exists( 'wc_create_order' ) ? wc_create_order() : null;
+	if ( $cf_ord_block_order && ! is_wp_error( $cf_ord_block_order ) ) {
+		Checkflow_Fields::mirror_block_value( 'checkflow/persian_date', '1403-02-31', 'other', $cf_ord_block_order );
+		Checkflow_Fields::mirror_block_value( 'checkflow/hijri_date', '1445-02-29', 'other', $cf_ord_block_order );
+		Checkflow_Fields::mirror_block_value( 'checkflow/chinese_leap', '2023-02L-01', 'other', $cf_ord_block_order );
+		Checkflow_Fields::mirror_block_value( 'checkflow/chinese_date', '2024-02-10', 'other', $cf_ord_block_order );
+		$cf_ord_mirrored = array(
+			'persian' => $cf_ord_block_order->get_meta( '_checkflow_persian_date' ),
+			'hijri'   => $cf_ord_block_order->get_meta( '_checkflow_hijri_date' ),
+			'chinese' => $cf_ord_block_order->get_meta( '_checkflow_chinese_date' ),
+			'leap'    => $cf_ord_block_order->get_meta( '_checkflow_chinese_leap' ),
+		);
+		cf_test_assert(
+			'a block checkout date is mirrored onto the order meta as a standard ISO date',
+			'2024-05-20' === $cf_ord_mirrored['persian'] && $cf_ord_hijri_iso === $cf_ord_mirrored['hijri'] && '2024-02-10' === $cf_ord_mirrored['chinese'] && '2023-03-22' === $cf_ord_mirrored['leap'],
+			wp_json_encode( $cf_ord_mirrored )
+		);
+		$cf_ord_block_order->delete( true );
+	} else {
+		cf_test_assert( 'the block calendar test order is creatable', false );
+	}
+
+	$cf_ord_form_step = new Checkflow_Step();
+	$cf_ord_form_step->key = 'calendar-order-form';
+	$cf_ord_form_step->type = 'landing';
+	$cf_ord_form_step->settings = array(
+		'form_fields' => array(
+			array( 'name' => 'persian_form_date', 'label' => 'Persian form date', 'type' => 'date', 'calendar' => 'persian' ),
+			array( 'name' => 'hijri_form_date', 'label' => 'Hijri form date', 'type' => 'date', 'calendar' => 'hijri' ),
+			array( 'name' => 'chinese_form_date', 'label' => 'Chinese form date', 'type' => 'date', 'calendar' => 'chinese' ),
+		),
+	);
+	$cf_ord_form_fields = Checkflow_Forms::fields( $cf_ord_form_step );
+	$cf_ord_field_method = new ReflectionMethod( 'Checkflow_Forms', 'field' );
+	$cf_ord_field_method->setAccessible( true );
+	foreach ( array( 0 => '2024-03-20', 1 => '2000-01-01', 2 => '2023-03-22' ) as $cf_ord_index => $cf_ord_iso ) {
+		ob_start();
+		$cf_ord_field_method->invoke( null, $cf_ord_form_fields[ $cf_ord_index ], $cf_ord_iso );
+		$cf_ord_form_html = (string) ob_get_clean();
+		cf_test_assert(
+			'the form field keeps the ISO value and displays the saved ' . $cf_ord_form_fields[ $cf_ord_index ]['calendar'] . ' date',
+			false !== strpos( $cf_ord_form_html, 'value="' . $cf_ord_iso . '"' ) && false !== strpos( $cf_ord_form_html, Checkflow_Calendar::format_iso( $cf_ord_iso, $cf_ord_form_fields[ $cf_ord_index ]['calendar'] ) ),
+			$cf_ord_form_html
+		);
+	}
+} finally {
+	$_POST = $cf_ord_post_before;
+	foreach ( $cf_ord_resolver_before as $cf_ord_name => $cf_ord_value ) {
+		$cf_ord_ref = new ReflectionProperty( 'Checkflow_Resolver', $cf_ord_name );
+		$cf_ord_ref->setAccessible( true );
+		$cf_ord_ref->setValue( null, $cf_ord_value );
+	}
+}
+
+// ---------------------------------------------------------------------------
+// 95. Checkout block date fields and order screens.
+// ---------------------------------------------------------------------------
+$cf_blk_config = array(
+	'custom' => array(
+		array( 'key' => 'persian_date', 'label' => 'Persian date', 'type' => 'date', 'calendar' => 'persian', 'picker' => 'checkflow', 'style' => 'classic', 'placeholder' => 'Choose a day' ),
+		array( 'key' => 'hijri_date', 'label' => 'Hijri date', 'type' => 'date', 'calendar' => 'hijri', 'picker' => 'checkflow', 'style' => 'classic' ),
+	),
+);
+$cf_blk_fields = Checkflow_Fields::block_fields( $cf_blk_config );
+$cf_blk_persian = isset( $cf_blk_fields['checkflow/persian_date'] ) ? $cf_blk_fields['checkflow/persian_date'] : array();
+$cf_blk_hijri   = isset( $cf_blk_fields['checkflow/hijri_date'] ) ? $cf_blk_fields['checkflow/hijri_date'] : array();
+cf_test_assert(
+	'the block date field uses the configured placeholder without an invalid placeholder attribute',
+	'Choose a day' === ( isset( $cf_blk_persian['attributes']['data-date-placeholder'] ) ? $cf_blk_persian['attributes']['data-date-placeholder'] : '' )
+	&& ! isset( $cf_blk_persian['attributes']['placeholder'] )
+	&& ! isset( $cf_blk_hijri['attributes']['data-date-placeholder'] ),
+	wp_json_encode( array( $cf_blk_persian, $cf_blk_hijri ) )
+);
+$cf_blk_order = new WC_Order();
+$cf_blk_admin = Checkflow_Fields::filter_admin_block_fields(
+	array(
+		'first_name'                         => array( 'label' => 'First name' ),
+		'checkflow/persian_date'             => array( 'label' => 'Persian date' ),
+		'_wc_other/checkflow/hijri_date'     => array( 'label' => 'Hijri date' ),
+		'chinese_date'                       => array( 'label' => 'Chinese date' ),
+	),
+	$cf_blk_order
+);
+cf_test_assert(
+	'the admin order address box drops Checkflow block fields and keeps other fields',
+	isset( $cf_blk_admin['first_name'] ) && isset( $cf_blk_admin['chinese_date'] )
+	&& ! isset( $cf_blk_admin['checkflow/persian_date'] ) && ! isset( $cf_blk_admin['_wc_other/checkflow/hijri_date'] ),
+	wp_json_encode( array_keys( $cf_blk_admin ) )
+);
+cf_test_assert(
+	'custom checkout fields show on the admin and customer order screens',
+	false !== has_action( 'woocommerce_admin_order_data_after_order_details', array( 'Checkflow_Fields', 'render_admin_order_fields' ) )
+	&& false !== has_action( 'woocommerce_order_details_after_order_table', array( 'Checkflow_Fields', 'render_order_fields' ) ),
+	'admin and customer order hooks active'
+);
+cf_test_assert(
+	'the block confirmation filter hides Checkflow fields in customer order details and emails',
+	false !== has_filter( 'woocommerce_filter_fields_for_order_confirmation', array( 'Checkflow_Fields', 'filter_block_confirmation_fields' ) )
+	&& false === Checkflow_Fields::filter_block_confirmation_fields( true, array( 'id' => 'checkflow/persian_date' ), array(), array( 'caller' => 'CheckoutFieldsFrontend::render_order_other_fields' ) )
+	&& false === Checkflow_Fields::filter_block_confirmation_fields( true, array( 'id' => 'checkflow/persian_date' ), array(), array( 'caller' => 'WC_Email::additional_checkout_fields' ) )
+	&& false === Checkflow_Fields::filter_block_confirmation_fields( true, array( 'id' => 'checkflow/persian_date' ), array(), array( 'caller' => 'AdditionalFields::render_content' ) )
+	&& true === Checkflow_Fields::filter_block_confirmation_fields( true, array( 'id' => 'checkflow/persian_date' ), array(), array( 'caller' => 'Another_Plugin::render' ) )
+	&& true === Checkflow_Fields::filter_block_confirmation_fields( true, array( 'id' => 'other/field' ), array(), array( 'caller' => 'CheckoutFieldsFrontend::render_order_other_fields' ) ),
+	'filter hides only Checkflow block fields in Checkflow-displayed contexts'
+);
+cf_test_assert(
+	'the Store API checkout update action stamps Checkflow order context',
+	false !== has_action( 'woocommerce_store_api_checkout_update_order_from_request', array( 'Checkflow_Commerce', 'stamp_order' ) ),
+	'woocommerce_store_api_checkout_update_order_from_request stamp_order hook'
+);
+$cf_blk_stamp_order = function_exists( 'wc_create_order' ) ? wc_create_order() : null;
+if ( $cf_blk_stamp_order && ! is_wp_error( $cf_blk_stamp_order ) ) {
+	$cf_blk_funnel = new Checkflow_Funnel();
+	$cf_blk_funnel->id = 43210;
+	$cf_blk_funnel->slug = 'harness-block-stamp';
+	$cf_blk_funnel->name = 'Harness block stamp';
+	$cf_blk_funnel->status = 'active';
+	$cf_blk_step = new Checkflow_Step();
+	$cf_blk_step->id = 54321;
+	$cf_blk_step->key = 'checkout';
+	$cf_blk_step->type = 'checkout';
+	$cf_blk_resolver_keys = array( 'funnel', 'step', 'resolved', 'resolving', 'native_checkout', 'native_cart' );
+	$cf_blk_resolver_before = array();
+	foreach ( $cf_blk_resolver_keys as $cf_blk_key ) {
+		$cf_blk_ref = new ReflectionProperty( 'Checkflow_Resolver', $cf_blk_key );
+		$cf_blk_ref->setAccessible( true );
+		$cf_blk_resolver_before[ $cf_blk_key ] = $cf_blk_ref->getValue( null );
+	}
+	try {
+		foreach ( array( 'resolved' => true, 'funnel' => $cf_blk_funnel, 'step' => $cf_blk_step, 'resolving' => false, 'native_checkout' => false, 'native_cart' => false ) as $cf_blk_key => $cf_blk_value ) {
+			$cf_blk_ref = new ReflectionProperty( 'Checkflow_Resolver', $cf_blk_key );
+			$cf_blk_ref->setAccessible( true );
+			$cf_blk_ref->setValue( null, $cf_blk_value );
+		}
+		Checkflow_Commerce::stamp_order( $cf_blk_stamp_order );
+		cf_test_assert(
+			'stamp_order writes the Checkflow funnel, step and session on a block order',
+			43210 === (int) $cf_blk_stamp_order->get_meta( '_checkflow_funnel_id' )
+			&& 54321 === (int) $cf_blk_stamp_order->get_meta( '_checkflow_step_id' )
+			&& 'checkout' === $cf_blk_stamp_order->get_meta( '_checkflow_step' )
+			&& '' !== (string) $cf_blk_stamp_order->get_meta( '_checkflow_session' ),
+			wp_json_encode( array( $cf_blk_stamp_order->get_meta( '_checkflow_funnel_id' ), $cf_blk_stamp_order->get_meta( '_checkflow_step_id' ), $cf_blk_stamp_order->get_meta( '_checkflow_step' ), $cf_blk_stamp_order->get_meta( '_checkflow_session' ) ) )
+		);
+	} finally {
+		foreach ( $cf_blk_resolver_before as $cf_blk_key => $cf_blk_value ) {
+			$cf_blk_ref = new ReflectionProperty( 'Checkflow_Resolver', $cf_blk_key );
+			$cf_blk_ref->setAccessible( true );
+			$cf_blk_ref->setValue( null, $cf_blk_value );
+		}
+	}
+	$cf_blk_stamp_order->delete( true );
+} else {
+	cf_test_assert( 'the block stamp test order is creatable', false );
+}
+
+// ---------------------------------------------------------------------------
+// 96. Date field localization: language, digits, week start and display.
+// ---------------------------------------------------------------------------
+cf_test_assert(
+	'picker language, digit, week start and display options are offered',
+	array( 'site', 'en', 'fa', 'ar', 'zh' ) === array_keys( Checkflow_Calendar::languages() )
+	&& array( 'latin', 'persian', 'arabic', 'chinese' ) === array_keys( Checkflow_Calendar::digit_sets() )
+	&& isset( Checkflow_Calendar::week_starts()['site'], Checkflow_Calendar::week_starts()['saturday'] )
+	&& array( 'auto', 'numeric', 'text' ) === array_keys( Checkflow_Calendar::formats() )
+);
+cf_test_assert(
+	'an unknown localization value falls back safely',
+	'site' === Checkflow_Calendar::sanitize_lang( 'bogus' )
+	&& 'latin' === Checkflow_Calendar::sanitize_digits( 'bogus' )
+	&& 'auto' === Checkflow_Calendar::sanitize_format( 'bogus' )
+	&& 'sunday' === Checkflow_Calendar::sanitize_week_start( 'bogus' )
+);
+$cf_loc_days = array( 'sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday' );
+$cf_loc_site_index = (int) get_option( 'start_of_week', 0 );
+$cf_loc_site_day = isset( $cf_loc_days[ $cf_loc_site_index ] ) ? $cf_loc_days[ $cf_loc_site_index ] : 'sunday';
+cf_test_assert(
+	'the default localization keeps the native picker and the site week start',
+	'native' === $cf_cal_greg['picker'] && $cf_loc_site_day === $cf_cal_greg['week_start']
+	&& 'site' === $cf_cal_greg['lang'] && 'latin' === $cf_cal_greg['digits'] && 'auto' === $cf_cal_greg['format'],
+	wp_json_encode( $cf_cal_greg )
+);
+$cf_loc_resolved = Checkflow_Calendar::resolve( 'gregorian', 'native', 'classic', 'fa', 'persian', 'monday', 'text' );
+cf_test_assert(
+	'a custom language, digit set or week start forces the Checkflow picker',
+	'checkflow' === $cf_loc_resolved['picker'] && 'gregorian' === $cf_loc_resolved['calendar']
+	&& 'fa' === $cf_loc_resolved['lang'] && 'persian' === $cf_loc_resolved['digits']
+	&& 'monday' === $cf_loc_resolved['week_start'] && 'text' === $cf_loc_resolved['format'],
+	wp_json_encode( $cf_loc_resolved )
+);
+cf_test_eq( 'a Persian month-name display uses the chosen language and digits', Checkflow_Calendar::format_iso( '2024-03-20', 'persian', array( 'lang' => 'fa', 'digits' => 'persian', 'format' => 'text' ) ), '۱ فروردین ۱۴۰۳' );
+cf_test_eq( 'a Gregorian month-name display uses the chosen language', Checkflow_Calendar::format_iso( '2024-03-20', 'gregorian', array( 'lang' => 'en', 'format' => 'text' ) ), '20 March 2024' );
+cf_test_eq( 'numeric calendar display uses the chosen digits', Checkflow_Calendar::format_iso( '2024-03-20', 'persian', array( 'digits' => 'arabic' ) ), '١٤٠٣-٠١-٠١' );
+cf_test_eq( 'a Chinese month-name display uses Chinese digits', Checkflow_Calendar::format_iso( '2024-02-10', 'chinese', array( 'lang' => 'zh', 'digits' => 'chinese', 'format' => 'text' ) ), '一 一月 二〇二四' );
+cf_test_eq( 'Chinese month and day numbers use Chinese numerals', Checkflow_Calendar::format_iso( '2026-12-23', 'chinese', array( 'lang' => 'zh', 'digits' => 'chinese', 'format' => 'text' ) ), '十五 十一月 二〇二六' );
+cf_test_eq( 'Chinese numerals cover the tens and thirties', '十' === Checkflow_Calendar::chinese_number( 10 ) && '二十' === Checkflow_Calendar::chinese_number( 20 ) && '三十一' === Checkflow_Calendar::chinese_number( 31 ), true );
+cf_test_eq( 'a Chinese leap month display keeps its marker in the month-name format', Checkflow_Calendar::format_iso( '2023-03-22', 'chinese', array( 'lang' => 'en', 'format' => 'text' ) ), '1 Leap Month 2 2023' );
+$cf_loc_js = Checkflow_Calendar::js_config();
+cf_test_assert(
+	'the picker config carries per-language names, digits and labels',
+	isset( $cf_loc_js['locales']['fa'], $cf_loc_js['locales']['ar'], $cf_loc_js['locales']['zh'], $cf_loc_js['locales']['en'] )
+	&& 12 === count( $cf_loc_js['locales']['fa']['months']['persian'] )
+	&& 'فروردین' === $cf_loc_js['locales']['fa']['months']['persian'][0]
+	&& 'امروز' === $cf_loc_js['locales']['fa']['labels']['today']
+	&& '۱' === $cf_loc_js['numerals']['persian']['1']
+	&& '١' === $cf_loc_js['numerals']['arabic']['1']
+	&& '一' === $cf_loc_js['numerals']['chinese']['1'],
+	wp_json_encode( array_keys( $cf_loc_js ) )
+);
+$cf_loc_row = new ReflectionMethod( 'Checkflow_Admin', 'form_field_row' );
+$cf_loc_row->setAccessible( true );
+ob_start();
+$cf_loc_row->invoke( null, 0, array( 'name' => 'event_date', 'type' => 'date', 'calendar' => 'persian', 'picker' => 'checkflow', 'style' => 'classic', 'lang' => 'fa', 'digits' => 'persian', 'week_start' => 'saturday', 'format' => 'text' ) );
+$cf_loc_row_html = (string) ob_get_clean();
+cf_test_assert(
+	'the admin field row offers language, digits, week start and date display selects',
+	false !== strpos( $cf_loc_row_html, '[lang]' ) && false !== strpos( $cf_loc_row_html, '[digits]' )
+	&& false !== strpos( $cf_loc_row_html, '[week_start]' ) && false !== strpos( $cf_loc_row_html, '[format]' )
+	&& (bool) preg_match( '/value="fa"[^>]*selected/', $cf_loc_row_html )
+	&& (bool) preg_match( '/value="persian"[^>]*selected/', $cf_loc_row_html )
+	&& (bool) preg_match( '/value="saturday"[^>]*selected/', $cf_loc_row_html )
+	&& (bool) preg_match( '/value="text"[^>]*selected/', $cf_loc_row_html ),
+	$cf_loc_row_html
+);
+$cf_loc_custom_row = new ReflectionMethod( 'Checkflow_Admin', 'custom_field_row' );
+$cf_loc_custom_row->setAccessible( true );
+ob_start();
+$cf_loc_custom_row->invoke( null, 0, array( 'key' => 'delivery_date', 'type' => 'date', 'lang' => 'fa', 'digits' => 'persian', 'week_start' => 'saturday', 'format' => 'text' ) );
+$cf_loc_custom_html = (string) ob_get_clean();
+cf_test_assert(
+	'the custom field row offers the localization selects',
+	false !== strpos( $cf_loc_custom_html, '[field_rules][custom][{{cf}}][lang]' )
+	&& false !== strpos( $cf_loc_custom_html, '[field_rules][custom][{{cf}}][digits]' )
+	&& false !== strpos( $cf_loc_custom_html, '[field_rules][custom][{{cf}}][week_start]' )
+	&& false !== strpos( $cf_loc_custom_html, '[field_rules][custom][{{cf}}][format]' )
+	&& (bool) preg_match( '/value="fa"[^>]*selected/', $cf_loc_custom_html ),
+	$cf_loc_custom_html
+);
+$cf_loc_parse = new ReflectionMethod( 'Checkflow_Admin', 'parse_form_fields' );
+$cf_loc_parse->setAccessible( true );
+$cf_loc_parsed = $cf_loc_parse->invoke( null, array( 'form_fields' => array( array( 'name' => 'event_date', 'type' => 'date', 'calendar' => 'gregorian', 'picker' => 'native', 'style' => 'classic', 'lang' => 'ar', 'digits' => 'arabic', 'week_start' => 'saturday', 'format' => 'text' ) ) ) );
+cf_test_assert(
+	'the admin parser stores resolved localization settings and forces the Checkflow picker',
+	'checkflow' === $cf_loc_parsed[0]['picker'] && 'ar' === $cf_loc_parsed[0]['lang']
+	&& 'arabic' === $cf_loc_parsed[0]['digits'] && 'saturday' === $cf_loc_parsed[0]['week_start']
+	&& 'text' === $cf_loc_parsed[0]['format'],
+	wp_json_encode( $cf_loc_parsed )
+);
+$cf_loc_config = array(
+	'custom' => array(
+		array( 'key' => 'local_date', 'label' => 'Local date', 'type' => 'date', 'calendar' => 'gregorian', 'picker' => 'native', 'style' => 'classic', 'lang' => 'fa', 'digits' => 'persian', 'week_start' => 'saturday', 'format' => 'text' ),
+	),
+);
+$cf_loc_customs = Checkflow_Fields::custom_fields( $cf_loc_config );
+$cf_loc_field = $cf_loc_customs['checkflow_local_date'];
+cf_test_assert(
+	'custom date fields keep their localization settings and use the Checkflow picker',
+	'checkflow' === $cf_loc_field['picker'] && 'fa' === $cf_loc_field['lang']
+	&& 'persian' === $cf_loc_field['digits'] && 'saturday' === $cf_loc_field['week_start']
+	&& 'text' === $cf_loc_field['format'],
+	wp_json_encode( $cf_loc_field )
+);
+cf_test_eq( 'a saved custom date shows the chosen language, month name and digits', Checkflow_Fields::custom_field_display( $cf_loc_field, '2024-03-20' ), '۲۰ مارس ۲۰۲۴' );
+$cf_loc_chinese = array( 'key' => 'chinese_date', 'label' => 'Chinese date', 'type' => 'date', 'calendar' => 'chinese', 'lang' => 'zh', 'digits' => 'chinese', 'week_start' => 'saturday', 'format' => 'text' );
+cf_test_eq( 'a Chinese date display shows Chinese month and day names on the page', Checkflow_Fields::custom_field_display( $cf_loc_chinese, '2026-12-23' ), '十五 十一月 二〇二六' );
+cf_test_eq( 'the invoice PDF uses numeric Chinese calendar dates because its fonts have no Chinese glyphs', Checkflow_Fields::custom_field_display( $cf_loc_chinese, '2026-12-23', true ), '2026-11-15' );
+$cf_loc_block = Checkflow_Fields::block_fields( $cf_loc_config );
+$cf_loc_block_field = isset( $cf_loc_block['checkflow/local_date'] ) ? $cf_loc_block['checkflow/local_date'] : array();
+cf_test_assert(
+	'the block date field carries the localization attributes',
+	isset( $cf_loc_block_field['attributes'] ) && 'fa' === $cf_loc_block_field['attributes']['data-lang']
+	&& 'persian' === $cf_loc_block_field['attributes']['data-digits']
+	&& 'saturday' === $cf_loc_block_field['attributes']['data-week-start']
+	&& 'text' === $cf_loc_block_field['attributes']['data-format'],
+	wp_json_encode( $cf_loc_block_field )
+);
+$cf_loc_step = new Checkflow_Step();
+$cf_loc_step->key = 'local-form';
+$cf_loc_step->type = 'landing';
+$cf_loc_step->settings = array(
+	'form_fields' => array(
+		array( 'name' => 'local_date', 'label' => 'Local date', 'type' => 'date', 'calendar' => 'gregorian', 'lang' => 'fa', 'digits' => 'persian', 'week_start' => 'saturday', 'format' => 'text' ),
+	),
+);
+$cf_loc_form_fields = Checkflow_Forms::fields( $cf_loc_step );
+$cf_loc_field_method = new ReflectionMethod( 'Checkflow_Forms', 'field' );
+$cf_loc_field_method->setAccessible( true );
+ob_start();
+$cf_loc_field_method->invoke( null, $cf_loc_form_fields[0], '2024-03-20' );
+$cf_loc_form_html = (string) ob_get_clean();
+cf_test_assert(
+	'the form date field passes localization attributes to the picker and shows the localized date',
+	false !== strpos( $cf_loc_form_html, 'data-lang="fa"' ) && false !== strpos( $cf_loc_form_html, 'data-digits="persian"' )
+	&& false !== strpos( $cf_loc_form_html, 'data-week-start="saturday"' ) && false !== strpos( $cf_loc_form_html, 'data-format="text"' )
+	&& false !== strpos( $cf_loc_form_html, '۲۰ مارس ۲۰۲۴' ),
+	$cf_loc_form_html
+);
+$cf_loc_funnel = new Checkflow_Funnel();
+$cf_loc_funnel->id = 0;
+$cf_loc_funnel->slug = 'harness-local-' . wp_rand( 10000, 99999 );
+$cf_loc_funnel->name = 'Harness localization';
+$cf_loc_funnel->status = 'active';
+$cf_loc_checkout = new Checkflow_Step();
+$cf_loc_checkout->key = 'checkout';
+$cf_loc_checkout->type = 'checkout';
+$cf_loc_checkout->settings = array( 'field_rules' => $cf_loc_config );
+$cf_loc_resolver_props = array( 'resolved' => true, 'funnel' => $cf_loc_funnel, 'step' => $cf_loc_checkout, 'resolving' => false, 'native_checkout' => false, 'native_cart' => false );
+$cf_loc_resolver_before = array();
+foreach ( $cf_loc_resolver_props as $cf_loc_name => $cf_loc_value ) {
+	$cf_loc_ref = new ReflectionProperty( 'Checkflow_Resolver', $cf_loc_name );
+	$cf_loc_ref->setAccessible( true );
+	$cf_loc_resolver_before[ $cf_loc_name ] = $cf_loc_ref->getValue( null );
+	$cf_loc_ref->setValue( null, $cf_loc_value );
+}
+try {
+	$cf_loc_filtered = Checkflow_Fields::filter_fields( array( 'billing' => array(), 'shipping' => array(), 'order' => array() ) );
+	$cf_loc_filtered_field = isset( $cf_loc_filtered['billing']['checkflow_local_date'] ) ? $cf_loc_filtered['billing']['checkflow_local_date'] : array();
+	cf_test_assert(
+		'classic checkout passes the localization attributes to the date field',
+		isset( $cf_loc_filtered_field['custom_attributes'] )
+		&& 'fa' === $cf_loc_filtered_field['custom_attributes']['data-lang']
+		&& 'persian' === $cf_loc_filtered_field['custom_attributes']['data-digits']
+		&& 'saturday' === $cf_loc_filtered_field['custom_attributes']['data-week-start']
+		&& 'text' === $cf_loc_filtered_field['custom_attributes']['data-format'],
+		wp_json_encode( $cf_loc_filtered_field )
+	);
+} finally {
+	foreach ( $cf_loc_resolver_before as $cf_loc_name => $cf_loc_value ) {
+		$cf_loc_ref = new ReflectionProperty( 'Checkflow_Resolver', $cf_loc_name );
+		$cf_loc_ref->setAccessible( true );
+		$cf_loc_ref->setValue( null, $cf_loc_value );
+	}
+}
+
+// ---------------------------------------------------------------------------
+// 97. WooCommerce thank-you page actions on the Checkflow thank-you step.
+// ---------------------------------------------------------------------------
+$cf_ty_order = function_exists( 'wc_create_order' ) ? wc_create_order() : null;
+if ( $cf_ty_order && ! is_wp_error( $cf_ty_order ) ) {
+	$cf_ty_order->set_payment_method( 'bacs' );
+	$cf_ty_seen = array();
+	$cf_ty_hooks = array(
+		'woocommerce_before_thankyou'         => 'before',
+		'woocommerce_thankyou_bacs'           => 'method',
+		'woocommerce_thankyou'                => 'after',
+	);
+	$cf_ty_callbacks = array();
+	foreach ( $cf_ty_hooks as $cf_ty_hook => $cf_ty_label ) {
+		$cf_ty_callbacks[ $cf_ty_hook ] = static function ( $order_id ) use ( $cf_ty_label, &$cf_ty_seen ) {
+			$cf_ty_seen[ $cf_ty_label ] = (int) $order_id;
+			echo '<p class="cf-ty-' . $cf_ty_label . '">' . $cf_ty_label . '</p>';
+		};
+		add_action( $cf_ty_hook, $cf_ty_callbacks[ $cf_ty_hook ], 10, 1 );
+	}
+	$cf_ty_step = new Checkflow_Step();
+	$cf_ty_step->key = 'thankyou';
+	$cf_ty_step->type = 'thankyou';
+	$cf_ty_step->settings = array();
+	$cf_ty_funnel = new Checkflow_Funnel();
+	$cf_ty_funnel->id = 0;
+	$cf_ty_funnel->slug = 'harness-thankyou-' . wp_rand( 10000, 99999 );
+	$cf_ty_funnel->name = 'Harness thank-you';
+	$cf_ty_funnel->status = 'active';
+	try {
+		$cf_ty_html = Checkflow_Steps::default_content( $cf_ty_step, $cf_ty_funnel, $cf_ty_step->settings, $cf_ty_order );
+	} finally {
+		foreach ( $cf_ty_callbacks as $cf_ty_hook => $cf_ty_cb ) {
+			remove_action( $cf_ty_hook, $cf_ty_cb, 10 );
+		}
+	}
+	$cf_ty_id = (int) $cf_ty_order->get_id();
+	cf_test_assert(
+		'the thank-you step runs the WooCommerce thank-you actions with the order ID',
+		isset( $cf_ty_seen['before'], $cf_ty_seen['method'], $cf_ty_seen['after'] )
+		&& $cf_ty_id === $cf_ty_seen['before'] && $cf_ty_id === $cf_ty_seen['method'] && $cf_ty_id === $cf_ty_seen['after'],
+		wp_json_encode( $cf_ty_seen )
+	);
+	$cf_ty_before_pos = strpos( $cf_ty_html, 'cf-ty-before' );
+	$cf_ty_method_pos = strpos( $cf_ty_html, 'cf-ty-method' );
+	$cf_ty_after_pos  = strpos( $cf_ty_html, 'cf-ty-after' );
+	cf_test_assert(
+		'the thank-you actions print their content in WooCommerce template order',
+		false !== $cf_ty_before_pos && false !== $cf_ty_method_pos && false !== $cf_ty_after_pos
+		&& $cf_ty_before_pos < $cf_ty_method_pos && $cf_ty_method_pos < $cf_ty_after_pos,
+		'positions=' . wp_json_encode( array( $cf_ty_before_pos, $cf_ty_method_pos, $cf_ty_after_pos ) )
+	);
+	cf_test_assert(
+		'the before-thankyou action prints before the order details and the thankyou actions after them',
+		false !== strpos( $cf_ty_html, 'woocommerce-order-details' )
+		&& $cf_ty_before_pos < strpos( $cf_ty_html, 'woocommerce-order-details' )
+		&& strpos( $cf_ty_html, 'woocommerce-order-details' ) < $cf_ty_method_pos,
+		'html=' . $cf_ty_html
+	);
+	cf_test_assert(
+		'the thank-you step prints the order details once and restores the core thankyou hook',
+		1 === substr_count( $cf_ty_html, 'woocommerce-order-details__title' )
+		&& false !== has_action( 'woocommerce_thankyou', 'woocommerce_order_details_table' ),
+		'count=' . substr_count( $cf_ty_html, 'woocommerce-order-details__title' ) . ' hook=' . var_export( has_action( 'woocommerce_thankyou', 'woocommerce_order_details_table' ), true )
+	);
+	$cf_ty_order->delete( true );
+} else {
+	cf_test_assert( 'the thank-you test order is creatable', false );
+}
+
+// ---------------------------------------------------------------------------
 // Output.
 // ---------------------------------------------------------------------------
 $results = $GLOBALS['cf_test_results'];

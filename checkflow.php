@@ -41,6 +41,7 @@ $checkflow_includes = array(
 	'includes/class-sms.php',
 	'includes/class-auth.php',
 	'includes/class-bumps.php',
+	'includes/class-calendar.php',
 	'includes/class-fields.php',
 	'includes/class-capture.php',
 	'includes/class-forms.php',

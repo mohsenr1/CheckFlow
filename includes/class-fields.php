@@ -27,6 +27,11 @@ class Checkflow_Fields {
 		add_action( 'template_redirect', array( __CLASS__, 'apply_customer_location' ), 3 );
 		add_action( 'woocommerce_checkout_create_order', array( __CLASS__, 'save_custom_fields' ), 20 );
 		add_action( 'woocommerce_store_api_checkout_update_order_from_request', array( __CLASS__, 'save_custom_fields' ), 20 );
+		add_action( 'woocommerce_admin_order_data_after_order_details', array( __CLASS__, 'render_admin_order_fields' ), 20 );
+		add_action( 'woocommerce_order_details_after_order_table', array( __CLASS__, 'render_order_fields' ), 20 );
+		add_action( 'woocommerce_email_order_meta', array( __CLASS__, 'render_email_order_fields' ), 20, 4 );
+		add_filter( 'woocommerce_admin_shipping_fields', array( __CLASS__, 'filter_admin_block_fields' ), 20, 2 );
+		add_filter( 'woocommerce_filter_fields_for_order_confirmation', array( __CLASS__, 'filter_block_confirmation_fields' ), 10, 4 );
 		// The block checkout only renders fields that the Additional Fields
 		// API knows about, so the plugin's own fields are registered there
 		// as well and the value is mirrored onto the classic meta key.
@@ -280,6 +285,18 @@ class Checkflow_Fields {
 				'placeholder' => isset( $custom['placeholder'] ) ? $custom['placeholder'] : '',
 				'custom_attributes' => array( 'data-checkflow-custom' => '1' ),
 			);
+			if ( 'date' === $type ) {
+				$date = Checkflow_Calendar::resolve_field( $custom );
+				$field['custom_attributes']['data-cf-date']        = '1';
+				$field['custom_attributes']['data-calendar']       = $date['calendar'];
+				$field['custom_attributes']['data-picker']         = $date['picker'];
+				$field['custom_attributes']['data-style']          = $date['style'];
+				$field['custom_attributes']['data-lang']           = $date['lang'];
+				$field['custom_attributes']['data-digits']         = $date['digits'];
+				$field['custom_attributes']['data-week-start']     = $date['week_start'];
+				$field['custom_attributes']['data-format']         = $date['format'];
+				$field['custom_attributes']['data-date-placeholder'] = isset( $custom['placeholder'] ) ? sanitize_text_field( (string) $custom['placeholder'] ) : '';
+			}
 			if ( 'select' === $type && ! empty( $custom['options'] ) ) {
 				$options = array();
 				foreach ( (array) $custom['options'] as $option ) {
@@ -424,9 +441,264 @@ class Checkflow_Fields {
 			}
 			$raw   = wp_unslash( $_POST[ $key ] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 			$value = is_array( $raw ) ? implode( ', ', array_map( 'sanitize_text_field', $raw ) ) : sanitize_textarea_field( (string) $raw );
+			$value = self::normalize_custom_value( $custom, $value );
 			$order->update_meta_data( '_' . $key, $value );
 		}
 		$order->save();
+	}
+
+	/**
+	 * Normalize one custom field value for storage.
+	 *
+	 * A date field stores the standard ISO date (YYYY-MM-DD). A picked date
+	 * in another calendar is converted with the field's calendar; a value
+	 * that is already an ISO date stays as it is.
+	 *
+	 * @param array $custom Custom field configuration.
+	 * @param mixed $value  Raw value.
+	 * @return string
+	 */
+	public static function normalize_custom_value( $custom, $value ) {
+		$value = is_scalar( $value ) ? (string) $value : '';
+		$type  = isset( $custom['type'] ) ? sanitize_key( (string) $custom['type'] ) : 'text';
+		if ( 'date' !== $type ) {
+			return $value;
+		}
+		$value = trim( $value );
+		if ( '' === $value || Checkflow_Calendar::is_iso_date( $value ) ) {
+			return $value;
+		}
+		$date = Checkflow_Calendar::resolve_field( $custom );
+		return Checkflow_Calendar::to_standard( $value, $date['calendar'] );
+	}
+
+	/**
+	 * Custom field configuration for a field key.
+	 *
+	 * @param string     $key    Field key.
+	 * @param array|null $config Field rule config; current checkout when null.
+	 * @return array Custom field config, or empty array when not found.
+	 */
+	public static function custom_field_config( $key, $config = null ) {
+		if ( ! is_array( $config ) ) {
+			$config = self::block_settings();
+			if ( empty( $config['custom'] ) ) {
+				$config = self::settings();
+			}
+		}
+		$key     = sanitize_key( (string) $key );
+		$key     = 0 === strpos( $key, 'checkflow_' ) ? $key : 'checkflow_' . $key;
+		$customs = self::custom_fields( $config );
+		return isset( $customs[ $key ] ) ? $customs[ $key ] : array();
+	}
+
+	/**
+	 * Field rule config belonging to an order.
+	 *
+	 * @param WC_Order $order Order.
+	 * @return array
+	 */
+	public static function config_for_order( $order ) {
+		$step = null;
+		if ( $order && is_a( $order, 'WC_Order' ) ) {
+			$step_id = (int) $order->get_meta( '_checkflow_step_id' );
+			$step    = $step_id ? Checkflow_Repository::get_step( $step_id ) : null;
+		}
+		if ( $step ) {
+			$variant_id = (int) $order->get_meta( '_checkflow_variant_id' );
+			$variant    = null;
+			if ( $variant_id ) {
+				foreach ( $step->variants() as $candidate ) {
+					if ( (int) $candidate->id === $variant_id ) {
+						$variant = $candidate;
+						break;
+					}
+				}
+			}
+			$settings = $step->settings_for( $variant );
+			$rules    = isset( $settings['field_rules'] ) && is_array( $settings['field_rules'] ) ? $settings['field_rules'] : array();
+			if ( ! empty( $rules['custom'] ) ) {
+				return $rules;
+			}
+		}
+		$config = self::settings();
+		if ( empty( $config['custom'] ) ) {
+			$config = self::block_settings();
+		}
+		return is_array( $config ) ? $config : array();
+	}
+
+	/**
+	 * Value of a custom field for display.
+	 *
+	 * Date fields show the saved ISO date in the calendar chosen for the
+	 * field; every other field shows its stored value.
+	 *
+	 * The PDF uses bundled fonts that have no Chinese glyphs, so a Chinese
+	 * display falls back to numeric calendar dates with Latin digits there.
+	 *
+	 * @param array $custom Custom field configuration.
+	 * @param mixed $value  Stored value.
+	 * @param bool  $pdf    Whether the value is for the invoice PDF.
+	 * @return string
+	 */
+	public static function custom_field_display( $custom, $value, $pdf = false ) {
+		$value = is_scalar( $value ) ? (string) $value : '';
+		$type  = isset( $custom['type'] ) ? sanitize_key( (string) $custom['type'] ) : 'text';
+		if ( 'date' !== $type || '' === $value ) {
+			return $value;
+		}
+		$date = Checkflow_Calendar::resolve_field( $custom );
+		$iso  = Checkflow_Calendar::is_iso_date( $value ) ? $value : Checkflow_Calendar::to_standard( $value, $date['calendar'] );
+		if ( '' === $iso ) {
+			return $value;
+		}
+		$display = Checkflow_Calendar::format_iso( $iso, $date['calendar'], $date );
+		if ( $pdf && '' !== $display && preg_match( '/[\x{2E80}-\x{9FFF}\x{F900}-\x{FAFF}\x{20000}-\x{2FFFF}]/u', $display ) ) {
+			$safe = Checkflow_Calendar::format_iso(
+				$iso,
+				$date['calendar'],
+				array_merge(
+					$date,
+					array(
+						'lang'   => 'en',
+						'digits' => 'latin',
+						'format' => 'numeric',
+					)
+				)
+			);
+			if ( '' !== $safe ) {
+				$display = $safe;
+			}
+		}
+		return '' !== $display ? $display : $value;
+	}
+
+	/**
+	 * Saved custom checkout field values of an order, for display.
+	 *
+	 * @param WC_Order $order Order.
+	 * @param bool     $pdf   Whether the rows are for the invoice PDF.
+	 * @return array<int,array{key:string,label:string,value:string,display:string}>
+	 */
+	public static function order_field_rows( $order, $pdf = false ) {
+		if ( ! $order || ! is_a( $order, 'WC_Order' ) ) {
+			return array();
+		}
+		$rows = array();
+		foreach ( self::custom_fields( self::config_for_order( $order ) ) as $key => $custom ) {
+			$raw = $order->get_meta( '_' . $key );
+			if ( ! is_scalar( $raw ) || '' === trim( (string) $raw ) ) {
+				continue;
+			}
+			$label  = isset( $custom['label'] ) && '' !== trim( (string) $custom['label'] ) ? sanitize_text_field( (string) $custom['label'] ) : $key;
+			$rows[] = array(
+				'key'     => $key,
+				'label'   => $label,
+				'value'   => (string) $raw,
+				'display' => self::custom_field_display( $custom, $raw, $pdf ),
+			);
+		}
+		return $rows;
+	}
+
+	/**
+	 * Show custom checkout fields on the order edit screen.
+	 *
+	 * @param WC_Order $order Order.
+	 * @return void
+	 */
+	public static function render_admin_order_fields( $order ) {
+		$rows = self::order_field_rows( $order );
+		if ( ! $rows ) {
+			return;
+		}
+		echo '<div class="checkflow-order-fields"><h3>' . esc_html__( 'Checkout fields', 'checkflow' ) . '</h3>';
+		foreach ( $rows as $row ) {
+			echo '<p><strong>' . esc_html( $row['label'] ) . ':</strong> ' . esc_html( $row['display'] ) . '</p>';
+		}
+		echo '</div>';
+	}
+
+	/**
+	 * Show custom checkout fields on the customer order details page.
+	 *
+	 * @param WC_Order $order Order.
+	 * @return void
+	 */
+	public static function render_order_fields( $order ) {
+		$rows = self::order_field_rows( $order );
+		if ( ! $rows ) {
+			return;
+		}
+		echo '<section class="checkflow-order-fields"><h2>' . esc_html__( 'Checkout fields', 'checkflow' ) . '</h2>';
+		foreach ( $rows as $row ) {
+			echo '<p><strong>' . esc_html( $row['label'] ) . ':</strong> ' . esc_html( $row['display'] ) . '</p>';
+		}
+		echo '</section>';
+	}
+
+	/**
+	 * Hide Checkflow block fields from WooCommerce's confirmation lists.
+	 *
+	 * The customer order details page, order confirmation page and order
+	 * emails print the fields in the Checkflow panel with the chosen
+	 * calendar, so WooCommerce's own Additional information list would
+	 * repeat the raw ISO values.
+	 *
+	 * @param bool  $show    Whether WooCommerce shows the field.
+	 * @param array $field   Field definition and value.
+	 * @param array $fields  All fields in the list.
+	 * @param array $context Context supplied by WooCommerce.
+	 * @return bool
+	 */
+	public static function filter_block_confirmation_fields( $show, $field = array(), $fields = array(), $context = array() ) {
+		if ( ! $show ) {
+			return $show;
+		}
+		$id = isset( $field['id'] ) ? (string) $field['id'] : '';
+		if ( '' === $id || ( 0 !== strpos( $id, 'checkflow/' ) && false === strpos( $id, '/checkflow/' ) ) ) {
+			return $show;
+		}
+		$caller  = isset( $context['caller'] ) ? (string) $context['caller'] : '';
+		$callers = array(
+			'CheckoutFieldsFrontend::render_order_other_fields',
+			'WC_Email::additional_checkout_fields',
+			'AdditionalFields::render_content',
+		);
+		return in_array( $caller, $callers, true ) ? false : $show;
+	}
+
+	/**
+	 * Show custom checkout fields in order emails.
+	 *
+	 * @param WC_Order      $order         Order.
+	 * @param bool          $sent_to_admin Whether the email goes to the admin.
+	 * @param bool          $plain_text    Whether the email is plain text.
+	 * @param WC_Email|null $email         Email object.
+	 * @return void
+	 */
+	public static function render_email_order_fields( $order, $sent_to_admin = false, $plain_text = false, $email = null ) {
+		if ( ! is_a( $order, 'WC_Order' ) ) {
+			return;
+		}
+		$rows = self::order_field_rows( $order );
+		if ( ! $rows ) {
+			return;
+		}
+		if ( $plain_text ) {
+			echo "\n" . esc_html__( 'Checkout fields', 'checkflow' ) . ":\n";
+			foreach ( $rows as $row ) {
+				echo esc_html( $row['label'] ) . ': ' . esc_html( $row['display'] ) . "\n";
+			}
+			return;
+		}
+		echo '<h2>' . esc_html__( 'Checkout fields', 'checkflow' ) . '</h2><p>';
+		$parts = array();
+		foreach ( $rows as $row ) {
+			$parts[] = '<strong>' . esc_html( $row['label'] ) . ':</strong> ' . esc_html( $row['display'] );
+		}
+		echo implode( '<br>', $parts ) . '</p>';
 	}
 
 	/**
@@ -536,6 +808,17 @@ class Checkflow_Fields {
 				continue;
 			}
 			$custom['key'] = $key;
+			$type          = isset( $custom['type'] ) ? sanitize_key( (string) $custom['type'] ) : 'text';
+			if ( 'date' === $type ) {
+				$date = Checkflow_Calendar::resolve_field( $custom );
+				$custom['calendar']   = $date['calendar'];
+				$custom['picker']     = $date['picker'];
+				$custom['style']      = $date['style'];
+				$custom['lang']       = $date['lang'];
+				$custom['digits']     = $date['digits'];
+				$custom['week_start'] = $date['week_start'];
+				$custom['format']     = $date['format'];
+			}
 			$fields[ $key ] = $custom;
 		}
 		return $fields;
@@ -642,10 +925,12 @@ class Checkflow_Fields {
 			$required = ! empty( $custom['required'] );
 			$options  = self::block_options( $custom );
 			$type     = isset( $custom['type'] ) ? sanitize_key( (string) $custom['type'] ) : 'text';
+			$is_date  = 'date' === $type;
 			if ( 'select' === $type && ! $options ) {
 				$type = 'text';
 			}
-			$type = in_array( $type, array( 'select', 'checkbox' ), true ) ? $type : 'text';
+						$type = in_array( $type, array( 'select', 'checkbox' ), true ) ? $type : 'text';
+
 
 			$rules = self::conditional_rules( $key, $config );
 			$match = $rules && 1 === count( $rules ) ? self::block_schema( $rules[0], $customs ) : null;
@@ -657,8 +942,22 @@ class Checkflow_Fields {
 				'location'          => 'order',
 				'type'              => $type,
 				'attributes'        => array( 'data-checkflow-field' => $key ),
-				'sanitize_callback' => self::block_sanitize_callback( $type ),
+				'sanitize_callback' => self::block_sanitize_callback( $is_date ? 'date' : $type, $custom ),
 			);
+			if ( $is_date ) {
+				$date = Checkflow_Calendar::resolve_field( $custom );
+				$field['attributes']['data-cf-date']    = '1';
+				$field['attributes']['data-calendar']   = $date['calendar'];
+				$field['attributes']['data-picker']     = $date['picker'];
+				$field['attributes']['data-style']      = $date['style'];
+				$field['attributes']['data-lang']       = $date['lang'];
+				$field['attributes']['data-digits']     = $date['digits'];
+				$field['attributes']['data-week-start'] = $date['week_start'];
+				$field['attributes']['data-format']     = $date['format'];
+				if ( ! empty( $custom['placeholder'] ) ) {
+					$field['attributes']['data-date-placeholder'] = sanitize_text_field( (string) $custom['placeholder'] );
+				}
+			}
 			if ( 'select' === $type ) {
 				$field['options'] = $options;
 				if ( ! empty( $custom['placeholder'] ) ) {
@@ -681,6 +980,30 @@ class Checkflow_Fields {
 			}
 
 			$fields[ $field['id'] ] = $field;
+		}
+		return $fields;
+	}
+
+	/**
+	 * Keep block checkout fields out of WooCommerce's admin address box.
+	 *
+	 * The order edit screen shows the fields in the Checkout fields panel
+	 * with their chosen calendar, so the raw values in the shipping address
+	 * box would repeat every date in ISO format.
+	 *
+	 * @param array         $fields Admin shipping fields.
+	 * @param WC_Order|bool $order  Order.
+	 * @return array
+	 */
+	public static function filter_admin_block_fields( $fields, $order = null ) {
+		if ( ! is_array( $fields ) || ! $order || ! is_a( $order, 'WC_Order' ) ) {
+			return $fields;
+		}
+		foreach ( array_keys( $fields ) as $key ) {
+			$key = (string) $key;
+			if ( 0 === strpos( $key, 'checkflow/' ) || false !== strpos( $key, '/checkflow/' ) ) {
+				unset( $fields[ $key ] );
+			}
 		}
 		return $fields;
 	}
@@ -725,6 +1048,10 @@ class Checkflow_Fields {
 		}
 		$meta  = '_checkflow_' . substr( $key, strlen( 'checkflow/' ) );
 		$value = is_scalar( $value ) ? (string) $value : '';
+		$field = self::custom_field_config( 'checkflow_' . substr( $key, strlen( 'checkflow/' ) ) );
+		if ( $field ) {
+			$value = self::normalize_custom_value( $field, $value );
+		}
 		$object->update_meta_data( $meta, '0' === $value ? '' : $value );
 	}
 
@@ -1046,13 +1373,17 @@ class Checkflow_Fields {
 	 * @param string $type Registered type.
 	 * @return callable
 	 */
-	protected static function block_sanitize_callback( $type ) {
-		return function ( $field_value ) use ( $type ) {
+	protected static function block_sanitize_callback( $type, $custom = array() ) {
+		return function ( $field_value ) use ( $type, $custom ) {
 			if ( 'checkbox' === $type ) {
 				return '1' === (string) $field_value ? '1' : '0';
 			}
 			$field_value = is_array( $field_value ) ? implode( ', ', array_map( 'sanitize_text_field', $field_value ) ) : (string) $field_value;
-			return sanitize_textarea_field( $field_value );
+			$field_value = sanitize_textarea_field( $field_value );
+			if ( 'date' === $type ) {
+				return self::normalize_custom_value( $custom, $field_value );
+			}
+			return $field_value;
 		};
 	}
 

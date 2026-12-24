@@ -50,7 +50,7 @@ class Checkflow_Forms {
 			$type        = isset( $row['type'] ) ? sanitize_key( $row['type'] ) : 'text';
 			$type        = in_array( $type, self::TYPES, true ) ? $type : 'text';
 			$seen[ $name ] = true;
-			$fields[]    = array(
+			$field       = array(
 				'name'        => $name,
 				'label'       => isset( $row['label'] ) && '' !== $row['label'] ? sanitize_text_field( $row['label'] ) : $name,
 				'type'        => $type,
@@ -60,6 +60,10 @@ class Checkflow_Forms {
 				'default'     => isset( $row['default'] ) ? sanitize_text_field( (string) $row['default'] ) : '',
 				'show_if'     => self::show_if( isset( $row['show_if'] ) ? $row['show_if'] : array() ),
 			);
+			if ( 'date' === $type ) {
+				$field = array_merge( $field, Checkflow_Calendar::resolve_field( $row ) );
+			}
+			$fields[] = $field;
 		}
 
 		return $fields;
@@ -535,6 +539,22 @@ class Checkflow_Forms {
 				break;
 			case 'checkbox':
 				echo '<label class="checkflow-form__choice" for="' . esc_attr( $id ) . '"><input type="checkbox" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" value="1"' . ( $field['required'] ? ' required' : '' ) . ( '' !== $error ? ' aria-invalid="true" aria-describedby="' . esc_attr( $error_id ) . '"' : '' ) . ' ' . checked( $value, '1', false ) . '> ' . esc_html( $field['label'] ) . '</label>';
+				break;
+			case 'date':
+				if ( 'native' === $field['picker'] ) {
+					echo '<input type="date"' . $attrs . ' value="' . esc_attr( $value ) . '">'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+					break;
+				}
+				$display = '' !== $value ? Checkflow_Calendar::format_iso( $value, $field['calendar'], $field ) : '';
+				if ( '' === $display && '' !== $value ) {
+					$display = $value;
+				}
+				$date_label = '' !== $display ? $display : ( '' !== $field['placeholder'] ? $field['placeholder'] : __( 'Choose a date', 'checkflow' ) );
+				echo '<span class="checkflow-date checkflow-date--style-' . esc_attr( $field['style'] ) . '" data-cf-date data-calendar="' . esc_attr( $field['calendar'] ) . '" data-picker="' . esc_attr( $field['picker'] ) . '" data-style="' . esc_attr( $field['style'] ) . '" data-lang="' . esc_attr( $field['lang'] ) . '" data-digits="' . esc_attr( $field['digits'] ) . '" data-week-start="' . esc_attr( $field['week_start'] ) . '" data-format="' . esc_attr( $field['format'] ) . '">';
+				echo '<input type="date" class="checkflow-date__native"' . $attrs . ' value="' . esc_attr( $value ) . '" data-cf-date-input>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+				echo '<button type="button" class="checkflow-date__display" data-cf-date-display aria-haspopup="dialog">' . esc_html( $date_label ) . '</button>';
+				echo '<span class="checkflow-date__popup" data-cf-date-popup hidden></span>';
+				echo '</span>';
 				break;
 			default:
 				echo '<input type="' . esc_attr( $type ) . '"' . $attrs . ' value="' . esc_attr( $value ) . '">'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped

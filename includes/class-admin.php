@@ -1835,7 +1835,8 @@ class Checkflow_Admin {
 		$conditional = isset( $rules['conditional'] ) ? (array) $rules['conditional'] : array();
 		$smart      = ! empty( $rules['smart_country'] );
 		$known      = Checkflow_Fields::known_fields();
-		$targets    = Checkflow_Fields::conditional_fields( $settings );
+		$targets    = Checkflow_Fields::conditional_fields( $rules );
+		$custom_fields = Checkflow_Fields::custom_fields( $rules );
 		$groups     = array( 'billing' => array( 'label' => __( 'Billing', 'checkflow' ), 'fields' => array() ), 'shipping' => array( 'label' => __( 'Shipping', 'checkflow' ), 'fields' => array() ), 'notes' => array( 'label' => __( 'Order notes', 'checkflow' ), 'fields' => array() ) );
 		$customised = 0;
 		foreach ( $known as $field_key => $field_label ) {
@@ -1930,6 +1931,17 @@ class Checkflow_Admin {
 				<?php endforeach; ?>
 			</div>
 		<?php endforeach; ?>
+		<p class="checkflow-label"><?php esc_html_e( 'Custom fields', 'checkflow' ); ?></p>
+		<p class="description"><?php esc_html_e( 'Fields this step adds to the checkout. Date fields can use another calendar, language, digits or week start; the saved value is always the standard date. A non-Gregorian calendar or custom localization uses the Checkflow calendar picker.', 'checkflow' ); ?></p>
+		<div class="checkflow-customfields-rows">
+			<?php foreach ( $custom_fields as $cf_index => $custom_field ) : ?>
+				<?php self::custom_field_row( $i, $custom_field, $cf_index ); ?>
+			<?php endforeach; ?>
+		</div>
+		<div class="checkflow-row-template" hidden>
+			<?php self::custom_field_row( $i, null ); ?>
+		</div>
+		<button type="button" class="button checkflow-add-customfield"><span class="dashicons dashicons-plus" aria-hidden="true"></span> <?php esc_html_e( 'Add custom field', 'checkflow' ); ?></button>
 		<?php
 		$conditional_html = '';
 		if ( $conditional ) {
@@ -2117,6 +2129,7 @@ class Checkflow_Admin {
 		<p class="description"><?php esc_html_e( 'A picked button is intercepted: fields inside its form, or in the data source selector, are sent to the next step.', 'checkflow' ); ?></p>
 
 		<p class="checkflow-label"><?php esc_html_e( 'Form fields (rendered by [checkflow_form] or on a landing step)', 'checkflow' ); ?></p>
+		<p class="description"><?php esc_html_e( 'Date fields save the standard YYYY-MM-DD date. Calendar, picker, language, digits, week start and display options change only how the date is shown and picked.', 'checkflow' ); ?></p>
 		<div class="checkflow-formfields-rows">
 			<?php foreach ( $form_fields as $index => $form_field ) : ?>
 				<?php self::form_field_row( $i, $form_field, $index ); ?>
@@ -2318,7 +2331,7 @@ class Checkflow_Admin {
 		<p class="description"><?php esc_html_e( 'Optional. Rules that already appear as rows above are shown only there, so the two editors never store the same rule twice.', 'checkflow' ); ?></p>
 		<div class="checkflow-grid checkflow-grid--json">
 			<label><?php esc_html_e( 'Extra field rules (JSON)', 'checkflow' ); ?>
-				<textarea name="steps[<?php echo esc_attr( (string) $i ); ?>][field_rules_advanced]" rows="3" class="checkflow-mono" data-json><?php echo esc_textarea( self::json_text( $field_rules ) ); ?></textarea>
+				<textarea name="steps[<?php echo esc_attr( (string) $i ); ?>][field_rules_advanced]" rows="3" class="checkflow-mono" data-json><?php echo esc_textarea( self::json_text( self::field_rules_remainder( $field_rules ) ) ); ?></textarea>
 			</label>
 			<label><?php esc_html_e( 'Extra payment rules (JSON)', 'checkflow' ); ?>
 				<textarea name="steps[<?php echo esc_attr( (string) $i ); ?>][payment_rules]" rows="3" class="checkflow-mono" data-json><?php echo esc_textarea( self::json_text( self::rules_remainder( isset( $settings['payment_rules'] ) ? $settings['payment_rules'] : array(), true ) ) ); ?></textarea>
@@ -2502,6 +2515,31 @@ class Checkflow_Admin {
 	}
 
 	/**
+	 * Localization selects shared by form and custom date field rows.
+	 *
+	 * @param string $prefix Field name prefix.
+	 * @param array  $date   Resolved calendar settings.
+	 * @return void
+	 */
+	protected static function calendar_local_selects( $prefix, $date ) {
+		$groups = array(
+			'lang'       => array( __( 'Picker language', 'checkflow' ), Checkflow_Calendar::languages() ),
+			'digits'     => array( __( 'Digits', 'checkflow' ), Checkflow_Calendar::digit_sets() ),
+			'week_start' => array( __( 'Week starts on', 'checkflow' ), Checkflow_Calendar::week_starts() ),
+			'format'     => array( __( 'Date display', 'checkflow' ), Checkflow_Calendar::formats() ),
+		);
+		foreach ( $groups as $key => $group ) {
+			$value = isset( $date[ $key ] ) ? $date[ $key ] : '';
+			echo '<label>' . esc_html( $group[0] ) . "\n";
+			echo '<select name="' . esc_attr( $prefix . '[' . $key . ']' ) . '">';
+			foreach ( $group[1] as $option_value => $option_label ) {
+				echo '<option value="' . esc_attr( $option_value ) . '" ' . selected( $value, $option_value, false ) . '>' . esc_html( $option_label ) . '</option>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			}
+			echo "</select>\n</label>\n";
+		}
+	}
+
+	/**
 	 * Form-builder field row.
 	 *
 	 * @param int|string $i     Step index.
@@ -2547,6 +2585,9 @@ class Checkflow_Admin {
 			'checkbox' => __( 'Checkbox', 'checkflow' ),
 			'hidden'   => __( 'Hidden', 'checkflow' ),
 		);
+		$date    = Checkflow_Calendar::resolve_field( $field );
+		$pickers = Checkflow_Calendar::pickers();
+		$styles  = Checkflow_Calendar::styles();
 		ob_start();
 		?>
 		<div class="checkflow-repeater-row checkflow-formfield-row">
@@ -2563,6 +2604,28 @@ class Checkflow_Admin {
 					<?php endforeach; ?>
 				</select>
 			</label>
+			<label><?php esc_html_e( 'Calendar', 'checkflow' ); ?>
+				<select name="steps[<?php echo esc_attr( (string) $i ); ?>][form_fields][{{ff}}][calendar]">
+					<?php foreach ( Checkflow_Calendar::calendars() as $value => $label ) : ?>
+						<option value="<?php echo esc_attr( $value ); ?>" <?php selected( $date['calendar'], $value ); ?>><?php echo esc_html( $label ); ?></option>
+					<?php endforeach; ?>
+				</select>
+			</label>
+			<label><?php esc_html_e( 'Picker library', 'checkflow' ); ?>
+				<select name="steps[<?php echo esc_attr( (string) $i ); ?>][form_fields][{{ff}}][picker]">
+					<?php foreach ( $pickers as $value => $picker ) : ?>
+						<option value="<?php echo esc_attr( $value ); ?>" <?php selected( $date['picker'], $value ); ?>><?php echo esc_html( isset( $picker['label'] ) ? $picker['label'] : $value ); ?></option>
+					<?php endforeach; ?>
+				</select>
+			</label>
+			<label><?php esc_html_e( 'Picker style', 'checkflow' ); ?>
+				<select name="steps[<?php echo esc_attr( (string) $i ); ?>][form_fields][{{ff}}][style]">
+					<?php foreach ( $styles as $value => $label ) : ?>
+						<option value="<?php echo esc_attr( $value ); ?>" <?php selected( $date['style'], $value ); ?>><?php echo esc_html( $label ); ?></option>
+					<?php endforeach; ?>
+				</select>
+			</label>
+			<?php self::calendar_local_selects( 'steps[' . (string) $i . '][form_fields][{{ff}}]', $date ); ?>
 			<label><?php esc_html_e( 'Placeholder', 'checkflow' ); ?>
 				<input type="text" name="steps[<?php echo esc_attr( (string) $i ); ?>][form_fields][{{ff}}][placeholder]" value="<?php echo esc_attr( isset( $field['placeholder'] ) ? $field['placeholder'] : '' ); ?>">
 			</label>
@@ -2591,6 +2654,112 @@ class Checkflow_Admin {
 		</div>
 		<?php
 		echo str_replace( '{{ff}}', esc_attr( (string) $ff ), ob_get_clean() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+	}
+
+	/**
+	 * Custom checkout field row.
+	 *
+	 * @param int|string $i     Step index.
+	 * @param array|null $field Custom field config.
+	 * @param string     $cf    Row key.
+	 * @return void
+	 */
+	protected static function custom_field_row( $i, $field, $cf = '{{cf}}' ) {
+		$field = is_array( $field ) ? $field : array();
+		$type  = isset( $field['type'] ) ? (string) $field['type'] : 'text';
+		$types = array(
+			'text'     => __( 'Text', 'checkflow' ),
+			'textarea' => __( 'Long text', 'checkflow' ),
+			'select'   => __( 'Select', 'checkflow' ),
+			'checkbox' => __( 'Checkbox', 'checkflow' ),
+			'number'   => __( 'Number', 'checkflow' ),
+			'tel'      => __( 'Phone', 'checkflow' ),
+			'email'    => __( 'Email', 'checkflow' ),
+			'date'     => __( 'Date', 'checkflow' ),
+		);
+		if ( ! isset( $types[ $type ] ) ) {
+			$type = 'text';
+		}
+		$date         = Checkflow_Calendar::resolve_field( $field );
+		$pickers      = Checkflow_Calendar::pickers();
+		$styles       = Checkflow_Calendar::styles();
+		$options_text = self::custom_options_text( isset( $field['options'] ) ? $field['options'] : array() );
+		ob_start();
+		?>
+		<div class="checkflow-repeater-row checkflow-customfield-row">
+			<label><?php esc_html_e( 'Field key', 'checkflow' ); ?>
+				<input type="text" class="checkflow-mono" name="steps[<?php echo esc_attr( (string) $i ); ?>][field_rules][custom][{{cf}}][key]" value="<?php echo esc_attr( isset( $field['key'] ) ? $field['key'] : '' ); ?>" placeholder="delivery_date">
+			</label>
+			<label><?php esc_html_e( 'Label', 'checkflow' ); ?>
+				<input type="text" name="steps[<?php echo esc_attr( (string) $i ); ?>][field_rules][custom][{{cf}}][label]" value="<?php echo esc_attr( isset( $field['label'] ) ? $field['label'] : '' ); ?>">
+			</label>
+			<label><?php esc_html_e( 'Type', 'checkflow' ); ?>
+				<select name="steps[<?php echo esc_attr( (string) $i ); ?>][field_rules][custom][{{cf}}][type]">
+					<?php foreach ( $types as $value => $label ) : ?>
+						<option value="<?php echo esc_attr( $value ); ?>" <?php selected( $type, $value ); ?>><?php echo esc_html( $label ); ?></option>
+					<?php endforeach; ?>
+				</select>
+			</label>
+			<label><?php esc_html_e( 'Calendar', 'checkflow' ); ?>
+				<select name="steps[<?php echo esc_attr( (string) $i ); ?>][field_rules][custom][{{cf}}][calendar]">
+					<?php foreach ( Checkflow_Calendar::calendars() as $value => $label ) : ?>
+						<option value="<?php echo esc_attr( $value ); ?>" <?php selected( $date['calendar'], $value ); ?>><?php echo esc_html( $label ); ?></option>
+					<?php endforeach; ?>
+				</select>
+			</label>
+			<label><?php esc_html_e( 'Picker library', 'checkflow' ); ?>
+				<select name="steps[<?php echo esc_attr( (string) $i ); ?>][field_rules][custom][{{cf}}][picker]">
+					<?php foreach ( $pickers as $value => $picker ) : ?>
+						<option value="<?php echo esc_attr( $value ); ?>" <?php selected( $date['picker'], $value ); ?>><?php echo esc_html( isset( $picker['label'] ) ? $picker['label'] : $value ); ?></option>
+					<?php endforeach; ?>
+				</select>
+			</label>
+			<label><?php esc_html_e( 'Picker style', 'checkflow' ); ?>
+				<select name="steps[<?php echo esc_attr( (string) $i ); ?>][field_rules][custom][{{cf}}][style]">
+					<?php foreach ( $styles as $value => $label ) : ?>
+						<option value="<?php echo esc_attr( $value ); ?>" <?php selected( $date['style'], $value ); ?>><?php echo esc_html( $label ); ?></option>
+					<?php endforeach; ?>
+				</select>
+			</label>
+			<?php self::calendar_local_selects( 'steps[' . (string) $i . '][field_rules][custom][{{cf}}]', $date ); ?>
+			<label><?php esc_html_e( 'Placeholder', 'checkflow' ); ?>
+				<input type="text" name="steps[<?php echo esc_attr( (string) $i ); ?>][field_rules][custom][{{cf}}][placeholder]" value="<?php echo esc_attr( isset( $field['placeholder'] ) ? $field['placeholder'] : '' ); ?>">
+			</label>
+			<label><?php esc_html_e( 'Options (select, one per line or comma)', 'checkflow' ); ?>
+				<input type="text" name="steps[<?php echo esc_attr( (string) $i ); ?>][field_rules][custom][{{cf}}][options]" value="<?php echo esc_attr( $options_text ); ?>" placeholder="Basic, Pro">
+			</label>
+			<label class="checkflow-check"><input type="checkbox" name="steps[<?php echo esc_attr( (string) $i ); ?>][field_rules][custom][{{cf}}][required]" value="1" <?php checked( ! empty( $field['required'] ) ); ?>> <?php esc_html_e( 'Required', 'checkflow' ); ?></label>
+			<button type="button" class="button-link checkflow-remove-row"><span class="dashicons dashicons-trash" aria-hidden="true"></span><span class="screen-reader-text"><?php esc_html_e( 'Remove custom field', 'checkflow' ); ?></span></button>
+		</div>
+		<?php
+		echo str_replace( '{{cf}}', esc_attr( (string) $cf ), ob_get_clean() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+	}
+
+	/**
+	 * Write custom field options as label|value items.
+	 *
+	 * @param mixed $options Stored options.
+	 * @return string
+	 */
+	protected static function custom_options_text( $options ) {
+		if ( is_string( $options ) ) {
+			return $options;
+		}
+		$lines = array();
+		foreach ( (array) $options as $option ) {
+			if ( is_array( $option ) ) {
+				$value = isset( $option['value'] ) && is_scalar( $option['value'] ) ? sanitize_text_field( (string) $option['value'] ) : '';
+				$label = isset( $option['label'] ) && is_scalar( $option['label'] ) ? sanitize_text_field( (string) $option['label'] ) : $value;
+			} else {
+				$value = is_scalar( $option ) ? sanitize_text_field( (string) $option ) : '';
+				$label = $value;
+			}
+			if ( '' === $value ) {
+				continue;
+			}
+			$lines[] = ( '' !== $label && $label !== $value ) ? $label . '|' . $value : $value;
+		}
+		return implode( ', ', $lines );
 	}
 
 	/**
@@ -2797,6 +2966,22 @@ class Checkflow_Admin {
 			$keep[] = $entry;
 		}
 		return $keep;
+	}
+
+	/**
+	 * The part of the field rules that the editor rows do not show.
+	 *
+	 * @param mixed $rules Stored field rules.
+	 * @return array
+	 */
+	protected static function field_rules_remainder( $rules ) {
+		if ( ! is_array( $rules ) ) {
+			return array();
+		}
+		foreach ( array( 'hide', 'require', 'optional', 'labels', 'placeholders', 'defaults', 'conditional', 'custom', 'smart_country' ) as $key ) {
+			unset( $rules[ $key ] );
+		}
+		return $rules;
 	}
 
 	/**
@@ -4539,6 +4724,89 @@ class Checkflow_Admin {
 	}
 
 	/**
+	 * Parse one custom checkout field row.
+	 *
+	 * @param mixed $item Posted row.
+	 * @return array
+	 */
+	protected static function parse_custom_field_row( $item ) {
+		if ( ! is_array( $item ) ) {
+			return array();
+		}
+		$key = isset( $item['key'] ) && is_scalar( $item['key'] ) ? sanitize_key( (string) $item['key'] ) : '';
+		if ( '' === $key ) {
+			return array();
+		}
+		$key = 0 === strpos( $key, 'checkflow_' ) ? $key : 'checkflow_' . $key;
+		$allowed = array( 'text', 'textarea', 'select', 'checkbox', 'number', 'tel', 'email', 'date' );
+		$type    = isset( $item['type'] ) && is_scalar( $item['type'] ) ? sanitize_key( (string) $item['type'] ) : 'text';
+		$type    = in_array( $type, $allowed, true ) ? $type : 'text';
+		$label   = isset( $item['label'] ) && is_scalar( $item['label'] ) ? trim( sanitize_text_field( (string) $item['label'] ) ) : '';
+		$row     = array(
+			'key'         => $key,
+			'label'       => '' !== $label ? $label : $key,
+			'type'        => $type,
+			'required'    => ! empty( $item['required'] ) ? 1 : 0,
+			'placeholder' => isset( $item['placeholder'] ) && is_scalar( $item['placeholder'] ) ? sanitize_text_field( (string) $item['placeholder'] ) : '',
+		);
+		if ( 'select' === $type ) {
+			$options = self::parse_custom_options( isset( $item['options'] ) ? $item['options'] : '' );
+			if ( $options ) {
+				$row['options'] = $options;
+			}
+		}
+		if ( 'date' === $type ) {
+			$date = Checkflow_Calendar::resolve_field( $item );
+			$row['calendar']   = $date['calendar'];
+			$row['picker']     = $date['picker'];
+			$row['style']      = $date['style'];
+			$row['lang']       = $date['lang'];
+			$row['digits']     = $date['digits'];
+			$row['week_start'] = $date['week_start'];
+			$row['format']     = $date['format'];
+		}
+		return $row;
+	}
+
+	/**
+	 * Parse select options typed in a custom field row.
+	 *
+	 * @param mixed $raw Options text or list.
+	 * @return array<int,array{value:string,label:string}>
+	 */
+	protected static function parse_custom_options( $raw ) {
+		$lines = is_array( $raw ) ? $raw : preg_split( '/[\r\n,]+/', (string) $raw );
+		$out   = array();
+		$seen  = array();
+		foreach ( (array) $lines as $line ) {
+			if ( is_array( $line ) ) {
+				$value = isset( $line['value'] ) && is_scalar( $line['value'] ) ? sanitize_text_field( (string) $line['value'] ) : '';
+				$label = isset( $line['label'] ) && is_scalar( $line['label'] ) ? sanitize_text_field( (string) $line['label'] ) : $value;
+			} else {
+				$line = trim( (string) $line );
+				if ( '' === $line ) {
+					continue;
+				}
+				$parts = explode( '|', $line, 2 );
+				$label = trim( sanitize_text_field( $parts[0] ) );
+				$value = isset( $parts[1] ) ? trim( sanitize_text_field( $parts[1] ) ) : $label;
+			}
+			if ( '' === $value ) {
+				$value = $label;
+			}
+			if ( '' === $value || isset( $seen[ $value ] ) ) {
+				continue;
+			}
+			$seen[ $value ] = true;
+			$out[]          = array(
+				'value' => $value,
+				'label' => '' !== $label ? $label : $value,
+			);
+		}
+		return $out;
+	}
+
+	/**
 	 * Parse the checkout field rules table.
 	 *
 	 * @param array $row    Step row.
@@ -4550,15 +4818,35 @@ class Checkflow_Admin {
 		$in   = isset( $row['field_rules'] ) && is_array( $row['field_rules'] ) ? $row['field_rules'] : array();
 		$known = array_keys( Checkflow_Fields::known_fields() );
 
-		// A field this step adds can be shown or hidden conditionally
-		// too, so the condition may name a custom key as well.
-		$customs = array();
+		// Custom fields come from the repeater rows above and from custom
+		// fields written by hand in the advanced JSON box. A row wins when
+		// both use the same key.
+		$custom_rows = array();
+		$customs     = array();
+		foreach ( (array) ( isset( $in['custom'] ) ? $in['custom'] : array() ) as $item ) {
+			$custom = self::parse_custom_field_row( $item );
+			if ( ! $custom ) {
+				continue;
+			}
+			$custom_rows[ $custom['key'] ] = $custom;
+			$customs[]                     = $custom['key'];
+		}
+		$json_customs = array();
 		foreach ( (array) ( isset( $base['custom'] ) ? $base['custom'] : array() ) as $custom ) {
-			$key = is_array( $custom ) && isset( $custom['key'] ) ? sanitize_key( $custom['key'] ) : '';
+			if ( ! is_array( $custom ) ) {
+				continue;
+			}
+			$key = isset( $custom['key'] ) && is_scalar( $custom['key'] ) ? sanitize_key( (string) $custom['key'] ) : '';
 			if ( '' === $key ) {
 				continue;
 			}
-			$customs[] = 0 === strpos( $key, 'checkflow_' ) ? $key : 'checkflow_' . $key;
+			$key = 0 === strpos( $key, 'checkflow_' ) ? $key : 'checkflow_' . $key;
+			if ( ! in_array( $key, $customs, true ) ) {
+				$customs[] = $key;
+			}
+			if ( ! isset( $custom_rows[ $key ] ) ) {
+				$json_customs[ $key ] = $custom;
+			}
 		}
 
 		$hide = array();
@@ -4889,6 +5177,10 @@ class Checkflow_Admin {
 					)
 				),
 			);
+			if ( 'date' === $type ) {
+				$field = array_merge( $field, Checkflow_Calendar::resolve_field( $item ) );
+			}
+			$fields[] = $field;
 		}
 		return $fields;
 	}
