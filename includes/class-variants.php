@@ -36,6 +36,20 @@ class Checkflow_Variants {
 			return $preview;
 		}
 
+		// A WordPress preview of a variant's own builder page shows that
+		// variant's settings, not a new random assignment.
+		if ( is_preview() && is_singular() ) {
+			$preview_page = (int) get_queried_object_id();
+			if ( $preview_page && $preview_page !== (int) $step->page_id ) {
+				foreach ( $step->variants() as $variant ) {
+					if ( ! empty( $variant->settings['page_id'] ) && (int) $variant->settings['page_id'] === $preview_page ) {
+						self::$resolved[ $hash ] = $variant;
+						return $variant;
+					}
+				}
+			}
+		}
+
 		$assignments    = self::assignments();
 		$has_assignment = $step->id && isset( $assignments[ $step->id ] );
 		if ( $has_assignment ) {
@@ -256,16 +270,79 @@ class Checkflow_Variants {
 	/**
 	 * Preview URL for a variant.
 	 *
+	 * A draft or private builder page opens through the WordPress preview URL,
+	 * so the merchant can see the page they selected before it is published.
+	 * Published pages and variants without a page keep the step URL; the route
+	 * then sends the visitor to the assigned page or falls back.
+	 *
 	 * @param Checkflow_Step    $step    Step.
 	 * @param Checkflow_Variant $variant Variant.
 	 * @return string
 	 */
 	public static function preview_url( $step, $variant ) {
-		return $step->url(
-			array(
-				'cf_preview' => 1,
-				'cf_variant' => $variant->id,
-			)
+		$args = array(
+			'cf_preview' => 1,
+			'cf_variant' => $variant->id,
+		);
+		$page_id = isset( $variant->settings['page_id'] ) ? (int) $variant->settings['page_id'] : 0;
+		if ( $page_id > 0 ) {
+			$page = get_post( $page_id );
+			if ( $page && in_array( $page->post_status, array( 'draft', 'pending', 'private', 'future' ), true ) && current_user_can( 'edit_post', $page_id ) ) {
+				if ( $step->funnel ) {
+					$args['cf_funnel'] = $step->funnel->slug;
+					$args['cf_step']   = $step->key;
+				}
+				$preview = get_preview_post_link( $page, $args );
+				if ( $preview ) {
+					return $preview;
+				}
+			}
+		}
+		return $step->url( $args );
+	}
+
+	/**
+	 * Note shown on a preview that falls back from the variant's builder page.
+	 *
+	 * @param Checkflow_Step $step Step.
+	 * @return string Empty when the preview shows the selected builder page.
+	 */
+	public static function preview_fallback_note( $step ) {
+		if ( ! checkflow_is_preview_request() ) {
+			return '';
+		}
+		$variant = self::preview_variant( $step );
+		if ( ! $variant ) {
+			return '';
+		}
+		$page_id = isset( $variant->settings['page_id'] ) ? (int) $variant->settings['page_id'] : 0;
+		if ( $page_id > 0 && Checkflow_Step::page_is_available( $page_id ) ) {
+			return '';
+		}
+		$fallback = Checkflow_Step::page_is_published( $step->page_id ) ? __( 'step page', 'checkflow' ) : __( 'Checkflow layout', 'checkflow' );
+		$label    = $variant->label ? $variant->label : __( 'Control', 'checkflow' );
+		if ( $page_id > 0 ) {
+			$page = get_post( $page_id );
+			if ( $page ) {
+				return sprintf(
+					/* translators: 1: variant label, 2: fallback design name */
+					__( '%1$s preview is showing the %2$s because its builder page is not published.', 'checkflow' ),
+					$label,
+					$fallback
+				);
+			}
+			return sprintf(
+				/* translators: 1: variant label, 2: fallback design name */
+				__( '%1$s preview is showing the %2$s because its builder page was not found.', 'checkflow' ),
+				$label,
+				$fallback
+			);
+		}
+		return sprintf(
+			/* translators: 1: variant label, 2: fallback design name */
+			__( '%1$s preview is showing the %2$s because this variant has no builder page.', 'checkflow' ),
+			$label,
+			$fallback
 		);
 	}
 }

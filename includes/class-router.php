@@ -106,7 +106,7 @@ class Checkflow_Router {
 	 * @return void
 	 */
 	public static function maybe_redirect_variant_page() {
-		if ( self::is_bypassed_request() || self::is_post() || Checkflow_Resolver::is_native_override() ) {
+		if ( self::is_bypassed_request() || self::is_post() || Checkflow_Resolver::is_native_override() || is_preview() ) {
 			return;
 		}
 		$funnel = Checkflow_Resolver::funnel();

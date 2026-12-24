@@ -3614,11 +3614,28 @@ if ( $cf_editor_page_id && ! is_wp_error( $cf_editor_page_id ) ) {
 		'' !== $cf_variant_selector
 		&& false !== strpos( $cf_variant_selector, 'data-builder-page-select' )
 		&& false !== strpos( $cf_variant_selector, 'data-builder-url="' )
+		&& false !== strpos( $cf_variant_selector, 'data-builder-state="draft"' )
 		&& '' !== $cf_variant_title && false !== strpos( $cf_variant_selector, $cf_variant_title )
 		&& false !== strpos( $cf_variant_selector, 'Open in builder' )
 		&& false !== strpos( $cf_variant_selector, 'Create draft page' )
+		&& false !== strpos( $cf_variant_selector, 'Publish page' )
 		&& false !== strpos( $cf_variant_selector, 'data-open-builder' )
 		&& false !== strpos( $cf_variant_selector, 'data-create-page' )
+		&& false !== strpos( $cf_variant_selector, 'data-publish-page' )
+		&& false !== strpos( $cf_variant_selector, 'checkflow-page-state--draft' )
+		&& false !== strpos( $cf_variant_selector, '>Draft<' )
+	);
+	wp_update_post( array( 'ID' => $cf_editor_variant_page_id, 'post_status' => 'publish' ) );
+	$cf_builder_published_html = $cf_render_editor( $cf_editor_builder_funnel );
+	$cf_published_selector_at  = strpos( $cf_builder_published_html, 'name="steps[0][variants][0][page_id]"' );
+	$cf_published_selector     = false !== $cf_published_selector_at ? substr( $cf_builder_published_html, $cf_published_selector_at, 20000 ) : '';
+	cf_test_assert(
+		'a published variant page shows Published and hides the Publish action',
+		'' !== $cf_published_selector
+		&& false !== strpos( $cf_published_selector, 'data-builder-state="published"' )
+		&& false !== strpos( $cf_published_selector, 'checkflow-page-state--published' )
+		&& false !== strpos( $cf_published_selector, '>Published<' )
+		&& 1 === preg_match( '/class="[^"]*checkflow-publish-page[^"]*"[^>]*data-publish-page[^>]*hidden/', $cf_published_selector )
 	);
 	$cf_builder_method = new ReflectionMethod( 'Checkflow_Admin', 'builder_url' );
 	$cf_builder_method->setAccessible( true );
@@ -3629,6 +3646,12 @@ if ( $cf_editor_page_id && ! is_wp_error( $cf_editor_page_id ) ) {
 	$cf_builder_expected = 'https://example.test/builder/' . (int) $cf_editor_page_id;
 	cf_test_assert( 'the page builder URL filter changes the Open in builder link', $cf_builder_expected === $cf_builder_method->invoke( null, $cf_editor_page_id ) );
 	remove_filter( 'checkflow_page_builder_url', $cf_builder_filter, 10 );
+	$cf_builder_bad_filter = function () {
+		return 'javascript:alert(1)';
+	};
+	add_filter( 'checkflow_page_builder_url', $cf_builder_bad_filter, 10, 2 );
+	cf_test_assert( 'an unsafe page builder URL is discarded', '' === $cf_builder_method->invoke( null, $cf_editor_page_id ) );
+	remove_filter( 'checkflow_page_builder_url', $cf_builder_bad_filter, 10 );
 	update_post_meta( $cf_editor_page_id, '_checkflow_builder_page', 1 );
 	if ( class_exists( '\Elementor\Plugin' ) ) {
 		$cf_builder_reloaded = (string) $cf_builder_method->invoke( null, $cf_editor_page_id );
@@ -3642,6 +3665,159 @@ if ( $cf_editor_page_id && ! is_wp_error( $cf_editor_page_id ) ) {
 	}
 } else {
 	cf_test_assert( 'a draft page could be created for the editor page actions', false, 'wp_insert_post failed' );
+}
+
+// Create draft page for a variant can copy a source page design.
+$cf_copy_content = '<p>Copied "design" and \\ path</p>[checkflow_step]';
+$cf_copy_source  = wp_insert_post(
+	wp_slash(
+		array(
+			'post_type'    => 'page',
+			'post_status'  => 'publish',
+			'post_title'   => 'Harness copy source page',
+			'post_content' => $cf_copy_content,
+			'post_excerpt' => 'Copy excerpt',
+		)
+	)
+);
+if ( $cf_copy_source && ! is_wp_error( $cf_copy_source ) ) {
+	$cf_copy_json = wp_json_encode( array( array( 'widgetType' => 'shortcode', 'settings' => array( 'shortcode' => '[checkflow_step]' ) ) ) );
+	update_post_meta( $cf_copy_source, '_elementor_data', wp_slash( $cf_copy_json ) );
+	update_post_meta( $cf_copy_source, '_elementor_edit_mode', 'builder' );
+	update_post_meta( $cf_copy_source, '_checkflow_copy_test', 'value' );
+	$cf_copy_method = new ReflectionMethod( 'Checkflow_Admin', 'insert_step_page' );
+	$cf_copy_method->setAccessible( true );
+	$cf_copy_id   = $cf_copy_method->invoke( null, 'Copied variant page', $cf_copy_source );
+	$cf_copy_post = ! is_wp_error( $cf_copy_id ) && $cf_copy_id ? get_post( $cf_copy_id ) : null;
+	cf_test_assert(
+		'Create draft page copies the selected page content and builder meta',
+		$cf_copy_post && 'draft' === $cf_copy_post->post_status
+		&& 'Copied variant page' === $cf_copy_post->post_title
+		&& $cf_copy_content === $cf_copy_post->post_content
+		&& 'Copy excerpt' === $cf_copy_post->post_excerpt
+		&& $cf_copy_json === get_post_meta( $cf_copy_id, '_elementor_data', true )
+		&& 'builder' === get_post_meta( $cf_copy_id, '_elementor_edit_mode', true )
+		&& 'value' === get_post_meta( $cf_copy_id, '_checkflow_copy_test', true )
+		&& 1 === (int) get_post_meta( $cf_copy_id, '_checkflow_builder_page', true )
+		&& 'step' === Checkflow_Step::page_render_mode( $cf_copy_id ),
+		$cf_copy_post ? 'content=' . $cf_copy_post->post_content : 'no page'
+	);
+	$cf_blank_id   = $cf_copy_method->invoke( null, 'Blank variant page', 0 );
+	$cf_blank_post = ! is_wp_error( $cf_blank_id ) && $cf_blank_id ? get_post( $cf_blank_id ) : null;
+	cf_test_assert(
+		'Create draft page still creates a blank [checkflow_step] page when no source is chosen',
+		$cf_blank_post && 'draft' === $cf_blank_post->post_status && '[checkflow_step]' === $cf_blank_post->post_content
+		&& 1 === (int) get_post_meta( $cf_blank_id, '_checkflow_builder_page', true ),
+		$cf_blank_post ? 'content=' . $cf_blank_post->post_content : 'no page'
+	);
+	if ( ! is_wp_error( $cf_copy_id ) && $cf_copy_id ) {
+		wp_delete_post( (int) $cf_copy_id, true );
+	}
+	if ( ! is_wp_error( $cf_blank_id ) && $cf_blank_id ) {
+		wp_delete_post( (int) $cf_blank_id, true );
+	}
+	wp_delete_post( $cf_copy_source, true );
+} else {
+	cf_test_assert( 'a source page could be created for the draft copy test', false, 'wp_insert_post failed' );
+}
+
+// A builder page must have [checkflow_step], or the checkout form on a checkout
+// step, or the editor and Health warn that the step cannot render on it.
+$cf_render_bad_page      = wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'Harness missing step shortcode', 'post_content' => '<p>No step renderer</p>' ) );
+$cf_render_checkout_page = wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'Harness checkout form page', 'post_content' => '[woocommerce_checkout]' ) );
+$cf_render_block_page    = wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'Harness checkout block page', 'post_content' => '<!-- wp:woocommerce/checkout /-->' ) );
+$cf_render_elementor_page = wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'Harness Elementor step page', 'post_content' => '<p>Elementor</p>' ) );
+if ( $cf_render_bad_page && ! is_wp_error( $cf_render_bad_page ) && $cf_render_checkout_page && $cf_render_block_page && $cf_render_elementor_page ) {
+	update_post_meta( $cf_render_elementor_page, '_elementor_data', wp_json_encode( array( array( 'widgetType' => 'shortcode', 'settings' => array( 'shortcode' => '[checkflow_step]' ) ) ) ) );
+	cf_test_assert(
+		'a page render check finds [checkflow_step], builder meta, and the checkout form',
+		'none' === Checkflow_Step::page_render_mode( $cf_render_bad_page )
+		&& 'checkout' === Checkflow_Step::page_render_mode( $cf_render_checkout_page )
+		&& 'checkout' === Checkflow_Step::page_render_mode( $cf_render_block_page )
+		&& 'step' === Checkflow_Step::page_render_mode( $cf_render_elementor_page )
+		&& ! Checkflow_Step::page_renders_step( $cf_render_bad_page, 'landing' )
+		&& ! Checkflow_Step::page_renders_step( $cf_render_checkout_page, 'landing' )
+		&& Checkflow_Step::page_renders_step( $cf_render_checkout_page, 'checkout' )
+		&& Checkflow_Step::page_renders_step( $cf_render_elementor_page, 'landing' )
+	);
+	$cf_render_funnel = Checkflow_Repository::save(
+		array(
+			'name'     => 'Harness render check funnel',
+			'slug'     => 'render-check-' . wp_rand( 1000, 9999 ),
+			'status'   => 'draft',
+			'settings' => array(),
+		)
+	);
+	Checkflow_Repository::save_steps(
+		$cf_render_funnel,
+		array(
+			array(
+				'key'      => 'landing',
+				'type'     => 'landing',
+				'title'    => 'Landing',
+				'settings' => array(),
+				'variants' => array(
+					array( 'label' => 'Missing shortcode variant', 'weight' => 100, 'settings' => array( 'page_id' => $cf_render_bad_page ) ),
+				),
+			),
+			array(
+				'key'      => 'pay',
+				'type'     => 'checkout',
+				'title'    => 'Checkout',
+				'page_id'  => $cf_render_checkout_page,
+				'settings' => array(),
+				'variants' => array(
+					array( 'label' => 'Checkout block variant', 'weight' => 100, 'settings' => array( 'page_id' => $cf_render_block_page ) ),
+				),
+			),
+		)
+	);
+	$cf_render_html = $cf_render_editor( $cf_render_funnel );
+	$cf_bad_at      = strpos( $cf_render_html, 'name="steps[0][variants][0][page_id]"' );
+	$cf_bad_chunk   = false !== $cf_bad_at ? substr( $cf_render_html, $cf_bad_at, 20000 ) : '';
+	$cf_good_at     = strpos( $cf_render_html, 'name="steps[1][variants][0][page_id]"' );
+	$cf_good_chunk  = false !== $cf_good_at ? substr( $cf_render_html, $cf_good_at, 20000 ) : '';
+	cf_test_assert(
+		'the variant editor warns when the selected page lacks [checkflow_step]',
+		'' !== $cf_bad_chunk
+		&& false !== strpos( $cf_bad_chunk, 'data-builder-render="none"' )
+		&& false !== strpos( $cf_bad_chunk, 'data-page-warning' )
+		&& 1 === preg_match( '/class="checkflow-page-warning" data-page-warning>/', $cf_bad_chunk )
+		&& false !== strpos( $cf_bad_chunk, 'does not contain [checkflow_step]' ),
+		substr( $cf_bad_chunk, 0, 500 )
+	);
+	cf_test_assert(
+		'the variant editor accepts the checkout form on a checkout step',
+		'' !== $cf_good_chunk
+		&& false !== strpos( $cf_good_chunk, 'data-builder-render="checkout"' )
+		&& false === strpos( $cf_good_chunk, 'contains neither [checkflow_step]' )
+		&& false === strpos( $cf_good_chunk, 'does not contain [checkflow_step]' ),
+		substr( $cf_good_chunk, 0, 500 )
+	);
+	$cf_health_pages = new ReflectionMethod( 'Checkflow_Health', 'pages' );
+	$cf_health_pages->setAccessible( true );
+	$cf_pages_result = $cf_health_pages->invoke( null );
+	$cf_pages_detail = isset( $cf_pages_result['detail'] ) ? (string) $cf_pages_result['detail'] : '';
+	cf_test_assert(
+		'Health warns about a page that lacks [checkflow_step]',
+		'fail' === $cf_pages_result['status']
+		&& false !== strpos( $cf_pages_detail, 'Harness missing step shortcode' )
+		&& false !== strpos( $cf_pages_detail, '[checkflow_step]' ),
+		$cf_pages_detail
+	);
+	cf_test_assert(
+		'Health accepts the checkout form on a checkout step page',
+		false === strpos( $cf_pages_detail, 'Harness checkout form page' )
+		&& false === strpos( $cf_pages_detail, 'Harness checkout block page' ),
+		$cf_pages_detail
+	);
+	Checkflow_Repository::delete( $cf_render_funnel );
+	wp_delete_post( $cf_render_bad_page, true );
+	wp_delete_post( $cf_render_checkout_page, true );
+	wp_delete_post( $cf_render_block_page, true );
+	wp_delete_post( $cf_render_elementor_page, true );
+} else {
+	cf_test_assert( 'pages could be created for the page render check', false, 'wp_insert_post failed' );
 }
 
 $cf_both_funnel_id = Checkflow_Repository::save(
@@ -4814,6 +4990,47 @@ if ( $cf_draft_step_page && ! is_wp_error( $cf_draft_step_page ) && $cf_draft_va
 		! $cf_draft_step->is_virtual() && (int) $cf_draft_step_page === $cf_draft_step->page_id_for( $cf_draft_variant )
 		&& $cf_draft_step->uses_page( $cf_draft_step_page )
 	);
+	$cf_draft_old_query   = $GLOBALS['wp_query'];
+	$GLOBALS['wp_query'] = new WP_Query( array( 'page_id' => $cf_draft_variant_page, 'preview' => true ) );
+	list( $cf_draft_step, $cf_draft_variant ) = $cf_draft_load();
+	$cf_draft_preview_variant = $cf_draft_step ? Checkflow_Variants::for_step( $cf_draft_step ) : null;
+	cf_test_assert(
+		'a draft variant page preview maps to its step and shows its own variant without becoming the live design',
+		$cf_draft_step && $cf_draft_variant && $cf_draft_preview_variant
+		&& 'Draft page' === $cf_draft_preview_variant->label
+		&& (int) $cf_draft_step_page === $cf_draft_step->page_id_for( $cf_draft_variant )
+		&& Checkflow_Repository::step_for_page( $cf_draft_variant_page )
+		&& $cf_draft_step->variant_uses_page( $cf_draft_variant_page )
+		&& $cf_draft_step->uses_page( $cf_draft_variant_page )
+	);
+	$cf_draft_control = null;
+	foreach ( $cf_draft_step->variants as $cf_draft_candidate ) {
+		if ( 'Control' === $cf_draft_candidate->label ) {
+			$cf_draft_control = $cf_draft_candidate;
+		}
+	}
+	$cf_draft_preview_url = Checkflow_Variants::preview_url( $cf_draft_step, $cf_draft_variant );
+	cf_test_assert(
+		'a draft variant page preview link opens the WordPress preview of that page',
+		$cf_draft_preview_url && false !== strpos( $cf_draft_preview_url, 'preview=true' )
+		&& false !== strpos( $cf_draft_preview_url, 'cf_preview=1' )
+		&& false !== strpos( $cf_draft_preview_url, 'cf_variant=' . $cf_draft_variant->id )
+		&& false !== strpos( $cf_draft_preview_url, (string) $cf_draft_variant_page )
+		&& false === strpos( $cf_draft_preview_url, '/checkflow/' ),
+		$cf_draft_preview_url
+	);
+	$_GET['cf_preview'] = '1';
+	$_GET['cf_variant'] = (string) $cf_draft_variant->id;
+	cf_test_assert( 'a draft variant page preview shows no fallback note', '' === Checkflow_Variants::preview_fallback_note( $cf_draft_step ) );
+	$GLOBALS['wp_query'] = $cf_draft_old_query;
+	$_GET['cf_variant'] = $cf_draft_control ? (string) $cf_draft_control->id : '';
+	$cf_draft_note = $cf_draft_control ? Checkflow_Variants::preview_fallback_note( $cf_draft_step ) : '';
+	cf_test_assert( 'a preview with no variant page notes the step page fallback', false !== strpos( $cf_draft_note, 'step page' ) && false !== strpos( $cf_draft_note, 'no builder page' ), $cf_draft_note );
+	wp_update_post( array( 'ID' => $cf_draft_step_page, 'post_status' => 'draft' ) );
+	list( $cf_draft_step, $cf_draft_variant ) = $cf_draft_load();
+	$cf_draft_virtual_note = $cf_draft_control ? Checkflow_Variants::preview_fallback_note( $cf_draft_step ) : '';
+	cf_test_assert( 'a preview with no step page notes the Checkflow layout fallback', false !== strpos( $cf_draft_virtual_note, 'Checkflow layout' ), $cf_draft_virtual_note );
+	unset( $_GET['cf_preview'], $_GET['cf_variant'] );
 	Checkflow_Repository::delete( $cf_draft_funnel );
 	wp_delete_post( $cf_draft_step_page, true );
 	wp_delete_post( $cf_draft_variant_page, true );

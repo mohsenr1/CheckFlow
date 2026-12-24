@@ -1942,8 +1942,49 @@
 	color: #475467;
 }
 
+.checkflow-page-state {
+	display: inline-flex;
+	align-items: center;
+	padding-block: 2px;
+	padding-inline: 8px;
+	border-radius: 999px;
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 1.5;
+}
+
+.checkflow-page-state[hidden] {
+	display: none;
+}
+
+.checkflow-page-state--draft {
+	background: #fef0c7;
+	color: #93370d;
+}
+
+.checkflow-page-state--published {
+	background: #d1fadf;
+	color: #085d3a;
+}
+
 .checkflow-page-field .description {
 	margin: 0;
+}
+
+.checkflow-page-warning {
+	margin: 0;
+	padding-block: 8px;
+	padding-inline: 10px;
+	border-inline-start: 3px solid #dba617;
+	border-radius: 4px;
+	background: #fcf9e8;
+	color: #6b5a00;
+	font-size: 12px;
+	line-height: 1.5;
+}
+
+.checkflow-page-warning[hidden] {
+	display: none;
 }
 
 .checkflow-step__primary > .description {

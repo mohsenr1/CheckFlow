@@ -3,7 +3,7 @@ Contributors: virtualwave
 Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
-Stable tag: 0.10.153
+Stable tag: 0.10.158
 Requires PHP: 7.4
 License: GPLv2 or later
 
@@ -73,6 +73,26 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.158 =
+* Add: Create draft page on a variant copies the selected existing page, or the step page when the variant field is empty, including builder content and metadata.
+
+= 0.10.157 =
+* Add: the variant and step page fields warn when the selected builder page has neither [checkflow_step] nor, on a checkout step, the checkout form.
+* Add: the Health Step pages check warns about any assigned builder page that cannot render its step, including Elementor and Beaver Builder content.
+
+= 0.10.156 =
+* Add: each variant row shows whether its assigned builder page is Draft or Published, and shows a Publish page action for draft pages.
+
+= 0.10.155 =
+* Add: a variant Preview link opens the selected builder page through the WordPress preview even while the page is a draft.
+* Add: a preview page shows a clear note when the variant has no builder page, or its page is not published or was not found, and Preview falls back to the step page or Checkflow layout.
+
+= 0.10.154 =
+* Tweak: the funnel editor now loads the page list and builder links once per editor render instead of once per step and variant selector.
+* Fix: filtered builder URLs are sanitized before the editor uses them.
+* Fix: a draft step or variant builder page now previews with its own design in WordPress preview, while live visitors still fall back until it is published.
+* Tweak: the Health checkout page warning no longer calls a variant page a step page.
 
 = 0.10.153 =
 * Added: each variant page selector now has Open in builder and Create draft page actions, matching the step page selector.

@@ -510,6 +510,8 @@
 		if ( ! root ) {
 			return;
 		}
+		var admin = window.CheckflowAdmin || {};
+		var i18n = admin.i18n || {};
 		var fields = [];
 		if ( root.classList && root.classList.contains( 'checkflow-page-field' ) ) {
 			fields = [ root ];
@@ -524,12 +526,45 @@
 			}
 			var option = select.selectedIndex >= 0 ? select.options[ select.selectedIndex ] : null;
 			var url = option ? ( option.getAttribute( 'data-builder-url' ) || '' ) : '';
+			var state = option ? ( option.getAttribute( 'data-builder-state' ) || '' ) : '';
+			var render = option ? ( option.getAttribute( 'data-builder-render' ) || '' ) : '';
+			var step = field.closest( '.checkflow-step' );
+			var stepType = step ? ( step.getAttribute( 'data-step-type' ) || '' ) : '';
 			if ( select.value && select.value !== '0' && url ) {
 				link.href = url;
 				link.hidden = false;
 			} else {
 				link.href = '#';
 				link.hidden = true;
+			}
+			var badge = field.querySelector( '[data-page-state]' );
+			if ( badge ) {
+				if ( select.value && select.value !== '0' && ( state === 'draft' || state === 'published' ) ) {
+					badge.textContent = state === 'published' ? ( i18n.pageStatePublished || 'Published' ) : ( i18n.pageStateDraft || 'Draft' );
+					badge.classList.toggle( 'checkflow-page-state--draft', state === 'draft' );
+					badge.classList.toggle( 'checkflow-page-state--published', state === 'published' );
+					badge.hidden = false;
+				} else {
+					badge.textContent = '';
+					badge.classList.remove( 'checkflow-page-state--draft', 'checkflow-page-state--published' );
+					badge.hidden = true;
+				}
+			}
+			var publish = field.querySelector( '[data-publish-page]' );
+			if ( publish ) {
+				publish.hidden = ! ( select.value && select.value !== '0' && state === 'draft' );
+			}
+			var warning = field.querySelector( '[data-page-warning]' );
+			if ( warning ) {
+				var hasPage = select.value && select.value !== '0';
+				var canRender = render === 'step' || ( stepType === 'checkout' && render === 'checkout' );
+				if ( hasPage && render && ! canRender ) {
+					warning.textContent = stepType === 'checkout' ? ( i18n.pageMissingCheckout || 'This page contains neither [checkflow_step] nor the WooCommerce checkout form, so the step will not render on it.' ) : ( i18n.pageMissingStep || 'This page does not contain [checkflow_step], so the step will not render on it.' );
+					warning.hidden = false;
+				} else {
+					warning.textContent = '';
+					warning.hidden = true;
+				}
 			}
 		} );
 	}
@@ -553,10 +588,30 @@
 				title = title ? title + ' — ' + variantField.value : variantField.value;
 			}
 		}
+		var sourceId = '';
+		if ( variantRow ) {
+			if ( select.value && select.value !== '0' ) {
+				sourceId = select.value;
+			} else {
+				var pageSelects = card.querySelectorAll( '[data-builder-page-select]' );
+				for ( var pageIndex = 0; pageIndex < pageSelects.length; pageIndex++ ) {
+					if ( pageSelects[ pageIndex ].closest( '.checkflow-variant' ) ) {
+						continue;
+					}
+					if ( pageSelects[ pageIndex ].value && pageSelects[ pageIndex ].value !== '0' ) {
+						sourceId = pageSelects[ pageIndex ].value;
+						break;
+					}
+				}
+			}
+		}
 		var data = new FormData();
 		data.append( 'action', 'checkflow_create_page' );
 		data.append( 'nonce', admin.createPageNonce || '' );
 		data.append( 'title', title );
+		if ( sourceId ) {
+			data.append( 'source_id', sourceId );
+		}
 		button.disabled = true;
 		if ( status ) {
 			status.textContent = i18n.pageCreating || 'Creating draft page…';
@@ -576,6 +631,8 @@
 				option.value = String( page.id || '' );
 				option.textContent = page.title || i18n.pageUntitled || 'Draft page';
 				option.setAttribute( 'data-builder-url', page.editUrl || '' );
+				option.setAttribute( 'data-builder-state', page.state || 'draft' );
+				option.setAttribute( 'data-builder-render', page.render || 'step' );
 				select.appendChild( option );
 				select.value = option.value;
 				syncPageActions( field );
@@ -587,6 +644,51 @@
 			.catch( function () {
 				if ( status ) {
 					status.textContent = i18n.pageFailed || 'Could not create the draft page.';
+				}
+			} )
+			.then( function () { button.disabled = false; } );
+	}
+
+	function publishPage( button ) {
+		var field = button.closest( '.checkflow-page-field' );
+		var admin = window.CheckflowAdmin || {};
+		var select = field && field.querySelector( '[data-builder-page-select]' );
+		var pageId = select && select.value ? String( select.value ) : '';
+		if ( ! field || ! select || ! pageId || pageId === '0' || ! admin.ajaxUrl ) {
+			return;
+		}
+		var i18n = admin.i18n || {};
+		var status = field.querySelector( '[data-page-status]' );
+		var data = new FormData();
+		data.append( 'action', 'checkflow_publish_page' );
+		data.append( 'nonce', admin.publishPageNonce || '' );
+		data.append( 'page_id', pageId );
+		button.disabled = true;
+		if ( status ) {
+			status.textContent = i18n.pagePublishing || 'Publishing page…';
+		}
+		window.fetch( admin.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: data } )
+			.then( function ( response ) { return response.json(); } )
+			.then( function ( result ) {
+				if ( ! result || ! result.success ) {
+					var payload = result && result.data ? result.data : {};
+					if ( status ) {
+						status.textContent = payload.message || i18n.pagePublishFailed || 'Could not publish the page.';
+					}
+					return;
+				}
+				var page = result.data || {};
+				if ( select.selectedIndex >= 0 && select.options[ select.selectedIndex ] ) {
+					select.options[ select.selectedIndex ].setAttribute( 'data-builder-state', page.state || 'published' );
+				}
+				syncPageActions( field );
+				if ( status ) {
+					status.textContent = page.message || i18n.pagePublished || 'Page published. Visitors can see it now.';
+				}
+			} )
+			.catch( function () {
+				if ( status ) {
+					status.textContent = i18n.pagePublishFailed || 'Could not publish the page.';
 				}
 			} )
 			.then( function () { button.disabled = false; } );
@@ -727,6 +829,11 @@
 		if ( target.classList.contains( 'checkflow-create-page' ) ) {
 			event.preventDefault();
 			createPage( target );
+			return;
+		}
+		if ( target.classList.contains( 'checkflow-publish-page' ) ) {
+			event.preventDefault();
+			publishPage( target );
 			return;
 		}
 		if ( target.classList.contains( 'checkflow-add-variant' ) ) {

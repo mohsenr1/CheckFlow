@@ -4040,3 +4040,140 @@ variant syncs its builder link and clears the copied page status.
 Harness section 28 checks that the variant selector lists the draft page,
 carries `data-builder-url`, and includes both actions. `php -l`, `node --check`,
 the `.pot` and the full gate pass.
+
+## 117. Builder page review fixes (0.10.154)
+
+A review of the builder-page changes found repeated page queries in the editor,
+an unsanitized filtered builder URL, a Health warning that called variant pages
+step pages, and broken WordPress previews for draft builder pages.
+
+### What changed
+
+* `Checkflow_Admin::editor_page_options()` loads the page list and each
+  page’s builder URL once per editor render. `page_select()` uses that list for
+  every step and variant selector, and `screen_editor()` resets it on each
+  render so newly created pages still appear.
+* `Checkflow_Admin::builder_url()` passes the filtered URL through
+  `esc_url_raw()` so the AJAX `editUrl` and selector `data-builder-url` values
+  are safe even when a filter returns an invalid scheme.
+* `Checkflow_Step::page_is_available()` allows a draft page only on a WordPress
+  preview request by a user who can edit it. `uses_page()` and
+  `variant_uses_page()` use it, the router leaves WordPress preview requests
+  on their page, and `Checkflow_Variants::for_step()` picks the variant that
+  owns the previewed page. `page_id_for()` still uses published pages, so live
+  visitors and the editor’s preview links keep the draft fallback behaviour.
+* `Checkflow_Health::pages()` says “The checkout page” instead of “The checkout
+  step page” because the same check covers variant pages.
+
+### Checked
+
+`php -l`, `node --check`, the `.pot` and the full gate pass. Harness section 28
+adds checks for unsafe builder URLs and draft variant page previews.
+
+## 118. Variant preview draft pages and fallback notes (0.10.155)
+
+A variant with a selected draft builder page still previewed the step fallback,
+because `Checkflow_Variants::preview_url()` always used the step URL. A preview
+that fell back to the step page or Checkflow layout gave no explanation.
+
+### What changed
+
+* `Checkflow_Variants::preview_url()` returns the WordPress preview URL
+  (`get_preview_post_link()`) for a selected draft, pending, private or future
+  builder page when the user can edit it. It adds `cf_preview`, `cf_variant`,
+  `cf_funnel` and `cf_step`, so draft funnels resolve too. Published pages and
+  variants without a page keep the step URL and its existing redirect or
+  fallback.
+* `Checkflow_Variants::preview_fallback_note()` returns a sentence when a
+  preview request forces a variant whose builder page is missing or not
+  published, naming the step page or Checkflow layout it falls back to. The
+  note is empty when the selected builder page is shown.
+* `templates/shell.php` prints the note in `.checkflow-previewnote` with
+  styling in `assets/css/checkflow.css`.
+
+### Checked
+
+`php -l`, `node --check`, the `.pot` and the full gate pass. Harness section 28
+covers the draft page preview URL, no note when the draft page is shown, and
+notes for step-page and Checkflow-layout fallbacks.
+
+## 119. Variant page status and Publish action (0.10.156)
+
+A variant row listed the selected builder page but did not say whether the page
+was live. A draft page stayed draft unless the merchant opened the page in the
+builder or WordPress and published it there.
+
+### What changed
+
+* `Checkflow_Admin::editor_page_options()` stores each page’s normalized state
+  (`published` or `draft`), and `page_select()` puts it in
+  `data-builder-state` on every option.
+* `Checkflow_Admin::variant_row()` prints a `.checkflow-page-state` pill with
+  “Draft” or “Published” for the assigned page and a “Publish page” button.
+  The button is hidden when the page is published or no page is selected.
+* `Checkflow_Admin::publish_page()` (AJAX `checkflow_publish_page`, nonce and
+  capability checked) publishes the selected page and returns its new state
+  and message. `admin.js` updates the option state, badge, and button after the
+  action, and keeps the badge and button in sync when the page selection,
+  draft page creation, or variant duplication changes.
+* `admin.css` styles the draft and published pills.
+
+### Checked
+
+`php -l`, `node --check`, the `.pot` and the full gate pass. Harness section 28
+covers the draft badge and Publish action, and the Published badge with hidden
+Publish action after publishing the page.
+
+## 120. Builder page render warnings (0.10.157)
+
+A selected builder page could be missing [checkflow_step], so the step would
+not render on it. The Health check only tested checkout pages with a loose
+`checkflow` substring, and the editor did not warn at all.
+
+### What changed
+
+* `Checkflow_Step::page_render_mode()` reads the page content plus Elementor
+  and Beaver Builder meta. It detects `[checkflow_step]` and the Checkflow step
+  block as `step`, the WooCommerce checkout shortcode or block as `checkout`,
+  and neither as `none`.
+* `Checkflow_Step::page_renders_step()` accepts `step`, or `checkout` only on
+  a checkout step.
+* `Checkflow_Admin::page_render_warning()` and `page_select()` put the render
+  mode on each page option. Step and variant page fields show a
+  `.checkflow-page-warning` message when the selected page cannot render the
+  step. `admin.js` keeps the warning in sync when the page selection changes.
+* `Checkflow_Health::pages()` uses the shared check for step and variant pages,
+  including unpublished pages, and still accepts the checkout form on checkout
+  steps.
+
+### Checked
+
+`php -l`, `node --check`, the `.pot` and the full gate pass. Harness section 28
+covers the render modes, the editor warning and checkout exception, and the
+Health warning and checkout exception.
+
+## 121. Variant draft pages copy a source design (0.10.158)
+
+Create draft page on a variant always made a blank page with
+`[checkflow_step]`, even when the variant already used an existing page or
+the step had a builder page design.
+
+### What changed
+
+* `Checkflow_Admin::create_page()` accepts a source page id (`source_id`, with
+  `source_page_id`, `from_page_id` and `copy_from` aliases).
+* `Checkflow_Admin::insert_step_page()` copies the source page content, excerpt,
+  and post meta (including Elementor and Beaver Builder design data and the
+  page template) into a new draft page. It skips edit locks, old slugs and
+  Elementor’s element cache, then sets `_checkflow_builder_page`. With no
+  source it still creates the blank `[checkflow_step]` page.
+* `admin.js` sends the variant’s selected page as the source. When the variant
+  field is empty, it sends the step’s assigned page. A step Create draft page
+  keeps the blank page behaviour.
+* The variant page field description explains the copy source.
+
+### Checked
+
+`php -l`, `node --check`, the `.pot` and the full gate pass. Harness section 28
+covers copying content, excerpt and builder meta, and the blank fallback when
+no source is chosen.

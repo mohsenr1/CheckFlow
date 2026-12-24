@@ -191,10 +191,13 @@ class Checkflow_Health {
 					}
 					if ( 'publish' !== $page->post_status ) {
 						$problems[] = sprintf( /* translators: 1: step or variant label, 2: page status */ __( '%1$s uses “%2$s”, a page that is not published.', 'checkflow' ), $label, $page->post_title . ' (' . $page->post_status . ')' );
-						continue;
 					}
-					if ( 'checkout' === $step->type && false === strpos( (string) $page->post_content, 'checkflow' ) && false === strpos( (string) $page->post_content, 'woocommerce_checkout' ) ) {
-						$problems[] = sprintf( /* translators: %s page title */ __( 'The checkout step page “%s” contains neither [checkflow_step] nor the WooCommerce checkout form, so no order form is rendered.', 'checkflow' ), $page->post_title );
+					if ( ! Checkflow_Step::page_renders_step( $page_id, (string) $step->type ) ) {
+						if ( 'checkout' === $step->type ) {
+							$problems[] = sprintf( /* translators: %s page title */ __( 'The checkout page “%s” contains neither [checkflow_step] nor the WooCommerce checkout form, so no order form is rendered.', 'checkflow' ), $page->post_title );
+						} else {
+							$problems[] = sprintf( /* translators: 1: page title, 2: step or variant label */ __( 'The builder page “%1$s” used by %2$s does not contain [checkflow_step], so the step will not render on that page.', 'checkflow' ), $page->post_title, $label );
+						}
 					}
 				}
 			}

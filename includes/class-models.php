@@ -320,6 +320,82 @@ class Checkflow_Step {
 	}
 
 	/**
+	 * Whether a page can design this request: published, or a draft previewed
+	 * by an editor who can edit it.
+	 *
+	 * @param int $page_id Page id.
+	 * @return bool
+	 */
+	public static function page_is_available( $page_id ) {
+		$page_id = (int) $page_id;
+		if ( $page_id <= 0 ) {
+			return false;
+		}
+		$page = get_post( $page_id );
+		if ( ! $page ) {
+			return false;
+		}
+		if ( 'publish' === $page->post_status ) {
+			return true;
+		}
+		return is_preview() && current_user_can( 'edit_post', $page_id );
+	}
+
+	/**
+	 * What a builder page contains that can render a step.
+	 *
+	 * Returns “step” for [checkflow_step] or the Checkflow step block,
+	 * “checkout” for the WooCommerce checkout form, “none” for a page with
+	 * neither, and an empty string when the page does not exist. Builder meta
+	 * content is included so Elementor and Beaver Builder pages are checked too.
+	 *
+	 * @param int $page_id Page id.
+	 * @return string step|checkout|none|''
+	 */
+	public static function page_render_mode( $page_id ) {
+		$page_id = (int) $page_id;
+		$page    = $page_id > 0 ? get_post( $page_id ) : null;
+		if ( ! $page || 'trash' === $page->post_status ) {
+			return '';
+		}
+		$content = (string) $page->post_content;
+		foreach ( array( '_elementor_data', '_fl_builder_data' ) as $meta_key ) {
+			$meta = get_post_meta( $page->ID, $meta_key, true );
+			if ( is_string( $meta ) && '' !== $meta ) {
+				$content .= "\n" . $meta;
+			} elseif ( is_array( $meta ) || is_object( $meta ) ) {
+				$content .= "\n" . wp_json_encode( $meta );
+			}
+		}
+		if ( has_shortcode( $content, 'checkflow_step' ) || false !== strpos( $content, 'wp:checkflow/step' ) ) {
+			return 'step';
+		}
+		if ( has_shortcode( $content, 'woocommerce_checkout' ) || false !== strpos( $content, 'woocommerce_checkout' ) || false !== strpos( $content, 'woocommerce/checkout' ) ) {
+			return 'checkout';
+		}
+		return 'none';
+	}
+
+	/**
+	 * Whether a page can render a step of this type.
+	 *
+	 * A checkout step also accepts a page that contains the WooCommerce
+	 * checkout form. Every other step needs [checkflow_step] or the Checkflow
+	 * step block.
+	 *
+	 * @param int    $page_id   Page id.
+	 * @param string $step_type Step type.
+	 * @return bool
+	 */
+	public static function page_renders_step( $page_id, $step_type = '' ) {
+		$mode = self::page_render_mode( $page_id );
+		if ( 'step' === $mode ) {
+			return true;
+		}
+		return 'checkout' === (string) $step_type && 'checkout' === $mode;
+	}
+
+	/**
 	 * Page that designs this step for a variant.
 	 *
 	 * A variant can pick its own builder page. The step page stays the
@@ -340,14 +416,14 @@ class Checkflow_Step {
 	}
 
 	/**
-	 * Whether a published page is the step page or a variant's page.
+	 * Whether a page designs the step page or one of its variants for this request.
 	 *
 	 * @param int $page_id Page id.
 	 * @return bool
 	 */
 	public function uses_page( $page_id ) {
 		$page_id = (int) $page_id;
-		if ( $page_id <= 0 || ! self::page_is_published( $page_id ) ) {
+		if ( $page_id <= 0 || ! self::page_is_available( $page_id ) ) {
 			return false;
 		}
 		if ( $this->page_id && (int) $this->page_id === $page_id ) {
@@ -357,14 +433,14 @@ class Checkflow_Step {
 	}
 
 	/**
-	 * Whether any configured variant picks a published page as its design.
+	 * Whether any configured variant picks a page usable on this request.
 	 *
 	 * @param int $page_id Page id.
 	 * @return bool
 	 */
 	public function variant_uses_page( $page_id ) {
 		$page_id = (int) $page_id;
-		if ( $page_id <= 0 || ! self::page_is_published( $page_id ) ) {
+		if ( $page_id <= 0 || ! self::page_is_available( $page_id ) ) {
 			return false;
 		}
 		foreach ( $this->variants as $variant ) {

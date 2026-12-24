@@ -21,6 +21,9 @@ class Checkflow_Admin {
 	/** @var array<string,array> Condition sources grouped for the picker. */
 	protected static $source_catalogue = array();
 
+	/** @var array|null Cached pages and builder URLs for one editor render. */
+	protected static $page_options = null;
+
 	/**
 	 * Register hooks.
 	 *
@@ -41,6 +44,7 @@ class Checkflow_Admin {
 		add_action( 'wp_ajax_checkflow_test_rule', array( __CLASS__, 'test_rule' ) );
 		add_action( 'wp_ajax_checkflow_ai_copy', array( __CLASS__, 'ai_copy' ) );
 		add_action( 'wp_ajax_checkflow_create_page', array( __CLASS__, 'create_page' ) );
+		add_action( 'wp_ajax_checkflow_publish_page', array( __CLASS__, 'publish_page' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
 	}
 
@@ -89,6 +93,7 @@ class Checkflow_Admin {
 				'testRuleNonce' => wp_create_nonce( 'checkflow_test_rule' ),
 				'aiNonce'       => wp_create_nonce( 'checkflow_ai_copy' ),
 				'createPageNonce' => wp_create_nonce( 'checkflow_create_page' ),
+				'publishPageNonce' => wp_create_nonce( 'checkflow_publish_page' ),
 				'i18n'          => array(
 					'ruleMatch'      => __( 'These rules match the current request.', 'checkflow' ),
 					'ruleMiss'       => __( 'These rules do not match the current request.', 'checkflow' ),
@@ -101,6 +106,13 @@ class Checkflow_Admin {
 					'pageCreated'    => __( 'Draft page created and selected. Save the funnel.', 'checkflow' ),
 					'pageFailed'     => __( 'Could not create the draft page.', 'checkflow' ),
 					'pageUntitled'   => __( 'Draft page', 'checkflow' ),
+					'pagePublishing' => __( 'Publishing page…', 'checkflow' ),
+					'pagePublished'  => __( 'Page published. Visitors can see it now.', 'checkflow' ),
+					'pagePublishFailed' => __( 'Could not publish the page.', 'checkflow' ),
+					'pageStateDraft' => __( 'Draft', 'checkflow' ),
+					'pageStatePublished' => __( 'Published', 'checkflow' ),
+					'pageMissingStep' => __( 'This page does not contain [checkflow_step], so the step will not render on it.', 'checkflow' ),
+					'pageMissingCheckout' => __( 'This page contains neither [checkflow_step] nor the WooCommerce checkout form, so the step will not render on it.', 'checkflow' ),
 					'ruleEmpty'      => __( 'Add a rule first.', 'checkflow' ),
 					'ruleTesting'    => __( 'Testing…', 'checkflow' ),
 					'ruleFailed'     => __( 'Could not test these rules.', 'checkflow' ),
@@ -232,7 +244,9 @@ class Checkflow_Admin {
 	 * Create a draft page that renders the step and return its builder URL.
 	 *
 	 * The editor calls this so a merchant can make a builder page, open it in
-	 * the builder and keep their unsaved funnel changes on screen.
+	 * the builder and keep their unsaved funnel changes on screen. A variant
+	 * copies its selected page, or the step page when none is selected, so the
+	 * new draft starts from that design instead of a blank page.
 	 *
 	 * @return void
 	 */
@@ -253,28 +267,130 @@ class Checkflow_Admin {
 			__( '%s — step page', 'checkflow' ),
 			$title
 		);
-		$content = (string) apply_filters( 'checkflow_new_step_page_content', '[checkflow_step]' );
-		$page_id = wp_insert_post(
-			array(
-				'post_type'    => 'page',
-				'post_status'  => 'draft',
-				'post_title'   => $title,
-				'post_content' => $content,
-				'post_author'  => get_current_user_id(),
-			),
-			true
-		);
+		$source_id = 0;
+		foreach ( array( 'source_id', 'source_page_id', 'from_page_id', 'copy_from' ) as $source_key ) {
+			if ( isset( $_POST[ $source_key ] ) ) {
+				$source_id = absint( wp_unslash( $_POST[ $source_key ] ) );
+				break;
+			}
+		}
+		$page_id = self::insert_step_page( $title, $source_id );
 		if ( is_wp_error( $page_id ) || ! $page_id ) {
 			wp_send_json_error( array( 'message' => __( 'The draft page could not be created.', 'checkflow' ) ), 500 );
 		}
-		// Keep the builder URL for this page after a reload.
-		update_post_meta( $page_id, '_checkflow_builder_page', 1 );
 
 		wp_send_json_success(
 			array(
 				'id'      => (int) $page_id,
 				'title'   => get_the_title( $page_id ),
 				'editUrl' => self::builder_url( (int) $page_id, true ),
+				'state'   => 'draft',
+				'render'  => Checkflow_Step::page_render_mode( (int) $page_id ),
+			)
+		);
+	}
+
+	/**
+	 * Insert a draft step page, optionally copied from an existing page design.
+	 *
+	 * @param string $title     New page title.
+	 * @param int    $source_id Existing page to copy, or 0 for a blank step page.
+	 * @return int|WP_Error Page id or error.
+	 */
+	protected static function insert_step_page( $title, $source_id = 0 ) {
+		$source_id = (int) $source_id;
+		$source    = $source_id > 0 ? get_post( $source_id ) : null;
+		if ( ! $source || 'page' !== $source->post_type || 'trash' === $source->post_status ) {
+			$source    = null;
+			$source_id = 0;
+		}
+		$content = $source ? (string) $source->post_content : (string) apply_filters( 'checkflow_new_step_page_content', '[checkflow_step]' );
+		$excerpt = $source ? (string) $source->post_excerpt : '';
+		$page_id = wp_insert_post(
+			wp_slash(
+				array(
+					'post_type'    => 'page',
+					'post_status'  => 'draft',
+					'post_title'   => $title,
+					'post_content' => $content,
+					'post_excerpt' => $excerpt,
+					'post_author'  => get_current_user_id(),
+				)
+			),
+			true
+		);
+		if ( is_wp_error( $page_id ) || ! $page_id ) {
+			return $page_id;
+		}
+		if ( $source ) {
+			self::copy_page_design_meta( $source_id, (int) $page_id );
+		}
+		// Keep the builder URL for this page after a reload.
+		update_post_meta( (int) $page_id, '_checkflow_builder_page', 1 );
+		return (int) $page_id;
+	}
+
+	/**
+	 * Copy builder and page metadata from a source page to a new draft.
+	 *
+	 * @param int $source_id Source page id.
+	 * @param int $target_id New draft page id.
+	 * @return void
+	 */
+	protected static function copy_page_design_meta( $source_id, $target_id ) {
+		$skip = array( '_edit_lock', '_edit_last', '_wp_old_slug', '_wp_old_date', '_wp_trash_meta_status', '_wp_trash_meta_time', '_checkflow_builder_page', '_elementor_element_cache' );
+		$meta = get_post_meta( (int) $source_id );
+		if ( ! is_array( $meta ) ) {
+			return;
+		}
+		foreach ( $meta as $key => $values ) {
+			if ( in_array( $key, $skip, true ) ) {
+				continue;
+			}
+			foreach ( (array) $values as $value ) {
+				add_post_meta( (int) $target_id, $key, wp_slash( $value ) );
+			}
+		}
+	}
+
+	/**
+	 * Publish a builder page selected in the editor.
+	 *
+	 * @return void
+	 */
+	public static function publish_page() {
+		if ( ! current_user_can( 'manage_woocommerce' ) ) {
+			wp_send_json_error( array( 'message' => __( 'You are not allowed to publish pages.', 'checkflow' ) ), 403 );
+		}
+		if ( ! check_ajax_referer( 'checkflow_publish_page', 'nonce', false ) ) {
+			wp_send_json_error( array( 'message' => __( 'This page has expired. Reload the editor and try again.', 'checkflow' ) ), 403 );
+		}
+		$page_id = isset( $_POST['page_id'] ) ? absint( wp_unslash( $_POST['page_id'] ) ) : 0;
+		$page    = $page_id ? get_post( $page_id ) : null;
+		if ( ! $page || 'page' !== $page->post_type || 'trash' === $page->post_status ) {
+			wp_send_json_error( array( 'message' => __( 'The page could not be found.', 'checkflow' ) ), 404 );
+		}
+		if ( ! current_user_can( 'publish_pages' ) || ! current_user_can( 'edit_post', $page_id ) ) {
+			wp_send_json_error( array( 'message' => __( 'You are not allowed to publish this page.', 'checkflow' ) ), 403 );
+		}
+		if ( 'publish' !== $page->post_status ) {
+			$updated = wp_update_post(
+				array(
+					'ID'          => $page_id,
+					'post_status' => 'publish',
+				),
+				true
+			);
+			if ( is_wp_error( $updated ) || ! $updated ) {
+				wp_send_json_error( array( 'message' => __( 'The page could not be published.', 'checkflow' ) ), 500 );
+			}
+		}
+		wp_send_json_success(
+			array(
+				'id'      => (int) $page_id,
+				'state'   => 'published',
+				'label'   => __( 'Published', 'checkflow' ),
+				'message' => __( 'Page published. Visitors can see it now.', 'checkflow' ),
 			)
 		);
 	}
@@ -308,7 +424,67 @@ class Checkflow_Admin {
 		if ( '' === $url ) {
 			$url = admin_url( 'post.php?post=' . $page_id . '&action=edit' );
 		}
-		return (string) apply_filters( 'checkflow_page_builder_url', $url, $page_id );
+		return (string) esc_url_raw( apply_filters( 'checkflow_page_builder_url', $url, $page_id ) );
+	}
+
+	/**
+	 * Warning shown when a selected builder page cannot render the step.
+	 *
+	 * @param int                 $page_id Page id.
+	 * @param Checkflow_Step|null $step    Step.
+	 * @return string Empty when the page can render the step.
+	 */
+	protected static function page_render_warning( $page_id, $step = null ) {
+		$page_id = (int) $page_id;
+		$page    = $page_id > 0 ? get_post( $page_id ) : null;
+		if ( ! $page || 'page' !== $page->post_type || 'trash' === $page->post_status ) {
+			return '';
+		}
+		$type = $step ? (string) $step->type : '';
+		if ( Checkflow_Step::page_renders_step( $page_id, $type ) ) {
+			return '';
+		}
+		if ( 'checkout' === $type ) {
+			return __( 'This page contains neither [checkflow_step] nor the WooCommerce checkout form, so the step will not render on it.', 'checkflow' );
+		}
+		return __( 'This page does not contain [checkflow_step], so the step will not render on it.', 'checkflow' );
+	}
+
+	/**
+	 * Page options shared by every step and variant selector in an editor render.
+	 *
+	 * @return array<int,array{id:int,title:string,url:string,state:string,render:string}>
+	 */
+	protected static function editor_page_options() {
+		if ( null !== self::$page_options ) {
+			return self::$page_options;
+		}
+		self::$page_options = array();
+		$pages = get_pages(
+			array(
+				'post_status'  => array( 'publish', 'draft', 'pending', 'private' ),
+				'hierarchical' => true,
+				'sort_column'  => 'post_title',
+				'sort_order'   => 'ASC',
+			)
+		);
+		foreach ( (array) $pages as $page ) {
+			if ( ! $page instanceof WP_Post ) {
+				continue;
+			}
+			self::$page_options[] = array(
+				'id'    => (int) $page->ID,
+				'title' => '' !== (string) $page->post_title ? (string) $page->post_title : sprintf(
+					/* translators: %d page id */
+					__( '(no title) #%d', 'checkflow' ),
+					(int) $page->ID
+				),
+				'url'    => self::builder_url( (int) $page->ID ),
+				'state'  => 'publish' === $page->post_status ? 'published' : 'draft',
+				'render' => Checkflow_Step::page_render_mode( (int) $page->ID ),
+			);
+		}
+		return self::$page_options;
 	}
 
 	/**
@@ -320,27 +496,11 @@ class Checkflow_Admin {
 	 * @return string
 	 */
 	protected static function page_select( $name, $selected, $none_label ) {
-		$pages = get_pages(
-			array(
-				'post_status'  => array( 'publish', 'draft', 'pending', 'private' ),
-				'hierarchical' => true,
-				'sort_column'  => 'post_title',
-				'sort_order'   => 'ASC',
-			)
-		);
 		$selected = (int) $selected;
 		$html     = '<select name="' . esc_attr( $name ) . '" class="checkflow-page-select" data-builder-page-select>';
-		$html    .= '<option value="0" data-builder-url="">' . esc_html( $none_label ) . '</option>';
-		foreach ( (array) $pages as $page ) {
-			if ( ! $page instanceof WP_Post ) {
-				continue;
-			}
-			$title = '' !== (string) $page->post_title ? (string) $page->post_title : sprintf(
-				/* translators: %d page id */
-				__( '(no title) #%d', 'checkflow' ),
-				(int) $page->ID
-			);
-			$html .= '<option value="' . esc_attr( (string) $page->ID ) . '" data-builder-url="' . esc_url( self::builder_url( (int) $page->ID ) ) . '"' . selected( $selected, (int) $page->ID, false ) . '>' . esc_html( $title ) . '</option>';
+		$html    .= '<option value="0" data-builder-url="" data-builder-state="" data-builder-render="">' . esc_html( $none_label ) . '</option>';
+		foreach ( self::editor_page_options() as $page ) {
+			$html .= '<option value="' . esc_attr( (string) $page['id'] ) . '" data-builder-url="' . esc_url( $page['url'] ) . '" data-builder-state="' . esc_attr( $page['state'] ) . '" data-builder-render="' . esc_attr( $page['render'] ) . '"' . selected( $selected, $page['id'], false ) . '>' . esc_html( $page['title'] ) . '</option>';
 		}
 		$html .= '</select>';
 		return $html;
@@ -810,6 +970,7 @@ class Checkflow_Admin {
 		self::$editor_steps     = $steps;
 		self::$editor_funnel    = $funnel;
 		self::$source_catalogue = self::build_source_catalogue( $steps );
+		self::$page_options     = null;
 
 		$entry = $funnel ? (string) $funnel->setting( 'entry_step', '' ) : '';
 		$start       = $funnel ? $funnel->entry_step() : null;
@@ -1687,8 +1848,9 @@ class Checkflow_Admin {
 						</select>
 					</label>
 					<?php
-					$page_id     = $step ? (int) $step->page_id : 0;
-					$builder_url = $page_id ? self::builder_url( $page_id ) : '';
+					$page_id      = $step ? (int) $step->page_id : 0;
+					$builder_url  = $page_id ? self::builder_url( $page_id ) : '';
+					$page_warning = self::page_render_warning( $page_id, $step );
 					?>
 					<div class="checkflow-page-field">
 						<label><?php esc_html_e( 'Page (any builder, optional)', 'checkflow' ); ?>
@@ -1699,6 +1861,7 @@ class Checkflow_Admin {
 							<button type="button" class="button button-small checkflow-create-page" data-create-page><?php esc_html_e( 'Create draft page', 'checkflow' ); ?></button>
 							<span class="checkflow-page-status" data-page-status aria-live="polite"></span>
 						</div>
+						<p class="checkflow-page-warning" data-page-warning<?php echo '' === $page_warning ? ' hidden' : ''; ?>><?php echo esc_html( $page_warning ); ?></p>
 						<p class="description"><?php esc_html_e( 'Create a draft page with [checkflow_step], or open the selected page in your builder.', 'checkflow' ); ?></p>
 					</div>
 				</div>
@@ -2430,6 +2593,9 @@ class Checkflow_Admin {
 		$weight              = $variant ? (int) $variant->weight : 50;
 		$preview             = ( $variant && $variant->id && $step ) ? Checkflow_Variants::preview_url( $step, $variant ) : '';
 		$variant_builder_url = $variant_page ? self::builder_url( $variant_page ) : '';
+		$variant_page_status = $variant_page ? get_post_status( $variant_page ) : false;
+		$variant_page_state  = ( $variant_page_status && 'trash' !== $variant_page_status ) ? ( 'publish' === $variant_page_status ? 'published' : 'draft' ) : '';
+		$variant_page_warning = self::page_render_warning( $variant_page, $step );
 		ob_start();
 		?>
 		<div class="checkflow-variant">
@@ -2456,11 +2622,14 @@ class Checkflow_Admin {
 					<?php echo self::page_select( 'steps[' . $i . '][variants][{{v}}][page_id]', $variant_page, __( '— Same page as the step —', 'checkflow' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 				</label>
 				<div class="checkflow-page-actions">
+					<span class="checkflow-page-state<?php echo '' !== $variant_page_state ? ' checkflow-page-state--' . esc_attr( $variant_page_state ) : ''; ?>" data-page-state<?php echo '' === $variant_page_state ? ' hidden' : ''; ?>><?php echo esc_html( 'published' === $variant_page_state ? __( 'Published', 'checkflow' ) : ( 'draft' === $variant_page_state ? __( 'Draft', 'checkflow' ) : '' ) ); ?></span>
 					<a class="button button-small checkflow-open-builder" href="<?php echo esc_url( $variant_builder_url ? $variant_builder_url : '#' ); ?>" target="_blank" rel="noopener" data-open-builder<?php echo '' === $variant_builder_url ? ' hidden' : ''; ?>><?php esc_html_e( 'Open in builder', 'checkflow' ); ?></a>
 					<button type="button" class="button button-small checkflow-create-page" data-create-page><?php esc_html_e( 'Create draft page', 'checkflow' ); ?></button>
+					<button type="button" class="button button-small checkflow-publish-page" data-publish-page<?php echo 'draft' === $variant_page_state ? '' : ' hidden'; ?>><?php esc_html_e( 'Publish page', 'checkflow' ); ?></button>
 					<span class="checkflow-page-status" data-page-status aria-live="polite"></span>
 				</div>
-				<p class="description"><?php esc_html_e( 'Pick a page built with any builder to use as this variant’s design. Leave empty to use the step’s page or the Checkflow layout.', 'checkflow' ); ?></p>
+				<p class="checkflow-page-warning" data-page-warning<?php echo '' === $variant_page_warning ? ' hidden' : ''; ?>><?php echo esc_html( $variant_page_warning ); ?></p>
+				<p class="description"><?php esc_html_e( 'Pick a page built with any builder to use as this variant’s design. Create draft page copies the selected page, or the step page when this field is empty. Leave empty to use the step’s page or the Checkflow layout.', 'checkflow' ); ?></p>
 			</div>
 			<label class="checkflow-textarea checkflow-variant__body"><?php esc_html_e( 'Variant content override (HTML or shortcodes)', 'checkflow' ); ?>
 				<textarea name="steps[<?php echo esc_attr( (string) $i ); ?>][variants][{{v}}][body]" rows="2" placeholder="<?php esc_attr_e( 'Leave empty to inherit the step content.', 'checkflow' ); ?>"><?php echo esc_textarea( $body ); ?></textarea>
@@ -4925,9 +5094,7 @@ class Checkflow_Admin {
 		$clean['defaults']      = $defaults;
 		$clean['conditional']   = $conditional;
 		$clean['smart_country'] = ! empty( $in['smart_country'] ) ? 1 : 0;
-		if ( empty( $clean['custom'] ) || ! is_array( $clean['custom'] ) ) {
-			$clean['custom'] = array();
-		}
+		$clean['custom']        = array_values( array_merge( $json_customs, $custom_rows ) );
 
 		return $clean;
 	}
@@ -5161,7 +5328,7 @@ class Checkflow_Admin {
 			$type           = isset( $item['type'] ) ? sanitize_key( $item['type'] ) : 'text';
 			$type           = in_array( $type, Checkflow_Forms::TYPES, true ) ? $type : 'text';
 			$seen[ $name ]  = true;
-			$fields[]       = array(
+			$field          = array(
 				'name'        => $name,
 				'label'       => isset( $item['label'] ) ? sanitize_text_field( $item['label'] ) : '',
 				'type'        => $type,
