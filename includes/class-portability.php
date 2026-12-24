@@ -141,6 +141,16 @@ class Checkflow_Portability {
 				if ( $segment_map ) {
 					Checkflow_Segments::repoint( $variant_settings, $segment_map );
 				}
+				// A variant page is kept only when it exists in this store;
+				// otherwise the variant falls back to the step page.
+				if ( isset( $variant_settings['page_id'] ) ) {
+					$variant_page = (int) $variant_settings['page_id'];
+					if ( $variant_page > 0 && get_post( $variant_page ) ) {
+						$variant_settings['page_id'] = $variant_page;
+					} else {
+						unset( $variant_settings['page_id'] );
+					}
+				}
 				$variants[] = array(
 					'label'    => isset( $variant['label'] ) ? sanitize_text_field( $variant['label'] ) : '',
 					'weight'   => isset( $variant['weight'] ) ? (int) $variant['weight'] : 100,

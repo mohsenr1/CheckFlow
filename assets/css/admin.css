@@ -779,6 +779,19 @@
 	min-height: 54px;
 }
 
+.checkflow-variant .checkflow-page-field {
+	margin-top: 12px;
+}
+
+.checkflow-variant .checkflow-page-field > label {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	font-size: 12px;
+	font-weight: 600;
+	color: #344054;
+}
+
 .checkflow-details--small {
 	border-top-style: solid;
 	border-top-color: #f0f0f1;
@@ -1905,6 +1918,32 @@
 	width: 100%;
 	border-radius: 6px;
 	border-color: #d0d5dd;
+}
+
+.checkflow-page-field {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.checkflow-page-actions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.checkflow-page-actions [hidden] {
+	display: none;
+}
+
+.checkflow-page-status {
+	font-size: 12px;
+	color: #475467;
+}
+
+.checkflow-page-field .description {
+	margin: 0;
 }
 
 .checkflow-step__primary > .description {

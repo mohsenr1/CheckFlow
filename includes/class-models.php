@@ -93,14 +93,23 @@ class Checkflow_Funnel {
 	}
 
 	/**
-	 * Step assigned to a WordPress page.
+	 * Step assigned to a WordPress page, directly or through a variant page.
+	 *
+	 * Step pages are checked before variant pages, so a step page keeps the
+	 * primary mapping when two steps share a page.
 	 *
 	 * @param int $page_id Page id.
 	 * @return Checkflow_Step|null
 	 */
 	public function step_for_page( $page_id ) {
+		$page_id = (int) $page_id;
 		foreach ( $this->steps as $step ) {
-			if ( $step->page_id && (int) $step->page_id === (int) $page_id ) {
+			if ( $step->page_id && (int) $step->page_id === $page_id ) {
+				return $step;
+			}
+		}
+		foreach ( $this->steps as $step ) {
+			if ( $step->variant_uses_page( $page_id ) ) {
 				return $step;
 			}
 		}
@@ -292,12 +301,87 @@ class Checkflow_Step {
 	}
 
 	/**
+	 * Whether a page exists and is published.
+	 *
+	 * A draft, pending or private page is not a live design. A step or variant
+	 * that points at one falls back to Checkflow rendering or the step page
+	 * until the page is published.
+	 *
+	 * @param int $page_id Page id.
+	 * @return bool
+	 */
+	public static function page_is_published( $page_id ) {
+		$page_id = (int) $page_id;
+		if ( $page_id <= 0 ) {
+			return false;
+		}
+		$page = get_post( $page_id );
+		return $page && 'publish' === $page->post_status;
+	}
+
+	/**
+	 * Page that designs this step for a variant.
+	 *
+	 * A variant can pick its own builder page. The step page stays the
+	 * fallback when the variant has no page, its page was deleted, or its page
+	 * is not published yet.
+	 *
+	 * @param Checkflow_Variant|null $variant Variant.
+	 * @return int Page id, or 0 when the plugin renders the step.
+	 */
+	public function page_id_for( $variant = null ) {
+		if ( $variant && ! empty( $variant->settings['page_id'] ) ) {
+			$page_id = (int) $variant->settings['page_id'];
+			if ( self::page_is_published( $page_id ) ) {
+				return $page_id;
+			}
+		}
+		return self::page_is_published( $this->page_id ) ? (int) $this->page_id : 0;
+	}
+
+	/**
+	 * Whether a published page is the step page or a variant's page.
+	 *
+	 * @param int $page_id Page id.
+	 * @return bool
+	 */
+	public function uses_page( $page_id ) {
+		$page_id = (int) $page_id;
+		if ( $page_id <= 0 || ! self::page_is_published( $page_id ) ) {
+			return false;
+		}
+		if ( $this->page_id && (int) $this->page_id === $page_id ) {
+			return true;
+		}
+		return $this->variant_uses_page( $page_id );
+	}
+
+	/**
+	 * Whether any configured variant picks a published page as its design.
+	 *
+	 * @param int $page_id Page id.
+	 * @return bool
+	 */
+	public function variant_uses_page( $page_id ) {
+		$page_id = (int) $page_id;
+		if ( $page_id <= 0 || ! self::page_is_published( $page_id ) ) {
+			return false;
+		}
+		foreach ( $this->variants as $variant ) {
+			if ( ! empty( $variant->settings['page_id'] ) && (int) $variant->settings['page_id'] === $page_id ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Whether the step is rendered by the plugin instead of a page.
 	 *
 	 * @return bool
 	 */
 	public function is_virtual() {
-		return ! $this->page_id || ! get_post( $this->page_id );
+		return ! self::page_is_published( $this->page_id );
 	}
 
 	/**

@@ -3549,6 +3549,101 @@ cf_test_assert( 'a checkout step offers the email policy', false !== strpos( $cf
 cf_test_assert( 'a checkout step shows the checkout pill', false !== strpos( $cf_checkout_html, 'WooCommerce checkout unchanged' ), substr( $cf_checkout_html, 0, 300 ) );
 cf_test_assert( 'a checkout step alone shows the checkout card and no cart switch', false !== strpos( $cf_checkout_html, 'WooCommerce checkout' ) && false !== strpos( $cf_checkout_html, 'checkflow-takeoverstate' ) && false === strpos( $cf_checkout_html, 'settings[override_cart]' ), substr( $cf_checkout_html, 0, 300 ) );
 
+// The step page selector lists draft pages, carries the builder URL and offers
+// the create-draft-page action.
+$cf_editor_page_id = wp_insert_post(
+	array(
+		'post_type'    => 'page',
+		'post_status'  => 'draft',
+		'post_title'   => 'Harness builder draft ' . wp_rand( 100, 999 ),
+		'post_content' => '[checkflow_step]',
+	)
+);
+if ( $cf_editor_page_id && ! is_wp_error( $cf_editor_page_id ) ) {
+	$cf_editor_variant_page_id = wp_insert_post(
+		array(
+			'post_type'    => 'page',
+			'post_status'  => 'draft',
+			'post_title'   => 'Harness variant builder draft ' . wp_rand( 100, 999 ),
+			'post_content' => '[checkflow_step]',
+		)
+	);
+	$cf_editor_builder_funnel = Checkflow_Repository::save(
+		array(
+			'name'     => 'Builder page funnel',
+			'slug'     => 'builder-page-' . wp_rand( 1000, 9999 ),
+			'status'   => 'draft',
+			'settings' => array(),
+		)
+	);
+	Checkflow_Repository::save_steps(
+		$cf_editor_builder_funnel,
+		array(
+			array(
+				'key'      => 'landing',
+				'type'     => 'landing',
+				'title'    => 'Landing page',
+				'page_id'  => $cf_editor_page_id,
+				'settings' => array(),
+				'variants' => array(
+					array( 'label' => 'Variant page test', 'weight' => 100, 'settings' => array( 'page_id' => $cf_editor_variant_page_id ) ),
+				),
+			),
+		)
+	);
+	$cf_builder_html  = $cf_render_editor( $cf_editor_builder_funnel );
+	$cf_builder_title = get_the_title( $cf_editor_page_id );
+	cf_test_assert(
+		'the step page selector lists a draft page and its builder URL',
+		false !== strpos( $cf_builder_html, 'data-builder-page-select' )
+		&& false !== strpos( $cf_builder_html, $cf_builder_title )
+		&& false !== strpos( $cf_builder_html, 'data-builder-url="' )
+	);
+	cf_test_assert(
+		'the step offers Open in builder and Create draft page actions',
+		false !== strpos( $cf_builder_html, 'Open in builder' )
+		&& false !== strpos( $cf_builder_html, 'Create draft page' )
+		&& false !== strpos( $cf_builder_html, 'data-open-builder' )
+		&& false !== strpos( $cf_builder_html, 'data-create-page' )
+	);
+	$cf_variant_selector_at = strpos( $cf_builder_html, 'name="steps[0][variants][0][page_id]"' );
+	$cf_variant_selector    = false !== $cf_variant_selector_at ? substr( $cf_builder_html, $cf_variant_selector_at, 20000 ) : '';
+	$cf_variant_title       = $cf_editor_variant_page_id && ! is_wp_error( $cf_editor_variant_page_id ) ? get_the_title( $cf_editor_variant_page_id ) : '';
+	cf_test_assert(
+		'the variant page selector lists drafts, carries the builder URL and offers builder actions',
+		'' !== $cf_variant_selector
+		&& false !== strpos( $cf_variant_selector, 'data-builder-page-select' )
+		&& false !== strpos( $cf_variant_selector, 'data-builder-url="' )
+		&& '' !== $cf_variant_title && false !== strpos( $cf_variant_selector, $cf_variant_title )
+		&& false !== strpos( $cf_variant_selector, 'Open in builder' )
+		&& false !== strpos( $cf_variant_selector, 'Create draft page' )
+		&& false !== strpos( $cf_variant_selector, 'data-open-builder' )
+		&& false !== strpos( $cf_variant_selector, 'data-create-page' )
+	);
+	$cf_builder_method = new ReflectionMethod( 'Checkflow_Admin', 'builder_url' );
+	$cf_builder_method->setAccessible( true );
+	$cf_builder_filter = function ( $url, $page_id ) use ( $cf_editor_page_id ) {
+		return 'https://example.test/builder/' . (int) $page_id;
+	};
+	add_filter( 'checkflow_page_builder_url', $cf_builder_filter, 10, 2 );
+	$cf_builder_expected = 'https://example.test/builder/' . (int) $cf_editor_page_id;
+	cf_test_assert( 'the page builder URL filter changes the Open in builder link', $cf_builder_expected === $cf_builder_method->invoke( null, $cf_editor_page_id ) );
+	remove_filter( 'checkflow_page_builder_url', $cf_builder_filter, 10 );
+	update_post_meta( $cf_editor_page_id, '_checkflow_builder_page', 1 );
+	if ( class_exists( '\Elementor\Plugin' ) ) {
+		$cf_builder_reloaded = (string) $cf_builder_method->invoke( null, $cf_editor_page_id );
+		cf_test_assert( 'a Checkflow-created page keeps its Elementor URL after a reload', false !== strpos( $cf_builder_reloaded, 'action=elementor' ), $cf_builder_reloaded );
+	}
+	delete_post_meta( $cf_editor_page_id, '_checkflow_builder_page' );
+	Checkflow_Repository::delete( $cf_editor_builder_funnel );
+	wp_delete_post( $cf_editor_page_id, true );
+	if ( $cf_editor_variant_page_id && ! is_wp_error( $cf_editor_variant_page_id ) ) {
+		wp_delete_post( $cf_editor_variant_page_id, true );
+	}
+} else {
+	cf_test_assert( 'a draft page could be created for the editor page actions', false, 'wp_insert_post failed' );
+}
+
 $cf_both_funnel_id = Checkflow_Repository::save(
 	array(
 		'name'     => 'Cart and checkout funnel',
@@ -4529,6 +4624,57 @@ if ( $cf_res_page && ! is_wp_error( $cf_res_page ) ) {
 	Checkflow_Resolver::resolve();
 	cf_test_assert( 'the resolver finds a step by page id', Checkflow_Resolver::step() && 'onpage' === Checkflow_Resolver::step()->key && Checkflow_Resolver::funnel() && (int) Checkflow_Resolver::funnel()->id === $cf_res_id, get_queried_object_id() . '' );
 	$GLOBALS['wp_query'] = $cf_old_query;
+
+	// A variant page maps to the step, and the step page is its fallback.
+	$cf_var_page = wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'Harness variant resolver page ' . wp_rand( 100, 999 ) ) );
+	if ( $cf_var_page && ! is_wp_error( $cf_var_page ) ) {
+		Checkflow_Repository::save_steps( $cf_res_id, array(
+			array(
+				'key'      => 'onpage',
+				'type'     => 'custom',
+				'title'    => 'On page',
+				'page_id'  => $cf_res_page,
+				'settings' => array(),
+				'variants' => array(
+					array( 'label' => 'Step page (control)', 'weight' => 50, 'settings' => array() ),
+					array( 'label' => 'Variant page', 'weight' => 50, 'settings' => array( 'page_id' => $cf_var_page ) ),
+				),
+			),
+		) );
+		$cf_var_step = Checkflow_Repository::step_for_page( $cf_var_page );
+		cf_test_assert( 'a variant page resolves to its step', $cf_var_step && 'onpage' === $cf_var_step->key && (int) $cf_var_step->id > 0 );
+		$GLOBALS['wp_query'] = new WP_Query( array( 'page_id' => $cf_var_page ) );
+		$cf_reset_resolver();
+		Checkflow_Resolver::resolve();
+		cf_test_assert( 'a singular variant page resolves its step', Checkflow_Resolver::step() && 'onpage' === Checkflow_Resolver::step()->key && Checkflow_Resolver::funnel() && (int) Checkflow_Resolver::funnel()->id === $cf_res_id );
+		$GLOBALS['wp_query'] = $cf_old_query;
+		$cf_var_model = null;
+		$cf_var_other = null;
+		if ( $cf_var_step ) {
+			foreach ( $cf_var_step->variants() as $cf_res_candidate ) {
+				if ( 'Variant page' === $cf_res_candidate->label ) {
+					$cf_var_model = $cf_res_candidate;
+				} elseif ( 'Step page (control)' === $cf_res_candidate->label ) {
+					$cf_var_other = $cf_res_candidate;
+				}
+			}
+		}
+		cf_test_assert(
+			'a variant page is its variant design and the step page is the fallback',
+			$cf_var_step && $cf_var_model && $cf_var_other
+			&& (int) $cf_var_page === $cf_var_step->page_id_for( $cf_var_model )
+			&& (int) $cf_res_page === $cf_var_step->page_id_for( $cf_var_other )
+			&& (int) $cf_res_page === $cf_var_step->page_id_for( null )
+		);
+		wp_delete_post( $cf_var_page, true );
+		cf_test_assert(
+			'a deleted variant page falls back to the step page and stops mapping',
+			$cf_var_step && $cf_var_model && (int) $cf_res_page === $cf_var_step->page_id_for( $cf_var_model )
+			&& null === Checkflow_Repository::step_for_page( $cf_var_page )
+		);
+	} else {
+		cf_test_assert( 'a variant test page could be created for the resolver lookup', false, 'wp_insert_post failed' );
+	}
 	wp_delete_post( $cf_res_page, true );
 } else {
 	cf_test_assert( 'a test page could be created for the resolver page lookup', false, 'wp_insert_post failed' );
@@ -4556,6 +4702,124 @@ unset( $_GET['cf_preview'] );
 set_query_var( 'cf_funnel', '' );
 set_query_var( 'cf_step', '' );
 Checkflow_Repository::delete( $cf_draft_id );
+
+// Step page lookup wins over a variant page, and an unassigned page takes
+// only the two direct queries without loading every active funnel.
+$cf_lookup_page = wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'Harness lookup page ' . wp_rand( 100, 999 ) ) );
+if ( $cf_lookup_page && ! is_wp_error( $cf_lookup_page ) ) {
+	$cf_lookup_a = Checkflow_Repository::save( array( 'name' => 'Harness lookup step page', 'slug' => 'harness-lookup-a-' . wp_rand( 1000, 9999 ), 'status' => 'active', 'priority' => 20, 'settings' => array() ) );
+	$cf_lookup_b = Checkflow_Repository::save( array( 'name' => 'Harness lookup variant page', 'slug' => 'harness-lookup-b-' . wp_rand( 1000, 9999 ), 'status' => 'active', 'priority' => 5, 'settings' => array() ) );
+	Checkflow_Repository::save_steps( $cf_lookup_a, array( array( 'key' => 'step-page', 'type' => 'custom', 'title' => 'Step page', 'page_id' => $cf_lookup_page, 'settings' => array(), 'variants' => array() ) ) );
+	Checkflow_Repository::save_steps(
+		$cf_lookup_b,
+		array(
+			array(
+				'key'      => 'variant-page',
+				'type'     => 'custom',
+				'title'    => 'Variant page',
+				'page_id'  => 0,
+				'settings' => array(),
+				'variants' => array(
+					array( 'label' => 'Control', 'weight' => 50, 'settings' => array() ),
+					array( 'label' => 'Page', 'weight' => 50, 'settings' => array( 'page_id' => $cf_lookup_page ) ),
+				),
+			),
+		)
+	);
+	$cf_lookup_found = Checkflow_Repository::step_for_page( $cf_lookup_page );
+	cf_test_assert( 'a step page wins over a variant page even from a lower-priority funnel', $cf_lookup_found && 'step-page' === $cf_lookup_found->key && (int) $cf_lookup_found->funnel_id === (int) $cf_lookup_a );
+	global $wpdb;
+	$cf_lookup_before = (int) $wpdb->num_queries;
+	$cf_lookup_none   = Checkflow_Repository::step_for_page( 999999999 );
+	$cf_lookup_queries = (int) $wpdb->num_queries - $cf_lookup_before;
+	cf_test_assert( 'an unassigned page lookup runs only the two direct queries', null === $cf_lookup_none && $cf_lookup_queries <= 2, 'queries=' . $cf_lookup_queries );
+	Checkflow_Repository::delete( $cf_lookup_a );
+	Checkflow_Repository::delete( $cf_lookup_b );
+	wp_delete_post( $cf_lookup_page, true );
+} else {
+	cf_test_assert( 'a page could be created for the lookup precedence test', false, 'wp_insert_post failed' );
+}
+
+// Draft pages are not live designs: a draft variant falls back to the step
+// page, and a draft step page falls back to Checkflow rendering until the
+// page is published.
+$cf_draft_step_page = wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'Harness draft fallback step ' . wp_rand( 100, 999 ) ) );
+$cf_draft_variant_page = wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'draft', 'post_title' => 'Harness draft fallback variant ' . wp_rand( 100, 999 ) ) );
+if ( $cf_draft_step_page && ! is_wp_error( $cf_draft_step_page ) && $cf_draft_variant_page && ! is_wp_error( $cf_draft_variant_page ) ) {
+	$cf_draft_funnel = Checkflow_Repository::save(
+		array(
+			'name'     => 'Harness draft fallback',
+			'slug'     => 'harness-draft-fallback-' . wp_rand( 1000, 9999 ),
+			'status'   => 'active',
+			'priority' => 20,
+			'settings' => array(),
+		)
+	);
+	Checkflow_Repository::save_steps(
+		$cf_draft_funnel,
+		array(
+			array(
+				'key'      => 'drafting',
+				'type'     => 'custom',
+				'title'    => 'Drafting',
+				'page_id'  => $cf_draft_step_page,
+				'settings' => array(),
+				'variants' => array(
+					array( 'label' => 'Control', 'weight' => 50, 'settings' => array() ),
+					array( 'label' => 'Draft page', 'weight' => 50, 'settings' => array( 'page_id' => $cf_draft_variant_page ) ),
+				),
+			),
+		)
+	);
+	$cf_draft_load = function () use ( $cf_draft_funnel ) {
+		Checkflow_Repository::flush_cache();
+		$step = Checkflow_Repository::get( $cf_draft_funnel )->step( 'drafting' );
+		$variant = null;
+		foreach ( $step->variants as $candidate ) {
+			if ( 'Draft page' === $candidate->label ) {
+				$variant = $candidate;
+			}
+		}
+		return array( $step, $variant );
+	};
+	list( $cf_draft_step, $cf_draft_variant ) = $cf_draft_load();
+	cf_test_assert(
+		'a draft variant page falls back to the published step page',
+		$cf_draft_variant && (int) $cf_draft_step_page === $cf_draft_step->page_id_for( $cf_draft_variant )
+		&& ! $cf_draft_step->variant_uses_page( $cf_draft_variant_page )
+		&& ! $cf_draft_step->is_virtual()
+		&& null === Checkflow_Repository::step_for_page( $cf_draft_variant_page )
+	);
+	wp_update_post( array( 'ID' => $cf_draft_variant_page, 'post_status' => 'publish' ) );
+	list( $cf_draft_step, $cf_draft_variant ) = $cf_draft_load();
+	cf_test_assert(
+		'a published variant page becomes the variant design',
+		$cf_draft_variant && (int) $cf_draft_variant_page === $cf_draft_step->page_id_for( $cf_draft_variant )
+		&& $cf_draft_step->variant_uses_page( $cf_draft_variant_page )
+	);
+	wp_update_post( array( 'ID' => $cf_draft_variant_page, 'post_status' => 'draft' ) );
+	wp_update_post( array( 'ID' => $cf_draft_step_page, 'post_status' => 'draft' ) );
+	list( $cf_draft_step, $cf_draft_variant ) = $cf_draft_load();
+	cf_test_assert(
+		'a draft step page falls back to Checkflow rendering until it is published',
+		$cf_draft_step->is_virtual() && 0 === $cf_draft_step->page_id_for( null )
+		&& 0 === $cf_draft_step->page_id_for( $cf_draft_variant )
+		&& ! $cf_draft_step->uses_page( $cf_draft_step_page )
+		&& ! $cf_draft_step->uses_page( $cf_draft_variant_page )
+	);
+	wp_update_post( array( 'ID' => $cf_draft_step_page, 'post_status' => 'publish' ) );
+	list( $cf_draft_step, $cf_draft_variant ) = $cf_draft_load();
+	cf_test_assert(
+		'a published step page is used again while a draft variant falls back to it',
+		! $cf_draft_step->is_virtual() && (int) $cf_draft_step_page === $cf_draft_step->page_id_for( $cf_draft_variant )
+		&& $cf_draft_step->uses_page( $cf_draft_step_page )
+	);
+	Checkflow_Repository::delete( $cf_draft_funnel );
+	wp_delete_post( $cf_draft_step_page, true );
+	wp_delete_post( $cf_draft_variant_page, true );
+} else {
+	cf_test_assert( 'pages could be created for the draft fallback test', false, 'wp_insert_post failed' );
+}
 
 // Native cart and checkout override lookup.
 $cf_ov_slug  = 'harness-res-ov-' . wp_rand( 10000, 99999 );

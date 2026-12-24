@@ -165,21 +165,37 @@ class Checkflow_Health {
 		$count    = 0;
 		foreach ( Checkflow_Repository::all() as $funnel ) {
 			foreach ( $funnel->steps as $step ) {
-				if ( ! $step->page_id ) {
-					continue;
+				$step_label = $step->title ? $step->title : $step->key;
+				$entries    = array();
+				if ( $step->page_id ) {
+					$entries[] = array( (int) $step->page_id, $step_label );
 				}
-				$count++;
-				$page = get_post( $step->page_id );
-				if ( ! $page ) {
-					$problems[] = sprintf( /* translators: 1: step title, 2: page id */ __( '%1$s points at page #%2$d, which no longer exists.', 'checkflow' ), $step->title ? $step->title : $step->key, $step->page_id );
-					continue;
+				foreach ( (array) $step->variants as $variant ) {
+					$variant_page = isset( $variant->settings['page_id'] ) ? (int) $variant->settings['page_id'] : 0;
+					if ( ! $variant_page ) {
+						continue;
+					}
+					$variant_label = $variant->label ? $variant->label : __( 'Variant', 'checkflow' );
+					$entries[]     = array(
+						$variant_page,
+						sprintf( /* translators: 1: step label, 2: variant label */ __( '%1$s (%2$s)', 'checkflow' ), $step_label, $variant_label ),
+					);
 				}
-				if ( 'publish' !== $page->post_status ) {
-					$problems[] = sprintf( /* translators: 1: step title, 2: page status */ __( '%1$s uses “%2$s”, a page that is not published.', 'checkflow' ), $step->title ? $step->title : $step->key, $page->post_title . ' (' . $page->post_status . ')' );
-					continue;
-				}
-				if ( 'checkout' === $step->type && false === strpos( (string) $page->post_content, 'checkflow' ) && false === strpos( (string) $page->post_content, 'woocommerce_checkout' ) ) {
-					$problems[] = sprintf( /* translators: %s page title */ __( 'The checkout step page “%s” contains neither [checkflow_step] nor the WooCommerce checkout form, so no order form is rendered.', 'checkflow' ), $page->post_title );
+				foreach ( $entries as $entry ) {
+					list( $page_id, $label ) = $entry;
+					$count++;
+					$page = get_post( $page_id );
+					if ( ! $page ) {
+						$problems[] = sprintf( /* translators: 1: step or variant label, 2: page id */ __( '%1$s points at page #%2$d, which no longer exists.', 'checkflow' ), $label, $page_id );
+						continue;
+					}
+					if ( 'publish' !== $page->post_status ) {
+						$problems[] = sprintf( /* translators: 1: step or variant label, 2: page status */ __( '%1$s uses “%2$s”, a page that is not published.', 'checkflow' ), $label, $page->post_title . ' (' . $page->post_status . ')' );
+						continue;
+					}
+					if ( 'checkout' === $step->type && false === strpos( (string) $page->post_content, 'checkflow' ) && false === strpos( (string) $page->post_content, 'woocommerce_checkout' ) ) {
+						$problems[] = sprintf( /* translators: %s page title */ __( 'The checkout step page “%s” contains neither [checkflow_step] nor the WooCommerce checkout form, so no order form is rendered.', 'checkflow' ), $page->post_title );
+					}
 				}
 			}
 		}

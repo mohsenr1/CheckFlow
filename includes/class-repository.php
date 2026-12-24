@@ -183,26 +183,61 @@ class Checkflow_Repository {
 	}
 
 	/**
-	 * Active funnel that owns a page.
+	 * Active funnel that owns a page, directly or through a variant page.
+	 *
+	 * Step pages are checked before variant pages, both in funnel priority
+	 * order, so the step page keeps the primary mapping.
 	 *
 	 * @param int $page_id Page id.
 	 * @return Checkflow_Step|null
 	 */
 	public static function step_for_page( $page_id ) {
 		global $wpdb;
-		$steps   = Checkflow_Schema::table( 'steps' );
-		$funnels = Checkflow_Schema::table( 'funnels' );
-		$row     = $wpdb->get_row(
-			$wpdb->prepare(
-				"SELECT s.id FROM {$steps} s INNER JOIN {$funnels} f ON f.id = s.funnel_id WHERE s.page_id = %d AND f.status = 'active' ORDER BY f.priority ASC LIMIT 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-				(int) $page_id
-			)
-		);
-		if ( ! $row ) {
+		$page_id = (int) $page_id;
+		if ( $page_id <= 0 ) {
 			return null;
 		}
-		$step = self::get_step( (int) $row->id );
-		return $step;
+		$steps    = Checkflow_Schema::table( 'steps' );
+		$funnels  = Checkflow_Schema::table( 'funnels' );
+		$variants = Checkflow_Schema::table( 'variants' );
+
+		// Step pages win. This one query handles the common case without
+		// loading any funnel, step or variant model.
+		$row = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT s.id FROM {$steps} s INNER JOIN {$funnels} f ON f.id = s.funnel_id WHERE s.page_id = %d AND f.status = 'active' ORDER BY f.priority ASC, f.id ASC, s.position ASC LIMIT 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$page_id
+			)
+		);
+		if ( $row ) {
+			return self::get_step( (int) $row->id );
+		}
+
+		// Search variant settings only when no step owns the page. The JSON
+		// pattern narrows the rows; variant_uses_page() confirms the exact
+		// top-level value so a nested page_id key never matches.
+		$like_comma = '%' . $wpdb->esc_like( '"page_id":' . $page_id . ',' ) . '%';
+		$like_end   = '%' . $wpdb->esc_like( '"page_id":' . $page_id . '}' ) . '%';
+		$step_ids   = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT s.id FROM {$variants} v INNER JOIN {$steps} s ON s.id = v.step_id INNER JOIN {$funnels} f ON f.id = s.funnel_id WHERE f.status = 'active' AND (v.settings LIKE %s OR v.settings LIKE %s) ORDER BY f.priority ASC, f.id ASC, s.position ASC, v.position ASC", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$like_comma,
+				$like_end
+			)
+		);
+		$checked = array();
+		foreach ( (array) $step_ids as $step_id ) {
+			$step_id = (int) $step_id;
+			if ( isset( $checked[ $step_id ] ) ) {
+				continue;
+			}
+			$checked[ $step_id ] = true;
+			$step                = self::get_step( $step_id );
+			if ( $step && $step->variant_uses_page( $page_id ) ) {
+				return $step;
+			}
+		}
+		return null;
 	}
 
 	/**

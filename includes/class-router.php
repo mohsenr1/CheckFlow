@@ -22,6 +22,7 @@ class Checkflow_Router {
 		add_action( 'init', array( __CLASS__, 'maybe_flush_rewrites' ), 99 );
 		add_filter( 'query_vars', array( __CLASS__, 'query_vars' ) );
 		add_action( 'template_redirect', array( __CLASS__, 'maybe_redirect_funnel_steps' ), 1 );
+		add_action( 'template_redirect', array( __CLASS__, 'maybe_redirect_variant_page' ), 3 );
 		add_action( 'template_redirect', array( __CLASS__, 'maybe_render' ), 20 );
 		add_filter( 'redirect_canonical', array( __CLASS__, 'canonical' ) );
 		add_action( 'init', array( __CLASS__, 'remember_preview' ), 0 );
@@ -95,6 +96,62 @@ class Checkflow_Router {
 	}
 
 	/**
+	 * Send the visitor to the page that designs the assigned variant.
+	 *
+	 * A variant can pick its own builder page. The step page stays the
+	 * fallback, and a step with no page falls back to the Checkflow shell.
+	 * The redirect is temporary so a new assignment or an edited variant page
+	 * takes effect on the next request.
+	 *
+	 * @return void
+	 */
+	public static function maybe_redirect_variant_page() {
+		if ( self::is_bypassed_request() || self::is_post() || Checkflow_Resolver::is_native_override() ) {
+			return;
+		}
+		$funnel = Checkflow_Resolver::funnel();
+		$step   = Checkflow_Resolver::step();
+		if ( ! $funnel || ! $step ) {
+			return;
+		}
+		$variant = Checkflow_Variants::for_step( $step );
+		$page_id = $step->page_id_for( $variant );
+		$current = is_singular() ? (int) get_queried_object_id() : 0;
+
+		if ( $page_id > 0 ) {
+			if ( $current === $page_id ) {
+				return;
+			}
+			$target = get_permalink( $page_id );
+		} else {
+			if ( ! is_singular() ) {
+				return;
+			}
+			$target = $step->url();
+		}
+		if ( ! $target ) {
+			return;
+		}
+
+		$args = array();
+		foreach ( $_GET as $key => $value ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			if ( ! is_scalar( $value ) ) {
+				continue;
+			}
+			$key = sanitize_key( (string) $key );
+			if ( '' === $key || in_array( $key, array( 'page_id', 'pagename', 'cf_funnel', 'cf_step' ), true ) ) {
+				continue;
+			}
+			$args[ $key ] = sanitize_text_field( wp_unslash( (string) $value ) );
+		}
+		$args['cf_funnel'] = $funnel->slug;
+		$args['cf_step']   = $step->key;
+
+		wp_safe_redirect( add_query_arg( $args, $target ), 302 );
+		exit;
+	}
+
+	/**
 	 * Render virtual steps and overridden WooCommerce pages in place.
 	 *
 	 * @return void
@@ -121,6 +178,11 @@ class Checkflow_Router {
 			return false;
 		}
 		$native = Checkflow_Resolver::is_native_override();
+		if ( ! $native && is_singular() && $step->uses_page( get_queried_object_id() ) ) {
+			// A builder page that designs the step or a variant renders the
+			// step through [checkflow_step], even when the step has no page.
+			return false;
+		}
 		if ( ! $step->is_virtual() && ! $native ) {
 			return false;
 		}

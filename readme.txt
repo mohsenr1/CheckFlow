@@ -3,7 +3,7 @@ Contributors: virtualwave
 Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
-Stable tag: 0.10.133
+Stable tag: 0.10.153
 Requires PHP: 7.4
 License: GPLv2 or later
 
@@ -72,6 +72,26 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.153 =
+* Added: each variant page selector now has Open in builder and Create draft page actions, matching the step page selector.
+
+= 0.10.152 =
+* Fix: Open in builder keeps using the active builder for a page created with Create draft page after the funnel is saved or the editor is reloaded.
+
+= 0.10.151 =
+* Fix: a step page or variant page that is still a draft falls back to Checkflow rendering or the published step page until it is published, so a new draft page cannot break a live step.
+
+= 0.10.150 =
+* Tweak: step page lookup checks the step page first with one direct query and searches variant pages only when no step page matches, so ordinary page views no longer load every active funnel.
+
+= 0.10.149 =
+* Add: the funnel editor step has an “Open in builder” link for the selected page and a “Create draft page” action that makes a draft page with `[checkflow_step]`, selects it on the step and opens it in the store’s builder.
+* Fix: the step and variant page selectors now list draft pages, so a created or assigned draft page stays visible after saving.
+
+= 0.10.148 =
+* Add: each A/B variant can pick its own WordPress page as its design, built with any page builder; the step page stays the fallback. Visitors are sent to the assigned variant page, and a variant page resolves to its step.
+* Add: the step editor shows a page selector in each variant row, the Health check validates variant pages, and export/import keeps variant pages that exist in the store.
 
 = 0.10.133 =
 * Fix: an OTP code can no longer stay valid past its time limit when attempts are recorded, and an expired cached code is rejected and deleted.

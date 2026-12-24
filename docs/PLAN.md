@@ -99,7 +99,7 @@ add a native block integration in phase 3.
 | column | purpose |
 | --- | --- |
 | step_id, label, weight | A/B split |
-| settings (JSON) | recursive override of the step settings (body, bumps, rules…) |
+| settings (JSON) | recursive override of the step settings (body, bumps, rules…) and `page_id`, the variant's own builder page |
 
 `{prefix}checkflow_visitors` — `session_id` (first-party cookie, 32 hex),
 `assignments` JSON `{step_id: variant_id}`, user id, funnel id, timestamps.
@@ -113,7 +113,8 @@ Events: `view`, `checkout_started`, `order_created`, `offer_accepted`,
 ## 4. Journey resolution rules
 
 1. `?cf_funnel=&cf_step=` (also the pretty rewrite target) wins.
-2. A singular page that is assigned to a step resolves that step.
+2. A singular page that is assigned to a step resolves that step, either as
+the step page or as a variant's page. Step pages win over variant pages.
 3. Otherwise the funnel cookie keeps context across steps and AJAX requests.
 4. A funnel with `override_checkout` renders its checkout step on the native
    `/checkout/` URL (one funnel at a time); `override_cart` renders its cart
@@ -132,6 +133,11 @@ Events: `view`, `checkout_started`, `order_created`, `offer_accepted`,
 * A variant overrides step settings recursively: `{"body": "…"}` changes only
   the copy; `{"bumps": [...]}` changes only the offers; `{"field_rules": {...}}`
   changes only the form rules.
+* A variant can pick its own builder page in `settings.page_id`. The visitor
+  is sent to the page that designs the assigned variant (302, preserving
+  preview/variant query args); the step page stays the fallback when the
+  variant has no page or its page was deleted. A variant page resolves to its
+  step and renders through `[checkflow_step]`.
 * Statistics compare each variant against the first variant (control) with a
   two-proportion z-test; the UI shows views, orders, CVR, uplift and confidence.
 
@@ -303,7 +309,8 @@ guest email domain, retention, data deletion, template catalogue URL.
 `checkflow_register_step_type()` (function), `checkflow_verify_sso`,
 `checkflow_require_email_on_signup`, `checkflow_charge_upsell` (action),
 `checkflow_step_webhook` (action), `checkflow_webhook_payload` (filter),
-`checkflow_daily_maintenance` (action).
+`checkflow_daily_maintenance` (action), `checkflow_page_builder_url` (filter),
+`checkflow_new_step_page_content` (filter).
 
 REST: `POST /checkflow/v1/auth/otp`, `/auth/verify`, `/auth/logout`,
 `/events`, `GET /stats`, `/funnels` (all nonce-protected; admin routes require
@@ -331,7 +338,9 @@ REST: `POST /checkflow/v1/auth/otp`, `/auth/verify`, `/auth/logout`,
   charging a base-currency amount. Percentage discounts need no conversion.
 * **Page builders**: shortcodes are the contract: `[checkflow_step]`,
   `[checkflow_progress]`, `[checkflow_login]`, `[checkflow_offers]`,
-  `[checkflow_continue]`, `[checkflow_link]`.
+  `[checkflow_continue]`, `[checkflow_link]`. A step page and each variant's
+  own page can be built with any builder; the variant's page is used when it
+  exists and the step page is the fallback.
 * **Caching**: funnel pages use the visitor cookie and cart session, so
   `Checkflow_Steps::cache_headers()` sends `nocache_headers()` plus
   `Vary: Cookie` on every funnel render. A site that intentionally serves
@@ -3375,3 +3384,158 @@ callback, JWT format, algorithm, signature, expiry, `nbf`, issuer, audience,
 subject and phone provisioning paths, SSO success, error and missing-provider
 paths, login redirects and safe redirect rejects, the REST verify endpoint,
 and all prior checks still pass. Gate: 1205 passed, 0 failed; flow 9/5/15/3.
+
+## 111. Per-variant builder pages (0.10.148)
+
+Each A/B variant can pick its own WordPress page as its design, built with any
+page builder (Block editor, Elementor, Beaver Builder and so on). The step page
+remains the fallback, so a variant with no page (or a deleted page) uses the
+step page or the Checkflow shell.
+
+### What changed
+
+* `Checkflow_Variant` settings store `page_id`. `Checkflow_Step::page_id_for()`
+  returns the variant page when it exists and the step page otherwise;
+  `uses_page()` and `variant_uses_page()` match a page to its step.
+* `Checkflow_Repository::step_for_page()` and
+  `Checkflow_Funnel::step_for_page()` map a variant page to its step, checking
+  step pages before variant pages in active funnel priority order.
+* `Checkflow_Router::maybe_redirect_variant_page()` sends a GET visitor to the
+  page that designs the assigned variant (302, preserving preview/variant query
+  args), and `should_render()` leaves a builder page that designs a variant to
+  WordPress and `[checkflow_step]`.
+* The step editor's variant row has a “Page design (optional)” page selector.
+  Saving stores the integer in variant settings and removes it when empty.
+  Duplicating a variant copies the selected page. The AI variant writer and
+  the JSON overrides keep working.
+* `Checkflow_Health::pages()` validates step pages and variant pages (exists,
+  published, checkout form or shortcode for checkout steps).
+* Export carries variant pages through variant settings; import keeps a variant
+  page only when that page exists in the target store.
+
+### Checked
+
+`php -l`, `node --check`, the `.pot` and the full gate pass. Harness section
+111 covers variant page resolution, the singular resolver, the step-page
+fallback and a deleted variant page.
+
+## 112. Open in builder and Create draft page on the editor step (0.10.149)
+
+The funnel editor could pick an existing page for a step, but a merchant had
+to leave the editor to create a page, add `[checkflow_step]` and come back.
+
+### What changed
+
+* The step card's page field now has an **Open in builder** link for the
+  selected page and a **Create draft page** button. Both sit inside the step
+  card so the merchant stays on the funnel screen with unsaved changes intact.
+* `Checkflow_Admin::create_page()` (AJAX `checkflow_create_page`, nonce and
+  `manage_woocommerce` checked) creates a draft page titled “{step title} —
+  step page” with content `[checkflow_step]` (filter
+  `checkflow_new_step_page_content`) and returns its id, title and builder
+  URL. The script adds it to the step page selector, selects it and marks the
+  funnel dirty; saving the funnel keeps the assignment.
+* `Checkflow_Admin::builder_url()` uses the Elementor editor URL (when
+  Elementor is active and the page is built with it, or the page is fresh),
+  the Beaver Builder edit URL (same rule), or the WordPress edit link. The
+  `checkflow_page_builder_url` filter can replace the URL for any other
+  builder.
+* `Checkflow_Admin::page_select()` replaces `wp_dropdown_pages()` for the step
+  page field. It lists draft, pending and private pages as well as published
+  pages and adds `data-builder-url` to every option, so the link follows the
+  selected page. The variant page selector now includes the same statuses.
+* `assets/js/admin.js` handles the AJAX create action, rebuilds the Open in
+  builder link when the selector changes, and clears the link when the step
+  falls back to Checkflow rendering. `assets/css/admin.css` lays out the
+  actions and status message with logical properties.
+
+### Checked
+
+`php -l`, `node --check`, the `.pot` and the full gate pass. Harness section 28
+checks the draft page option, the builder URL attribute, both actions and the
+`checkflow_page_builder_url` filter. The editor controls were not clicked in a
+browser.
+
+## 113. Faster step page lookup (0.10.150)
+
+`Checkflow_Repository::step_for_page()` loaded every active funnel with its
+steps and variants on every singular page view to match page ids. That made
+ordinary page views pay for all funnel data.
+
+### What changed
+
+* Step pages are checked first with one direct SQL query ordered by funnel
+  priority, step position and step id. If a step page matches, the lookup
+  loads only that step's funnel.
+* Variant pages are searched only when no step page matched. A SQL query finds
+  variant rows whose settings contain `"page_id":{id}` followed by a comma or
+  closing brace, ordered by funnel priority, then the candidate steps are
+  loaded and `variant_uses_page()` confirms the exact top-level value. This
+  keeps step pages ahead of variant pages and stops a nested `page_id` key
+  from matching.
+* An unassigned page now takes two queries and loads no funnel model.
+
+### Checked
+
+`php -l`, `node --check`, the `.pot` and the full gate pass. Harness section 28
+covers step-page precedence over a variant page from a higher-priority funnel
+and the two-query lookup for an unassigned page.
+
+## 114. Draft pages fall back until published (0.10.151)
+
+A step page or variant page with status draft (or pending or private) was still
+treated as a live design. Creating a draft page and picking it could break a
+live step or redirect visitors to a page they cannot see.
+
+### What changed
+
+* `Checkflow_Step::page_is_published()` is the single check for a live page
+  design: the page must exist and have status `publish`.
+* `Checkflow_Step::page_id_for()` uses a variant page only when it is
+  published. Otherwise it falls back to the step page when the step page is
+  published, or returns 0 so Checkflow renders the step.
+* `Checkflow_Step::is_virtual()` treats a draft step page as no page, so step
+  URLs and links use the Checkflow route and the step keeps working.
+* `uses_page()` and `variant_uses_page()` ignore draft pages, so the resolver
+  and router do not map or render them as live designs.
+* Once the page is published, the next request uses it again.
+
+### Checked
+
+`php -l`, `node --check`, the `.pot` and the full gate pass. Harness section 28
+covers a draft variant page falling back to the step page, publishing it,
+drafting the step page to fall back to Checkflow rendering, and publishing the
+step page again.
+
+## 115. Keep the builder URL for created draft pages (0.10.152)
+
+Browser testing of the funnel editor found that `Create draft page` returned the
+Elementor editor URL, but after saving and reloading the step, `Open in builder`
+changed to the normal WordPress edit URL. The created page had no Elementor
+meta, and `builder_url()` only used the builder for pages with builder meta or
+the `$fresh` flag.
+
+`Checkflow_Admin::create_page()` now saves `_checkflow_builder_page` on the new
+draft page. `builder_url()` treats that flag like a fresh page, so the active
+Elementor or Beaver Builder URL stays on the selector option and the
+`Open in builder` link after reload. Other builders still use the WordPress
+edit link or the `checkflow_page_builder_url` filter.
+
+Harness section 28 checks that a page with the flag keeps its Elementor URL.
+
+## 116. Variant page selector actions (0.10.153)
+
+Each variant page selector now matches the step page selector. `variant_row()`
+uses `Checkflow_Admin::page_select()` and renders Open in builder and Create
+draft page inside the same `.checkflow-page-field` wrapper as the step field.
+
+`admin.js` scopes `syncPageActions()` and `createPage()` to the clicked
+`.checkflow-page-field` instead of the first selector in the step card. Creating
+a variant page keeps the variant name in the draft page title. A duplicated
+variant syncs its builder link and clears the copied page status.
+
+### Checked
+
+Harness section 28 checks that the variant selector lists the draft page,
+carries `data-builder-url`, and includes both actions. `php -l`, `node --check`,
+the `.pot` and the full gate pass.

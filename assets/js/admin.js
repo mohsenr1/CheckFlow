@@ -506,6 +506,92 @@
 		body.dispatchEvent( new Event( 'input', { bubbles: true } ) );
 	}
 
+	function syncPageActions( root ) {
+		if ( ! root ) {
+			return;
+		}
+		var fields = [];
+		if ( root.classList && root.classList.contains( 'checkflow-page-field' ) ) {
+			fields = [ root ];
+		} else if ( root.querySelectorAll ) {
+			fields = Array.prototype.slice.call( root.querySelectorAll( '.checkflow-page-field' ) );
+		}
+		fields.forEach( function ( field ) {
+			var select = field.querySelector( '[data-builder-page-select]' );
+			var link = field.querySelector( '[data-open-builder]' );
+			if ( ! select || ! link ) {
+				return;
+			}
+			var option = select.selectedIndex >= 0 ? select.options[ select.selectedIndex ] : null;
+			var url = option ? ( option.getAttribute( 'data-builder-url' ) || '' ) : '';
+			if ( select.value && select.value !== '0' && url ) {
+				link.href = url;
+				link.hidden = false;
+			} else {
+				link.href = '#';
+				link.hidden = true;
+			}
+		} );
+	}
+
+	function createPage( button ) {
+		var field = button.closest( '.checkflow-page-field' );
+		var card = button.closest( '.checkflow-step' );
+		var select = field && field.querySelector( '[data-builder-page-select]' );
+		var admin = window.CheckflowAdmin || {};
+		if ( ! card || ! field || ! select || ! admin.ajaxUrl ) {
+			return;
+		}
+		var i18n = admin.i18n || {};
+		var status = field.querySelector( '[data-page-status]' );
+		var titleField = card.querySelector( '[data-checkflow-step-name]' );
+		var title = titleField && titleField.value ? titleField.value : '';
+		var variantRow = button.closest( '.checkflow-variant' );
+		if ( variantRow ) {
+			var variantField = variantRow.querySelector( '.checkflow-variant__name' );
+			if ( variantField && variantField.value ) {
+				title = title ? title + ' — ' + variantField.value : variantField.value;
+			}
+		}
+		var data = new FormData();
+		data.append( 'action', 'checkflow_create_page' );
+		data.append( 'nonce', admin.createPageNonce || '' );
+		data.append( 'title', title );
+		button.disabled = true;
+		if ( status ) {
+			status.textContent = i18n.pageCreating || 'Creating draft page…';
+		}
+		window.fetch( admin.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: data } )
+			.then( function ( response ) { return response.json(); } )
+			.then( function ( result ) {
+				if ( ! result || ! result.success ) {
+					var payload = result && result.data ? result.data : {};
+					if ( status ) {
+						status.textContent = payload.message || i18n.pageFailed || 'Could not create the draft page.';
+					}
+					return;
+				}
+				var page = result.data || {};
+				var option = document.createElement( 'option' );
+				option.value = String( page.id || '' );
+				option.textContent = page.title || i18n.pageUntitled || 'Draft page';
+				option.setAttribute( 'data-builder-url', page.editUrl || '' );
+				select.appendChild( option );
+				select.value = option.value;
+				syncPageActions( field );
+				select.dispatchEvent( new Event( 'change', { bubbles: true } ) );
+				if ( status ) {
+					status.textContent = i18n.pageCreated || 'Draft page created and selected. Save the funnel.';
+				}
+			} )
+			.catch( function () {
+				if ( status ) {
+					status.textContent = i18n.pageFailed || 'Could not create the draft page.';
+				}
+			} )
+			.then( function () { button.disabled = false; } );
+	}
+
 	function duplicateVariant( button ) {
 		var variant = button.closest( '.checkflow-variant' );
 		var card = button.closest( '.checkflow-step' );
@@ -522,6 +608,12 @@
 		if ( idField ) {
 			idField.value = '';
 		}
+		Array.prototype.slice.call( variant.querySelectorAll( 'select' ) ).forEach( function ( select, index ) {
+			var copy = clone.querySelectorAll( 'select' )[ index ];
+			if ( copy ) {
+				copy.value = select.value;
+			}
+		} );
 		var preview = clone.querySelector( '.checkflow-variant__actions a' );
 		if ( preview ) {
 			preview.remove();
@@ -530,6 +622,11 @@
 		if ( name && name.value ) {
 			name.value = name.value + ' copy';
 		}
+		var cloneStatus = clone.querySelector( '[data-page-status]' );
+		if ( cloneStatus ) {
+			cloneStatus.textContent = '';
+		}
+		syncPageActions( clone );
 		refreshVariants( card );
 		markEdited();
 	}
@@ -627,6 +724,11 @@
 			return;
 		}
 
+		if ( target.classList.contains( 'checkflow-create-page' ) ) {
+			event.preventDefault();
+			createPage( target );
+			return;
+		}
 		if ( target.classList.contains( 'checkflow-add-variant' ) ) {
 			event.preventDefault();
 			appendRow( card, '.checkflow-variant', '.checkflow-variants-rows', '{{v}}', 'v' );
@@ -832,6 +934,10 @@
 	document.addEventListener( 'dragend', endDrag );
 
 	document.addEventListener( 'change', function ( event ) {
+		if ( event.target.matches && event.target.matches( '[data-builder-page-select]' ) ) {
+			syncPageActions( event.target.closest( '.checkflow-page-field' ) );
+			return;
+		}
 		if ( ! event.target.matches( '[data-condition-source], [data-condition-operator], [data-condition-value]' ) ) {
 			return;
 		}
@@ -851,6 +957,7 @@
 		renumber();
 		refreshAllVariants();
 		refreshAllConditions();
+		steps().forEach( syncPageActions );
 		notifyFlow();
 	} );
 } )();
