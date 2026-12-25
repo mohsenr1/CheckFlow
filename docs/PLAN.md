@@ -4199,3 +4199,26 @@ step row whether its page was live.
 ### Checked
 
 `php -l`, `node --check` and the full harness pass.
+
+## 123. Step type change refreshes the page warning (0.10.160)
+
+The page render warning on an assigned builder page depends on the step type:
+a Checkout step can accept either `[checkflow_step]` or the WooCommerce checkout
+form, while other steps accept only `[checkflow_step]`. Changing the step type
+updated the type help and route warning, but the page warning stayed as it was
+until a reload or another page selection.
+
+### What changed
+
+* `admin.js` dispatches a change event on every page select in the step after a
+  step type change. The page-actions change listener runs `syncPageActions()`, so
+  the page render warning text and visibility update immediately for the step
+  and its variant page fields.
+
+### Checked
+
+`node --check`, the full harness and a browser check on the Local funnel editor
+pass. Switching a landing step assigned to the Checkout page to Checkout hides
+the warning at once, and switching back shows it. On a page with neither
+shortcode nor checkout form, the warning text changes between the two step
+types at once.

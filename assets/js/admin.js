@@ -2306,6 +2306,12 @@
 					if ( position >= 0 ) {
 						syncPanel( panel, position );
 					}
+					// The page render warning depends on whether the step is Checkout.
+					// The page fields are synced by the document change listener in
+					// the page-actions script block.
+					Array.prototype.slice.call( panel.querySelectorAll( '[data-builder-page-select]' ) ).forEach( function ( select ) {
+						select.dispatchEvent( new Event( 'change', { bubbles: true } ) );
+					} );
 				}
 			}
 
