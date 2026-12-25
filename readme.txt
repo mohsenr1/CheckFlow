@@ -3,7 +3,7 @@ Contributors: virtualwave
 Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.1
-Stable tag: 0.10.158
+Stable tag: 0.10.159
 Requires PHP: 7.4
 License: GPLv2 or later
 
@@ -73,6 +73,9 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.159 =
+* Add: the step page field now shows the same Draft/Published status badge and Publish page action as variant rows.
 
 = 0.10.158 =
 * Add: Create draft page on a variant copies the selected existing page, or the step page when the variant field is empty, including builder content and metadata.

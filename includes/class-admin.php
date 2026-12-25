@@ -1850,6 +1850,8 @@ class Checkflow_Admin {
 					<?php
 					$page_id      = $step ? (int) $step->page_id : 0;
 					$builder_url  = $page_id ? self::builder_url( $page_id ) : '';
+					$page_status  = $page_id ? get_post_status( $page_id ) : false;
+					$page_state   = ( $page_status && 'trash' !== $page_status ) ? ( 'publish' === $page_status ? 'published' : 'draft' ) : '';
 					$page_warning = self::page_render_warning( $page_id, $step );
 					?>
 					<div class="checkflow-page-field">
@@ -1857,8 +1859,10 @@ class Checkflow_Admin {
 							<?php echo self::page_select( 'steps[' . $i . '][page_id]', $page_id, __( '— Rendered by Checkflow —', 'checkflow' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 						</label>
 						<div class="checkflow-page-actions">
+							<span class="checkflow-page-state<?php echo '' !== $page_state ? ' checkflow-page-state--' . esc_attr( $page_state ) : ''; ?>" data-page-state<?php echo '' === $page_state ? ' hidden' : ''; ?>><?php echo esc_html( 'published' === $page_state ? __( 'Published', 'checkflow' ) : ( 'draft' === $page_state ? __( 'Draft', 'checkflow' ) : '' ) ); ?></span>
 							<a class="button button-small checkflow-open-builder" href="<?php echo esc_url( $builder_url ? $builder_url : '#' ); ?>" target="_blank" rel="noopener" data-open-builder<?php echo '' === $builder_url ? ' hidden' : ''; ?>><?php esc_html_e( 'Open in builder', 'checkflow' ); ?></a>
 							<button type="button" class="button button-small checkflow-create-page" data-create-page><?php esc_html_e( 'Create draft page', 'checkflow' ); ?></button>
+							<button type="button" class="button button-small checkflow-publish-page" data-publish-page<?php echo 'draft' === $page_state ? '' : ' hidden'; ?>><?php esc_html_e( 'Publish page', 'checkflow' ); ?></button>
 							<span class="checkflow-page-status" data-page-status aria-live="polite"></span>
 						</div>
 						<p class="checkflow-page-warning" data-page-warning<?php echo '' === $page_warning ? ' hidden' : ''; ?>><?php echo esc_html( $page_warning ); ?></p>

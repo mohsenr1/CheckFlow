@@ -4177,3 +4177,25 @@ the step had a builder page design.
 `php -l`, `node --check`, the `.pot` and the full gate pass. Harness section 28
 covers copying content, excerpt and builder meta, and the blank fallback when
 no source is chosen.
+
+## 122. Step page status and Publish action (0.10.159)
+
+The variant page field already showed whether its assigned builder page was
+Draft or Published, plus a Publish page action for drafts. The step page
+field showed only the render warning, so a merchant could not tell from the
+step row whether its page was live.
+
+### What changed
+
+* `Checkflow_Admin::screen_editor()` computes the step page post status and
+  passes a `published`/`draft` state to the step page field, mirroring the
+  variant page field.
+* The step page field now renders the same `checkflow-page-state` badge
+  (Draft or Published) and the same `checkflow-publish-page` button as the
+  variant rows. `admin.js` already updates both through `syncPageActions()`,
+  so selecting a different page updates the badge and button without a
+  reload.
+
+### Checked
+
+`php -l`, `node --check` and the full harness pass.
