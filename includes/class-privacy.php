@@ -7,6 +7,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Checkflow stores its data in custom tables created by Checkflow_Schema.
+
 /**
  * Tells WordPress what personal data Checkflow stores and how to remove it.
  */
@@ -115,7 +117,7 @@ class Checkflow_Privacy {
 				$sql   .= " OR ( email = '' AND phone IN (" . implode( ',', array_fill( 0, count( $phones ), '%s' ) ) . ') )';
 				$args   = array_merge( $args, $phones );
 			}
-			$rows = $wpdb->get_results( $wpdb->prepare( $sql . ' ORDER BY id DESC LIMIT 50', ...$args ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$rows = $wpdb->get_results( $wpdb->prepare( $sql . ' ORDER BY id DESC LIMIT 50', ...$args ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Table name comes from Checkflow_Schema and the phone placeholders match the arguments.
 			foreach ( (array) $rows as $row ) {
 				$fields = array();
 				if ( ! empty( $row->email ) ) {

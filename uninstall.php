@@ -9,6 +9,8 @@
 
 defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Uninstall removes Checkflow's own tables and options.
+
 $checkflow_settings = get_option( 'checkflow_settings', array() );
 if ( empty( $checkflow_settings['delete_data'] ) ) {
 	return;
@@ -17,7 +19,7 @@ if ( empty( $checkflow_settings['delete_data'] ) ) {
 global $wpdb;
 
 foreach ( array( 'events', 'visitors', 'variants', 'steps', 'funnels', 'recoveries' ) as $checkflow_table ) {
-	$wpdb->query( 'DROP TABLE IF EXISTS ' . $wpdb->prefix . 'checkflow_' . $checkflow_table ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.SchemaChange
+	$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', $wpdb->prefix . 'checkflow_' . $checkflow_table ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.SchemaChange
 }
 
 delete_option( 'checkflow_settings' );

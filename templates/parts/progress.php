@@ -8,6 +8,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals -- Template variables are provided by the template loader.
+
 $funnel = $args['funnel'];
 $current = $args['step'];
 $steps  = array();

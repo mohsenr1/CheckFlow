@@ -8,6 +8,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals -- Template variables are provided by the template loader.
+
 $providers = $args['providers'];
 $redirect  = $args['redirect'];
 $message   = $args['message'];

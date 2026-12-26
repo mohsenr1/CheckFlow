@@ -506,7 +506,7 @@ class Checkflow_Auth {
 	public static function login( $user, $remember = true ) {
 		wp_set_current_user( $user->ID );
 		wp_set_auth_cookie( $user->ID, (bool) $remember, is_ssl() );
-		do_action( 'wp_login', $user->user_login, $user );
+		do_action( 'wp_login', $user->user_login, $user ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core WordPress hook.
 	}
 
 	/**

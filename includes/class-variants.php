@@ -7,6 +7,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Checkflow stores its data in custom tables created by Checkflow_Schema.
+
 /**
  * Assigns visitors to step variants and remembers the choice.
  */
@@ -184,7 +186,7 @@ class Checkflow_Variants {
 	 * @return Checkflow_Variant|null
 	 */
 	public static function preview_variant( $step ) {
-		if ( ! isset( $_GET['cf_variant'] ) || ! is_scalar( $_GET['cf_variant'] ) || '' === (string) $_GET['cf_variant'] || ! checkflow_is_preview_request() ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( ! isset( $_GET['cf_variant'] ) || ! is_scalar( $_GET['cf_variant'] ) || '' === (string) $_GET['cf_variant'] || ! checkflow_is_preview_request() ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Only compared and cast to an integer below.
 			return null;
 		}
 		$id = (int) $_GET['cf_variant']; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
@@ -275,16 +277,17 @@ class Checkflow_Variants {
 	 * Published pages and variants without a page keep the step URL; the route
 	 * then sends the visitor to the assigned page or falls back.
 	 *
+	 * Both the Checkflow preview flag and the WordPress preview carry a nonce
+	 * for the signed-in editor, so another user cannot reuse the link.
+	 *
 	 * @param Checkflow_Step    $step    Step.
 	 * @param Checkflow_Variant $variant Variant.
 	 * @return string
 	 */
 	public static function preview_url( $step, $variant ) {
-		$args = array(
-			'cf_preview' => 1,
-			'cf_variant' => $variant->id,
-		);
-		$page_id = isset( $variant->settings['page_id'] ) ? (int) $variant->settings['page_id'] : 0;
+		$args               = checkflow_preview_args();
+		$args['cf_variant'] = $variant->id;
+		$page_id            = isset( $variant->settings['page_id'] ) ? (int) $variant->settings['page_id'] : 0;
 		if ( $page_id > 0 ) {
 			$page = get_post( $page_id );
 			if ( $page && in_array( $page->post_status, array( 'draft', 'pending', 'private', 'future' ), true ) && current_user_can( 'edit_post', $page_id ) ) {
@@ -292,7 +295,9 @@ class Checkflow_Variants {
 					$args['cf_funnel'] = $step->funnel->slug;
 					$args['cf_step']   = $step->key;
 				}
-				$preview = get_preview_post_link( $page, $args );
+				$args['preview_id']    = (int) $page->ID;
+				$args['preview_nonce'] = wp_create_nonce( 'post_preview_' . $page->ID );
+				$preview               = get_preview_post_link( $page, $args );
 				if ( $preview ) {
 					return $preview;
 				}

@@ -7,6 +7,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Checkflow stores its data in custom tables created by Checkflow_Schema.
+
 /**
  * Captures checkout carts that never became orders and sends one reminder with
  * a link that restores the cart and the original A/B assignment.
@@ -379,12 +381,12 @@ class Checkflow_Recovery {
 	 * @return void
 	 */
 	public static function maybe_resume() {
-		if ( ! self::enabled() || empty( $_GET['cf_resume'] ) ) {
+		if ( ! self::enabled() || empty( $_GET['cf_resume'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Resume links carry a signed token checked below.
 			return;
 		}
 		global $wpdb;
-		$id    = (int) $_GET['cf_resume'];
-		$token = isset( $_GET['t'] ) ? sanitize_text_field( wp_unslash( $_GET['t'] ) ) : '';
+		$id    = (int) $_GET['cf_resume']; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Resume links carry a signed token checked below.
+		$token = isset( $_GET['t'] ) ? sanitize_text_field( wp_unslash( $_GET['t'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Resume links carry a signed token checked below.
 		$table = Checkflow_Schema::table( 'recoveries' );
 		$row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d", $id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 

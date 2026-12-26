@@ -59,7 +59,7 @@ class Checkflow_WPML {
 		if ( $id <= 0 || defined( 'WCML_VERSION' ) || ! has_filter( 'wpml_object_id' ) ) {
 			return $id;
 		}
-		$translated = (int) apply_filters( 'wpml_object_id', $id, 'page', false );
+		$translated = (int) apply_filters( 'wpml_object_id', $id, 'page', false ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML hook.
 		return $translated > 0 ? $translated : $id;
 	}
 
@@ -77,7 +77,7 @@ class Checkflow_WPML {
 			return $text;
 		}
 		icl_register_string( self::GROUP, $name, $text, false, $multiline );
-		$translated = apply_filters( 'wpml_translate_single_string', $text, self::GROUP, $name );
+		$translated = apply_filters( 'wpml_translate_single_string', $text, self::GROUP, $name ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML hook.
 		return is_string( $translated ) && '' !== $translated ? $translated : $text;
 	}
 
@@ -95,8 +95,8 @@ class Checkflow_WPML {
 		if ( '' === $url || ! has_filter( 'wpml_permalink' ) ) {
 			return $url;
 		}
-		$language  = apply_filters( 'wpml_current_language', null );
-		$localized = apply_filters( 'wpml_permalink', $url, $language );
+		$language  = apply_filters( 'wpml_current_language', null ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML hook.
+		$localized = apply_filters( 'wpml_permalink', $url, $language ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML hook.
 		return is_string( $localized ) && '' !== $localized ? $localized : $url;
 	}
 

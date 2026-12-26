@@ -59,6 +59,11 @@
 	grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
 }
 
+/* Room for a three-tile wireframe strip on one row. */
+.checkflow-template-grid {
+	grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+}
+
 .checkflow-template {
 	display: flex;
 	flex-direction: column;
@@ -2370,7 +2375,132 @@
 	}
 }
 
+/* Wireframe step and template icons ----------------------------------- */
+
+.checkflow-wireframes {
+	position: absolute;
+	width: 0;
+	height: 0;
+	overflow: hidden;
+}
+
+.checkflow-wireframe {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+	box-sizing: border-box;
+	width: 48px;
+	height: 62px;
+	padding: 4px;
+	border: 1px solid #dcdcde;
+	border-radius: 8px;
+	background: #fff;
+	color: #475467;
+	line-height: 0;
+	vertical-align: middle;
+}
+
+.checkflow-wireframe svg {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+
+.checkflow-wireframe--mini {
+	width: 22px;
+	height: 29px;
+	padding: 2px;
+	border-radius: 4px;
+	border-color: #d0d5dd;
+}
+
+.checkflow-wireframe--section {
+	width: 26px;
+	height: 34px;
+	padding: 2px;
+	border-radius: 5px;
+}
+
+.checkflow-section > summary .checkflow-wireframe {
+	color: #0b5cff;
+}
+
+.checkflow-step__thumb {
+	width: 52px;
+	height: 68px;
+	padding: 3px;
+}
+
+.checkflow-wireframe--template {
+	width: 54px;
+	height: 70px;
+}
+
+.checkflow-wireframe-tile {
+	display: inline-flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 4px;
+	min-width: 62px;
+}
+
+.checkflow-wireframe-tile__label {
+	font-size: 11px;
+	line-height: 1.2;
+	text-align: center;
+	color: #475467;
+}
+
+.checkflow-template-thumb {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	padding: 10px;
+	border: 1px solid #e4e7ec;
+	border-radius: 8px;
+	background: #fff;
+}
+
+.checkflow-steps-line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 6px;
+}
+
+.checkflow-steps-line__item {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+}
+
+.checkflow-steps-line__item + .checkflow-steps-line__item::before {
+	content: "\2192";
+	margin-inline-end: 1px;
+	color: #98a2b3;
+}
+
+@media (max-width: 600px) {
+	.checkflow-step__thumb {
+		width: 42px;
+		height: 55px;
+		padding: 2px;
+	}
+
+	.checkflow-wireframe--template {
+		width: 44px;
+		height: 57px;
+		padding: 3px;
+	}
+}
+
 /* Right-to-left ------------------------------------------------ */
+
+.rtl .checkflow-steps-line__item + .checkflow-steps-line__item::before {
+	content: "\2190";
+}
 
 .rtl .checkflow-journeylist__meta,
 .rtl .checkflow-journeylist__name {

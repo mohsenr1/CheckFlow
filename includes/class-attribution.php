@@ -43,7 +43,7 @@ class Checkflow_Attribution {
 		if ( is_admin() || wp_doing_ajax() || wp_doing_cron() ) {
 			return;
 		}
-		if ( isset( $_COOKIE[ self::COOKIE ] ) && '' !== self::clean( wp_unslash( $_COOKIE[ self::COOKIE ] ) ) ) {
+		if ( isset( $_COOKIE[ self::COOKIE ] ) && '' !== self::clean( wp_unslash( $_COOKIE[ self::COOKIE ] ) ) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- self::clean() sanitizes the value.
 			return;
 		}
 
@@ -98,7 +98,7 @@ class Checkflow_Attribution {
 	 */
 	public static function source() {
 		if ( isset( $_COOKIE[ self::COOKIE ] ) ) {
-			$source = self::clean( wp_unslash( $_COOKIE[ self::COOKIE ] ) );
+			$source = self::clean( wp_unslash( $_COOKIE[ self::COOKIE ] ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- self::clean() sanitizes the value.
 			if ( '' !== $source ) {
 				return $source;
 			}

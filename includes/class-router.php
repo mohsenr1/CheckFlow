@@ -26,6 +26,9 @@ class Checkflow_Router {
 		add_action( 'template_redirect', array( __CLASS__, 'maybe_render' ), 20 );
 		add_filter( 'redirect_canonical', array( __CLASS__, 'canonical' ) );
 		add_action( 'init', array( __CLASS__, 'remember_preview' ), 0 );
+		add_action( 'init', array( __CLASS__, 'preview_headers' ), 0 );
+		add_action( 'template_redirect', array( __CLASS__, 'preview_headers' ), 0 );
+		add_filter( 'wp_robots', array( __CLASS__, 'preview_robots' ) );
 		add_action( 'woocommerce_checkout_process', array( __CLASS__, 'block_preview_order' ), 1 );
 		add_action( 'woocommerce_before_pay_action', array( __CLASS__, 'block_preview_pay' ), 1, 1 );
 		add_filter( 'rest_pre_dispatch', array( __CLASS__, 'block_preview_rest' ), 10, 3 );
@@ -254,8 +257,8 @@ class Checkflow_Router {
 	}
 
 	/**
-	 * Remember the preview link in a session cookie so the preview bar and
-	 * the order guard follow the funnel journey until the browser session
+	 * Remember a signed preview link in a session cookie so the preview bar
+	 * and the order guard follow the funnel journey until the browser session
 	 * ends, and forget it on ?cf_preview=0.
 	 *
 	 * @return void
@@ -269,6 +272,53 @@ class Checkflow_Router {
 			return;
 		}
 		checkflow_set_cookie( 'checkflow_preview', '', -1 );
+	}
+
+	/**
+	 * Keep preview responses out of page caches and search engine indexes.
+	 *
+	 * A preview can show a draft funnel or a draft builder page. Page caches
+	 * must never store it and search engines must never index it, including
+	 * when a preview URL is opened by someone who cannot preview. The guard
+	 * runs on init so cache plugins see DONOTCACHEPAGE before they decide to
+	 * store the response, and again on template_redirect once the query knows
+	 * whether this is a WordPress preview.
+	 *
+	 * @return void
+	 */
+	public static function preview_headers() {
+		if ( is_admin() || wp_doing_ajax() || wp_doing_cron() || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
+			return;
+		}
+		if ( ! checkflow_is_preview_response() ) {
+			return;
+		}
+		if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+			define( 'DONOTCACHEPAGE', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Core caching convention constant.
+		}
+		if ( headers_sent() ) {
+			return;
+		}
+		nocache_headers();
+		header( 'Pragma: no-cache', true );
+		header( 'X-Robots-Tag: noindex, nofollow, noarchive', true );
+	}
+
+	/**
+	 * Add no-index directives to the robots meta tag on a preview response.
+	 *
+	 * @param array $robots Robots directives.
+	 * @return array
+	 */
+	public static function preview_robots( $robots ) {
+		if ( is_admin() || ! checkflow_is_preview_response() ) {
+			return $robots;
+		}
+		$robots['noindex']   = true;
+		$robots['nofollow']  = true;
+		$robots['noarchive'] = true;
+		unset( $robots['max-image-preview'] );
+		return $robots;
 	}
 
 	/**

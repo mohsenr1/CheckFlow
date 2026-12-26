@@ -16,6 +16,9 @@
 *                                                                              *
 *******************************************************************************/
 
+defined( 'ABSPATH' ) || exit;
+
+// phpcs:disable -- Bundled tFPDF font parser, kept close to upstream for updates.
 // Define the value used in the "head" table of a created TTF file
 // 0x74727565 "true" for Mac
 // 0x00010000 for Windows

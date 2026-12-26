@@ -85,6 +85,7 @@
 		markEdited();
 		var card = container.lastElementChild;
 		renumber();
+		syncStepIcon( card );
 		refreshVariants( card );
 		notifyFlow();
 		card.scrollIntoView( { behavior: 'smooth', block: 'center' } );
@@ -569,6 +570,72 @@
 		} );
 	}
 
+	var pageStateBusy = false;
+	var pageStateTimer = 0;
+
+	// Ask the server for the current status and render mode of the pages the
+	// editor shows. Runs when the tab regains focus, so a page published or
+	// edited in another tab updates its badge, Publish button and warning.
+	function refreshPageStates() {
+		var admin = window.CheckflowAdmin || {};
+		if ( pageStateBusy || ! admin.ajaxUrl || ! steps().length ) {
+			return;
+		}
+		var ids = [];
+		steps().forEach( function ( step ) {
+			Array.prototype.slice.call( step.querySelectorAll( '[data-builder-page-select]' ) ).forEach( function ( select ) {
+				var value = String( select.value || '' );
+				if ( value && value !== '0' && ids.indexOf( value ) === -1 ) {
+					ids.push( value );
+				}
+			} );
+		} );
+		if ( ! ids.length ) {
+			return;
+		}
+		pageStateBusy = true;
+		var data = new FormData();
+		data.append( 'action', 'checkflow_page_states' );
+		data.append( 'nonce', admin.pageStatesNonce || '' );
+		data.append( 'page_ids', ids.join( ',' ) );
+		window.fetch( admin.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: data } )
+			.then( function ( response ) { return response.json(); } )
+			.then( function ( result ) {
+				if ( ! result || ! result.success || ! result.data || ! result.data.pages ) {
+					return;
+				}
+				var states = {};
+				result.data.pages.forEach( function ( page ) {
+					if ( page && page.id ) {
+						states[ String( page.id ) ] = page;
+					}
+				} );
+				steps().forEach( function ( step ) {
+					Array.prototype.slice.call( step.querySelectorAll( '[data-builder-page-select]' ) ).forEach( function ( select ) {
+						Array.prototype.slice.call( select.options ).forEach( function ( option ) {
+							var page = states[ String( option.value || '' ) ];
+							if ( ! page ) {
+								return;
+							}
+							option.setAttribute( 'data-builder-state', page.state || '' );
+							option.setAttribute( 'data-builder-render', page.render || '' );
+						} );
+					} );
+					syncPageActions( step );
+				} );
+			} )
+			.catch( function () {} )
+			.then( function () { pageStateBusy = false; } );
+	}
+
+	function schedulePageStateRefresh() {
+		if ( document.visibilityState && 'hidden' === document.visibilityState ) {
+			return;
+		}
+		window.clearTimeout( pageStateTimer );
+		pageStateTimer = window.setTimeout( refreshPageStates, 150 );
+	}
+
 	function createPage( button ) {
 		var field = button.closest( '.checkflow-page-field' );
 		var card = button.closest( '.checkflow-step' );
@@ -1044,6 +1111,9 @@
 
 	document.addEventListener( 'dragend', endDrag );
 
+	window.addEventListener( 'focus', schedulePageStateRefresh );
+	document.addEventListener( 'visibilitychange', schedulePageStateRefresh );
+
 	document.addEventListener( 'change', function ( event ) {
 		if ( event.target.matches && event.target.matches( '[data-builder-page-select]' ) ) {
 			syncPageActions( event.target.closest( '.checkflow-page-field' ) );
@@ -1375,6 +1445,25 @@
 		var name = panel.querySelector( '[data-panel-name]' );
 		if ( name ) {
 			name.textContent = panelName( panel );
+		}
+		syncStepIcon( panel );
+	}
+
+	function syncStepIcon( panel ) {
+		if ( ! panel ) {
+			return;
+		}
+		var select = panel.querySelector( 'select[data-step-type]' );
+		var thumb = panel.querySelector( '[data-step-thumb]' );
+		if ( ! select || ! thumb ) {
+			return;
+		}
+		var icons = ( window.CheckflowAdmin && window.CheckflowAdmin.stepIcons ) || {};
+		var key = icons[ select.value ] || 'custom';
+		thumb.setAttribute( 'data-wireframe', key );
+		var use = thumb.querySelector( 'use' );
+		if ( use ) {
+			use.setAttribute( 'href', '#checkflow-wire-' + key );
 		}
 	}
 

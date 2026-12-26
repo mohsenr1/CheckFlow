@@ -2,27 +2,27 @@
 # This file is distributed under the GPL-2.0-or-later license.
 msgid ""
 msgstr ""
-"Project-Id-Version: Checkflow 0.10.160\n"
+"Project-Id-Version: Checkflow 0.10.165\n"
 "Report-Msgid-Bugs-To: https://virtualwave.dev/checkflow\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "X-Domain: checkflow\n"
 
-#: includes/class-admin.php:147
+#: includes/class-admin.php:166
 msgid "%1$d branch(es) redirect here: %2$s."
 msgstr ""
 
-#: includes/class-admin.php:155
-#: includes/class-admin.php:2056
+#: includes/class-admin.php:175
+#: includes/class-admin.php:2372
 msgid "%1$d of %2$d changed"
 msgstr ""
 
-#: includes/class-admin.php:169
+#: includes/class-admin.php:199
 msgid "%1$d offer"
 msgstr ""
 
-#: includes/class-admin.php:170
+#: includes/class-admin.php:201
 msgid "%1$d offers"
 msgstr ""
 
@@ -30,60 +30,60 @@ msgstr ""
 msgid "%1$d older failed lead email(s) were dropped because the stored list reached its limit of %2$d. Raise “Failed lead emails to keep” in Checkflow → Settings."
 msgstr ""
 
-#: includes/class-health.php:62
+#: includes/class-health.php:64
 msgid "%1$d older failure(s) were dropped when the stored list reached its limit of %2$d; raise “Failed lead emails to keep” in Settings."
 msgstr ""
 
-#: includes/class-admin.php:167
+#: includes/class-admin.php:195
 msgid "%1$d order bump"
 msgstr ""
 
-#: includes/class-admin.php:168
+#: includes/class-admin.php:197
 msgid "%1$d order bumps"
 msgstr ""
 
-#: includes/class-admin.php:4468
+#: includes/class-admin.php:4784
 msgid "%1$d order(s) synced, %2$d missing."
 msgstr ""
 
-#: includes/class-admin.php:146
+#: includes/class-admin.php:164
 msgid "%1$d step(s) go here by explicit routing: %2$s. They fall back to the next step in order."
 msgstr ""
 
-#: includes/class-admin.php:171
+#: includes/class-admin.php:203
 msgid "%1$d variant"
 msgstr ""
 
-#: includes/class-admin.php:172
+#: includes/class-admin.php:205
 msgid "%1$d variants"
 msgstr ""
 
-#: includes/class-admin.php:816
-#: includes/class-health.php:181
+#: includes/class-admin.php:928
+#: includes/class-health.php:183
 msgid "%1$s (%2$s)"
 msgstr ""
 
-#: includes/class-health.php:359
+#: includes/class-health.php:361
 msgid "%1$s events in 30 days (retention %2$d days). Reports read live aggregates with a 60-second cache; consider lowering retention."
 msgstr ""
 
-#: includes/class-health.php:361
+#: includes/class-health.php:363
 msgid "%1$s events in 30 days, retention %2$d days."
 msgstr ""
 
-#: includes/class-admin.php:134
+#: includes/class-admin.php:144
 msgid "%1$s follow the journey list, so reordering the list changes where shoppers go. Save anyway?"
 msgstr ""
 
-#: includes/class-admin.php:233
+#: includes/class-admin.php:281
 msgid "%1$s goes back to %2$s."
 msgstr ""
 
-#: includes/class-admin.php:229
+#: includes/class-admin.php:277
 msgid "%1$s goes to %2$s."
 msgstr ""
 
-#: includes/class-admin.php:231
+#: includes/class-admin.php:279
 msgid "%1$s is followed by %2$s."
 msgstr ""
 
@@ -91,41 +91,41 @@ msgstr ""
 msgid "%1$s is your %2$s verification code. It expires in %3$d minutes."
 msgstr ""
 
-#: includes/class-health.php:189
+#: includes/class-health.php:191
 msgid "%1$s points at page #%2$d, which no longer exists."
 msgstr ""
 
-#: includes/class-variants.php:329
+#: includes/class-variants.php:334
 msgid "%1$s preview is showing the %2$s because its builder page is not published."
 msgstr ""
 
-#: includes/class-variants.php:336
+#: includes/class-variants.php:341
 msgid "%1$s preview is showing the %2$s because its builder page was not found."
 msgstr ""
 
-#: includes/class-variants.php:343
+#: includes/class-variants.php:348
 msgid "%1$s preview is showing the %2$s because this variant has no builder page."
 msgstr ""
 
-#: includes/class-admin.php:237
+#: includes/class-admin.php:285
 msgid "%1$s skips to %2$s when its skip rule matches."
 msgstr ""
 
-#: includes/class-health.php:193
+#: includes/class-health.php:195
 msgid "%1$s uses “%2$s”, a page that is not published."
 msgstr ""
 
-#: includes/class-health.php:377
+#: includes/class-health.php:379
 msgid "%d abandoned cart(s) open. Reminders run every 15 minutes via WP-Cron."
 msgstr ""
 
-#: includes/class-admin.php:2135
+#: includes/class-admin.php:2451
 msgid "%d changed"
 msgstr ""
 
-#: includes/class-admin.php:2161
-#: includes/class-admin.php:2186
-#: includes/class-admin.php:2211
+#: includes/class-admin.php:2477
+#: includes/class-admin.php:2502
+#: includes/class-admin.php:2527
 msgid "%d rule(s)"
 msgstr ""
 
@@ -133,11 +133,11 @@ msgstr ""
 msgid "%s is required."
 msgstr ""
 
-#: includes/class-health.php:155
+#: includes/class-health.php:157
 msgid "%s is serving its cart step at the native /cart/ URL."
 msgstr ""
 
-#: includes/class-health.php:130
+#: includes/class-health.php:132
 msgid "%s is serving its checkout step at the native /checkout/ URL."
 msgstr ""
 
@@ -157,20 +157,20 @@ msgstr ""
 msgid "%s must be a valid web address."
 msgstr ""
 
-#: includes/class-admin.php:267
+#: includes/class-admin.php:315
 msgid "%s — step page"
 msgstr ""
 
-#: includes/class-admin.php:1583
-#: includes/class-admin.php:1899
+#: includes/class-admin.php:1892
+#: includes/class-admin.php:2215
 msgid "(missing step)"
 msgstr ""
 
-#: includes/class-admin.php:479
+#: includes/class-admin.php:581
 msgid "(no title) #%d"
 msgstr ""
 
-#: includes/class-admin.php:3319
+#: includes/class-admin.php:3635
 msgid "(not available)"
 msgstr ""
 
@@ -178,40 +178,40 @@ msgstr ""
 msgid "A between rule needs two values, like 10, 20."
 msgstr ""
 
-#: includes/class-admin.php:5564
+#: includes/class-admin.php:5882
 msgid "A branch email that could not be sent is kept here with the submitted lead data, so the lead can still be followed up. The newest %d failures are stored."
 msgstr ""
 
-#: includes/class-admin.php:4139
+#: includes/class-admin.php:4455
 msgid "A branch email that could not be sent is kept with its lead data until you resend or remove it. When the list is full the oldest failure is dropped and the drop count is shown in Health; raise this before a long mail outage."
 msgstr ""
 
-#: includes/class-admin.php:2427
+#: includes/class-admin.php:2743
 msgid "A branch runs when the shopper leaves this step. The first matching branch emails or posts its payload to your CRM and can send the shopper to another step. A branch with no rules always matches. Branches never run in the preview or in the WordPress admin."
 msgstr ""
 
-#: includes/class-admin.php:5608
+#: includes/class-admin.php:5926
 msgid "A charge Stripe, WooPayments, PayPal, Square or Mollie left in processing, or one whose request timed out, is settled by a sweep every fifteen minutes that reads the payment back from the gateway. If WP-Cron is disabled on this store, that sweep never runs: use this button after a checkout, and again a minute later until nothing is waiting."
 msgstr ""
 
-#: includes/class-admin.php:2095
+#: includes/class-admin.php:2411
 msgid "A country default must be a country you sell to; a state default must belong to that country."
 msgstr ""
 
-#: includes/class-health.php:153
+#: includes/class-health.php:155
 msgid "A funnel has the cart override flag but no cart step, so nothing can replace the cart."
 msgstr ""
 
-#: includes/class-health.php:128
+#: includes/class-health.php:130
 msgid "A funnel has the override flag but no checkout step, so nothing can replace checkout."
 msgstr ""
 
-#: includes/class-admin.php:639
+#: includes/class-admin.php:742
 msgid "A funnel is a journey of steps: a landing page and form, or cart → checkout → thank you, with optional offer steps. Assign any page built with any builder to a step, or let Checkflow render it."
 msgstr ""
 
-#: includes/class-admin.php:181
-#: includes/class-admin.php:1814
+#: includes/class-admin.php:214
+#: includes/class-admin.php:2129
 msgid "A landing or form page. Pick a page, or build the form from the fields in “Buttons & forms”."
 msgstr ""
 
@@ -219,16 +219,16 @@ msgstr ""
 msgid "A landing page with an email form, then a confirmation. No cart or checkout — for guides, waitlists and lead magnets."
 msgstr ""
 
-#: includes/class-admin.php:4039
+#: includes/class-admin.php:4355
 msgid "A named rule set saved once for the whole store and reused in any funnel: a step’s Conditions or skip rules, a coupon rule, an offer, a bump or a branch. Pick “Audience segments · Name” as the rule source. A segment keeps its id when you rename it, and a deleted segment matches no one. The same segment is offered in every funnel’s rule picker."
 msgstr ""
 
-#: includes/class-admin.php:180
-#: includes/class-admin.php:1813
+#: includes/class-admin.php:213
+#: includes/class-admin.php:2128
 msgid "A page of your own. Pick a WordPress page built with any builder, or write the content below."
 msgstr ""
 
-#: includes/class-admin.php:2296
+#: includes/class-admin.php:2612
 msgid "A picked button is intercepted: fields inside its form, or in the data source selector, are sent to the next step."
 msgstr ""
 
@@ -244,31 +244,31 @@ msgstr ""
 msgid "A rule with a source needs an operator."
 msgstr ""
 
-#: includes/class-admin.php:2278
+#: includes/class-admin.php:2594
 msgid "A step can have no WooCommerce component: build a form here, or pick a button that already exists on the page. Collected data travels to the next step."
 msgstr ""
 
-#: includes/class-admin.php:4103
+#: includes/class-admin.php:4419
 msgid "A template pack is a JSON document shaped like {\"format\":1,\"categories\":{\"holiday\":\"Holiday sales\"},\"templates\":{\"id\":{\"label\":\"…\",\"description\":\"…\",\"category\":\"holiday\",\"tags\":[\"gift\"],\"funnel\":{…},\"steps\":[…]}}}. A template may also have \"category\" and \"tags\" for the Templates browser; the optional \"categories\" map gives pack category keys a readable label. Its valid templates appear under Checkflow → Templates next to the bundled ones and import as drafts; an id that already exists keeps the existing template. The response is cached for 12 hours; use Refresh catalogue to reload the same URL after it changes. Leave empty to use only bundled templates."
 msgstr ""
 
-#: includes/class-admin.php:4107
+#: includes/class-admin.php:4423
 msgid "AI copy"
 msgstr ""
 
-#: includes/class-admin.php:104
+#: includes/class-admin.php:108
 msgid "AI variant %d"
 msgstr ""
 
-#: includes/class-admin.php:4116
+#: includes/class-admin.php:4432
 msgid "API key"
 msgstr ""
 
-#: includes/class-admin.php:3924
+#: includes/class-admin.php:4240
 msgid "API key / account SID"
 msgstr ""
 
-#: includes/class-admin.php:3930
+#: includes/class-admin.php:4246
 msgid "API secret (Twilio auth token)"
 msgstr ""
 
@@ -276,44 +276,44 @@ msgstr ""
 msgid "Aban"
 msgstr ""
 
-#: includes/class-admin.php:3981
-#: includes/class-health.php:371
-#: includes/class-health.php:379
+#: includes/class-admin.php:4297
+#: includes/class-health.php:373
 #: includes/class-health.php:381
+#: includes/class-health.php:383
 msgid "Abandoned checkout recovery"
 msgstr ""
 
-#: includes/class-admin.php:4020
+#: includes/class-admin.php:4336
 msgid "Accent colour"
 msgstr ""
 
-#: includes/class-admin.php:2571
+#: includes/class-admin.php:2887
 msgid "Accept → step"
 msgstr ""
 
-#: templates/parts/login.php:47
-#: templates/parts/login.php:82
+#: templates/parts/login.php:49
+#: templates/parts/login.php:84
 msgid "Access token"
 msgstr ""
 
-#: includes/class-admin.php:3298
+#: includes/class-admin.php:3614
 msgid "Action"
 msgstr ""
 
-#: includes/class-admin.php:5573
+#: includes/class-admin.php:5891
 msgid "Actions"
 msgstr ""
 
-#: includes/class-admin.php:116
-#: includes/class-admin.php:528
+#: includes/class-admin.php:120
+#: includes/class-admin.php:630
 msgid "Add a rule first."
 msgstr ""
 
-#: includes/class-admin.php:191
+#: includes/class-admin.php:224
 msgid "Add a step to start drawing the journey."
 msgstr ""
 
-#: includes/class-admin.php:773
+#: includes/class-admin.php:885
 msgid "Add a template catalogue URL in Settings"
 msgstr ""
 
@@ -321,80 +321,80 @@ msgstr ""
 msgid "Add an endpoint and an API key under Checkflow → Settings → AI copy first."
 msgstr ""
 
-#: includes/class-admin.php:2407
+#: includes/class-admin.php:2723
 msgid "Add an endpoint and an API key under Checkflow → Settings → AI copy to write variants here."
 msgstr ""
 
-#: includes/class-admin.php:2436
+#: includes/class-admin.php:2752
 msgid "Add branch"
 msgstr ""
 
-#: includes/class-admin.php:2233
+#: includes/class-admin.php:2549
 msgid "Add bump"
 msgstr ""
 
-#: includes/class-admin.php:2209
+#: includes/class-admin.php:2525
 msgid "Add coupon rule"
 msgstr ""
 
-#: includes/class-admin.php:2111
+#: includes/class-admin.php:2427
 msgid "Add custom field"
 msgstr ""
 
-#: includes/class-admin.php:2308
+#: includes/class-admin.php:2624
 msgid "Add field"
 msgstr ""
 
-#: includes/class-admin.php:2130
+#: includes/class-admin.php:2446
 msgid "Add field condition"
 msgstr ""
 
-#: includes/class-admin.php:2462
+#: includes/class-admin.php:2778
 msgid "Add field mapping"
 msgstr ""
 
-#: includes/class-admin.php:637
+#: includes/class-admin.php:740
 msgid "Add funnel"
 msgstr ""
 
-#: includes/class-admin.php:2259
+#: includes/class-admin.php:2575
 msgid "Add offer"
 msgstr ""
 
-#: includes/class-admin.php:2158
+#: includes/class-admin.php:2474
 msgid "Add payment rule"
 msgstr ""
 
-#: includes/class-admin.php:2319
+#: includes/class-admin.php:2635
 msgid "Add prefill rule"
 msgstr ""
 
-#: includes/class-admin.php:3384
+#: includes/class-admin.php:3700
 msgid "Add rule"
 msgstr ""
 
-#: includes/class-admin.php:4059
+#: includes/class-admin.php:4375
 msgid "Add segment"
 msgstr ""
 
-#: includes/class-admin.php:2183
+#: includes/class-admin.php:2499
 msgid "Add shipping rule"
 msgstr ""
 
-#: includes/class-admin.php:2362
+#: includes/class-admin.php:2678
 msgid "Add show rule"
 msgstr ""
 
-#: includes/class-admin.php:2348
+#: includes/class-admin.php:2664
 msgid "Add skip rule"
 msgstr ""
 
-#: includes/class-admin.php:1143
-#: includes/class-admin.php:1353
+#: includes/class-admin.php:1452
+#: includes/class-admin.php:1662
 msgid "Add step"
 msgstr ""
 
-#: includes/class-admin.php:1091
+#: includes/class-admin.php:1400
 msgid "Add the first step to decide where the journey starts."
 msgstr ""
 
@@ -407,7 +407,7 @@ msgstr ""
 msgid "Add to your order"
 msgstr ""
 
-#: includes/class-admin.php:2402
+#: includes/class-admin.php:2718
 msgid "Add variant"
 msgstr ""
 
@@ -415,74 +415,74 @@ msgstr ""
 msgid "Add-on"
 msgstr ""
 
-#: includes/class-admin.php:2517
+#: includes/class-admin.php:2833
 msgid "Advanced JSON"
 msgstr ""
 
-#: includes/class-admin.php:3386
+#: includes/class-admin.php:3702
 msgid "Advanced rules (JSON)"
 msgstr ""
 
-#: includes/class-admin.php:3952
+#: includes/class-admin.php:4268
 msgid "Algorithm"
 msgstr ""
 
-#: includes/class-admin.php:809
+#: includes/class-admin.php:921
 msgid "All categories"
 msgstr ""
 
-#: includes/class-admin.php:1004
-#: includes/class-admin.php:1343
+#: includes/class-admin.php:1313
+#: includes/class-admin.php:1652
 msgid "All funnels"
 msgstr ""
 
-#: includes/class-admin.php:828
+#: includes/class-admin.php:940
 msgid "All sources"
 msgstr ""
 
-#: includes/class-health.php:93
+#: includes/class-health.php:95
 msgid "All tables present (schema %s)."
 msgstr ""
 
-#: includes/class-admin.php:129
+#: includes/class-admin.php:136
 msgid "Always goes to %1$s"
 msgstr ""
 
-#: includes/class-admin.php:1663
+#: includes/class-admin.php:1972
 msgid "Always goes to %s"
 msgstr ""
 
-#: includes/class-admin.php:2816
+#: includes/class-admin.php:3132
 msgid "Always show"
 msgstr ""
 
-#: includes/class-health.php:340
+#: includes/class-health.php:342
 msgid "An HTTPS HTTP gateway is configured. Send a code from the login wall to confirm the provider accepts the payload."
 msgstr ""
 
-#: includes/class-admin.php:718
+#: includes/class-admin.php:829
 msgid "An import always creates a new funnel and never takes the cart or checkout override, so it cannot disturb the funnels that are live now. Steps keep their keys and settings; a page that does not exist in this store is dropped and that step falls back to Checkflow’s own rendering."
 msgstr ""
 
-#: includes/class-admin.php:2234
+#: includes/class-admin.php:2550
 msgid "An order bump offers one extra product with a discount on this step; the shopper ticks it and it is added to the order."
 msgstr ""
 
-#: includes/class-health.php:356
-#: includes/class-health.php:359
+#: includes/class-health.php:358
 #: includes/class-health.php:361
+#: includes/class-health.php:363
 msgid "Analytics volume"
 msgstr ""
 
-#: includes/class-admin.php:1486
+#: includes/class-admin.php:1795
 msgid "Answers"
 msgstr ""
 
-#: includes/class-admin.php:1436
+#: includes/class-admin.php:1745
 msgid "Answers · %s"
 msgstr ""
 
-#: includes/class-admin.php:2339
+#: includes/class-admin.php:2655
 msgid "Any matching rule removes the step from the journey and the shopper moves on to the next visible step. Use it for “if plan is Free, skip the upsell”."
 msgstr ""
 
@@ -490,7 +490,7 @@ msgstr ""
 msgid "Applied coupons"
 msgstr ""
 
-#: includes/class-admin.php:3636
+#: includes/class-admin.php:3952
 msgid "Apply"
 msgstr ""
 
@@ -502,57 +502,57 @@ msgstr ""
 msgid "Arabic (١٢٣)"
 msgstr ""
 
-#: includes/class-admin.php:925
+#: includes/class-admin.php:1233
 msgid "Archived"
 msgstr ""
 
-#: includes/class-admin.php:154
-#: includes/class-admin.php:2070
-#: includes/class-admin.php:2080
+#: includes/class-admin.php:173
+#: includes/class-admin.php:2386
+#: includes/class-admin.php:2396
 msgid "As set by WooCommerce"
 msgstr ""
 
-#: includes/class-admin.php:1303
+#: includes/class-admin.php:1612
 msgid "Ask for an email address"
 msgstr ""
 
-#: includes/class-admin.php:3968
+#: includes/class-admin.php:4284
 msgid "Audience (optional)"
 msgstr ""
 
-#: includes/class-admin.php:1504
-#: includes/class-admin.php:4038
+#: includes/class-admin.php:1813
+#: includes/class-admin.php:4354
 #: includes/class-segments.php:283
 #: includes/class-segments.php:345
 #: includes/class-segments.php:386
 msgid "Audience segments"
 msgstr ""
 
-#: includes/class-admin.php:1352
+#: includes/class-admin.php:1661
 msgid "Auto-arrange"
 msgstr ""
 
-#: includes/class-stats.php:608
+#: includes/class-stats.php:610
 msgid "Auto-stop declared a winner: %s"
 msgstr ""
 
-#: includes/class-admin.php:3728
+#: includes/class-admin.php:4044
 msgid "Auto-stop: needs a second variant"
 msgstr ""
 
-#: includes/class-admin.php:3732
+#: includes/class-admin.php:4048
 msgid "Auto-stop: serving %s"
 msgstr ""
 
-#: includes/class-admin.php:3744
+#: includes/class-admin.php:4060
 msgid "Auto-stop: waiting for a winner"
 msgstr ""
 
-#: includes/class-admin.php:3740
+#: includes/class-admin.php:4056
 msgid "Auto-stop: waiting for a winner (~%d more days)"
 msgstr ""
 
-#: includes/class-admin.php:3946
+#: includes/class-admin.php:4262
 msgid "Available tokens: {{phone}}, {{message}}, {{code}}, {{api_key}}, {{secret}}, {{from}}. Choosing a preset fills the endpoint, method and body below; saving applies it. Keep API keys here — they are stored in the WordPress options table, not in code."
 msgstr ""
 
@@ -560,16 +560,16 @@ msgstr ""
 msgid "Azar"
 msgstr ""
 
-#: includes/class-admin.php:207
+#: includes/class-admin.php:243
 msgid "Back to %s"
 msgstr ""
 
-#: includes/class-admin.php:889
+#: includes/class-admin.php:1002
 msgid "Back to funnels"
 msgstr ""
 
-#: includes/class-admin.php:1151
-#: includes/class-admin.php:1354
+#: includes/class-admin.php:1460
+#: includes/class-admin.php:1663
 msgid "Back to journey"
 msgstr ""
 
@@ -582,7 +582,7 @@ msgstr ""
 msgid "Billed to"
 msgstr ""
 
-#: includes/class-admin.php:2007
+#: includes/class-admin.php:2323
 msgid "Billing"
 msgstr ""
 
@@ -602,88 +602,88 @@ msgstr ""
 msgid "Billing/shipping state"
 msgstr ""
 
-#: includes/class-admin.php:3537
+#: includes/class-admin.php:3853
 #: includes/class-fields.php:82
 msgid "Billing: address line 1"
 msgstr ""
 
-#: includes/class-admin.php:3538
+#: includes/class-admin.php:3854
 #: includes/class-fields.php:83
 msgid "Billing: address line 2"
 msgstr ""
 
-#: includes/class-admin.php:3539
+#: includes/class-admin.php:3855
 #: includes/class-fields.php:84
 msgid "Billing: city"
 msgstr ""
 
-#: includes/class-admin.php:3535
+#: includes/class-admin.php:3851
 #: includes/class-fields.php:80
 msgid "Billing: company"
 msgstr ""
 
-#: includes/class-admin.php:3536
+#: includes/class-admin.php:3852
 #: includes/class-fields.php:81
 msgid "Billing: country"
 msgstr ""
 
-#: includes/class-admin.php:3543
+#: includes/class-admin.php:3859
 #: includes/class-fields.php:88
 msgid "Billing: email"
 msgstr ""
 
-#: includes/class-admin.php:3533
+#: includes/class-admin.php:3849
 #: includes/class-fields.php:78
 msgid "Billing: first name"
 msgstr ""
 
-#: includes/class-admin.php:3534
+#: includes/class-admin.php:3850
 #: includes/class-fields.php:79
 msgid "Billing: last name"
 msgstr ""
 
-#: includes/class-admin.php:3542
+#: includes/class-admin.php:3858
 #: includes/class-fields.php:87
 msgid "Billing: phone"
 msgstr ""
 
-#: includes/class-admin.php:3541
+#: includes/class-admin.php:3857
 #: includes/class-fields.php:86
 msgid "Billing: postcode"
 msgstr ""
 
-#: includes/class-admin.php:3540
+#: includes/class-admin.php:3856
 #: includes/class-fields.php:85
 msgid "Billing: state"
 msgstr ""
 
-#: includes/class-admin.php:196
-#: includes/class-admin.php:1365
+#: includes/class-admin.php:229
+#: includes/class-admin.php:1674
 msgid "Branch"
 msgstr ""
 
-#: includes/class-admin.php:217
+#: includes/class-admin.php:261
 msgid "Branch %1$d → %2$s"
 msgstr ""
 
-#: includes/class-admin.php:235
+#: includes/class-admin.php:283
 msgid "Branch %1$s: %2$s goes to %3$s."
 msgstr ""
 
-#: includes/class-admin.php:2990
+#: includes/class-admin.php:3306
 msgid "Branch name"
 msgstr ""
 
-#: includes/class-admin.php:2465
+#: includes/class-admin.php:2781
 msgid "Branches, webhooks & custom code"
 msgstr ""
 
-#: includes/class-admin.php:213
-#: includes/class-admin.php:216
+#: includes/class-admin.php:253
+#: includes/class-admin.php:259
 msgid "Branches: %d"
 msgstr ""
 
-#: includes/class-admin.php:702
+#: includes/class-admin.php:813
 msgid "Browse built-in starters and any templates from the configured catalogue. Each template creates a new draft funnel with its steps, copy and settings in place."
 msgstr ""
 
@@ -691,11 +691,11 @@ msgstr ""
 msgid "Browse products"
 msgstr ""
 
-#: includes/class-admin.php:703
+#: includes/class-admin.php:814
 msgid "Browse templates"
 msgstr ""
 
-#: includes/class-admin.php:768
+#: includes/class-admin.php:880
 msgid "Browse the template library. Each template creates a new draft funnel with its steps, copy and settings in place. Nothing goes live until you publish it."
 msgstr ""
 
@@ -708,30 +708,30 @@ msgstr ""
 msgid "Built in"
 msgstr ""
 
-#: includes/class-admin.php:2323
+#: includes/class-admin.php:2639
 msgid "Buttons, forms & incoming data"
 msgstr ""
 
-#: includes/class-admin.php:3768
-#: includes/class-admin.php:3838
+#: includes/class-admin.php:4084
+#: includes/class-admin.php:4154
 msgid "CVR"
 msgstr ""
 
-#: includes/class-admin.php:2780
-#: includes/class-admin.php:2876
+#: includes/class-admin.php:3096
+#: includes/class-admin.php:3192
 msgid "Calendar"
 msgstr ""
 
-#: includes/class-admin.php:3982
+#: includes/class-admin.php:4298
 msgid "Capture checkout carts and send one reminder"
 msgstr ""
 
-#: includes/class-admin.php:1455
+#: includes/class-admin.php:1764
 #: includes/class-step-types.php:41
 msgid "Cart"
 msgstr ""
 
-#: includes/class-privacy.php:130
+#: includes/class-privacy.php:132
 msgid "Cart captured at"
 msgstr ""
 
@@ -747,10 +747,10 @@ msgstr ""
 msgid "Cart needs shipping"
 msgstr ""
 
-#: includes/class-health.php:146
-#: includes/class-health.php:149
-#: includes/class-health.php:153
+#: includes/class-health.php:148
+#: includes/class-health.php:151
 #: includes/class-health.php:155
+#: includes/class-health.php:157
 msgid "Cart override"
 msgstr ""
 
@@ -758,7 +758,7 @@ msgstr ""
 msgid "Cart product IDs"
 msgstr ""
 
-#: includes/class-admin.php:3886
+#: includes/class-admin.php:4202
 msgid "Cart recovery"
 msgstr ""
 
@@ -767,7 +767,7 @@ msgid "Cart subtotal"
 msgstr ""
 
 #: includes/class-conditions.php:487
-#: includes/class-privacy.php:131
+#: includes/class-privacy.php:133
 msgid "Cart total"
 msgstr ""
 
@@ -783,58 +783,58 @@ msgstr ""
 msgid "Catalogue"
 msgstr ""
 
-#: includes/class-admin.php:4065
+#: includes/class-admin.php:4381
 msgid "Catalogue URL"
 msgstr ""
 
-#: includes/class-admin.php:4090
+#: includes/class-admin.php:4406
 msgid "Catalogue failed: %s"
 msgstr ""
 
-#: includes/class-admin.php:4097
+#: includes/class-admin.php:4413
 msgid "Catalogue not loaded yet."
 msgstr ""
 
-#: includes/class-admin.php:807
+#: includes/class-admin.php:919
 msgid "Category"
 msgstr ""
 
-#: includes/class-admin.php:3771
+#: includes/class-admin.php:4087
 msgid "Chance to be best"
 msgstr ""
 
-#: includes/class-admin.php:3990
+#: includes/class-admin.php:4306
 msgid "Channel"
 msgstr ""
 
-#: includes/class-admin.php:2568
+#: includes/class-admin.php:2884
 msgid "Charge the saved payment method after purchase"
 msgstr ""
 
-#: includes/class-admin.php:5534
-#: includes/class-admin.php:5549
+#: includes/class-admin.php:5852
+#: includes/class-admin.php:5867
 msgid "Check"
 msgstr ""
 
-#: includes/class-admin.php:786
+#: includes/class-admin.php:898
 msgid "Check the catalogue settings"
 msgstr ""
 
-#: includes/class-health.php:72
+#: includes/class-health.php:74
 msgid "Check the store’s mail transport (SMTP) and the recipient address, then resend or follow up using the stored lead data."
 msgstr ""
 
-#: includes/class-admin.php:2758
-#: includes/class-admin.php:2847
+#: includes/class-admin.php:3074
+#: includes/class-admin.php:3163
 msgid "Checkbox"
 msgstr ""
 
-#: includes/class-admin.php:58
 #: includes/class-admin.php:59
-#: includes/class-privacy.php:60
-#: includes/class-privacy.php:74
-#: includes/class-privacy.php:98
-#: includes/class-privacy.php:135
+#: includes/class-admin.php:60
+#: includes/class-privacy.php:62
+#: includes/class-privacy.php:76
+#: includes/class-privacy.php:100
+#: includes/class-privacy.php:137
 msgid "Checkflow"
 msgstr ""
 
@@ -844,15 +844,15 @@ msgstr ""
 
 #: includes/class-branches.php:309
 #: includes/class-branches.php:642
-#: includes/class-stats.php:604
+#: includes/class-stats.php:606
 msgid "Checkflow funnel"
 msgstr ""
 
-#: includes/class-admin.php:5539
+#: includes/class-admin.php:5857
 msgid "Checkflow health"
 msgstr ""
 
-#: includes/class-variants.php:322
+#: includes/class-variants.php:327
 msgid "Checkflow layout"
 msgstr ""
 
@@ -885,11 +885,11 @@ msgstr ""
 msgid "Checkflow progress"
 msgstr ""
 
-#: includes/class-privacy.php:44
+#: includes/class-privacy.php:46
 msgid "Checkflow records funnel activity so the store can measure its checkout journey. It stores an anonymous visitor identifier in a first-party cookie (checkflow_sid, 400 days), the funnel steps and A/B variants that identifier was shown, and events such as a step view or an order being created."
 msgstr ""
 
-#: includes/class-admin.php:3882
+#: includes/class-admin.php:4198
 msgid "Checkflow settings"
 msgstr ""
 
@@ -901,23 +901,23 @@ msgstr ""
 msgid "Checkflow step form"
 msgstr ""
 
-#: includes/class-admin.php:1625
+#: includes/class-admin.php:1934
 #: includes/class-portability.php:238
 #: includes/class-portability.php:302
 #: includes/class-portability.php:488
-#: includes/class-schema.php:338
+#: includes/class-schema.php:340
 #: includes/class-step-types.php:42
 msgid "Checkout"
 msgstr ""
 
-#: includes/class-admin.php:2676
-#: includes/class-admin.php:3504
-#: includes/class-admin.php:5631
+#: includes/class-admin.php:2992
+#: includes/class-admin.php:3820
+#: includes/class-admin.php:5950
 msgid "Checkout field"
 msgstr ""
 
-#: includes/class-admin.php:1451
-#: includes/class-admin.php:2136
+#: includes/class-admin.php:1760
+#: includes/class-admin.php:2452
 #: includes/class-fields.php:616
 #: includes/class-fields.php:634
 #: includes/class-fields.php:690
@@ -925,24 +925,24 @@ msgstr ""
 msgid "Checkout fields"
 msgstr ""
 
-#: includes/class-admin.php:4258
+#: includes/class-admin.php:4574
 msgid "Checkout is currently replaced by “%s”. Open Funnel settings, tick “Take the checkout takeover away from …”, and save again."
 msgstr ""
 
-#: includes/class-health.php:121
-#: includes/class-health.php:124
-#: includes/class-health.php:128
+#: includes/class-health.php:123
+#: includes/class-health.php:126
 #: includes/class-health.php:130
+#: includes/class-health.php:132
 msgid "Checkout override"
 msgstr ""
 
-#: includes/class-health.php:225
-#: includes/class-health.php:230
-#: includes/class-health.php:234
+#: includes/class-health.php:227
+#: includes/class-health.php:232
+#: includes/class-health.php:236
 msgid "Checkout page type"
 msgstr ""
 
-#: templates/parts/progress.php:30
+#: templates/parts/progress.php:32
 msgid "Checkout progress"
 msgstr ""
 
@@ -971,7 +971,7 @@ msgstr ""
 msgid "Choose a date"
 msgstr ""
 
-#: includes/class-admin.php:5498
+#: includes/class-admin.php:5816
 msgid "Choose a file, paste JSON, or pick a starter template."
 msgstr ""
 
@@ -992,8 +992,8 @@ msgstr ""
 msgid "Clear"
 msgstr ""
 
-#: includes/class-admin.php:837
-#: includes/class-admin.php:884
+#: includes/class-admin.php:949
+#: includes/class-admin.php:997
 msgid "Clear filters"
 msgstr ""
 
@@ -1001,8 +1001,8 @@ msgstr ""
 msgid "Collect an email and one multiple-choice answer, then confirm. Handy for a launch waitlist that also tells you what people want."
 msgstr ""
 
-#: includes/class-admin.php:176
-#: includes/class-admin.php:1809
+#: includes/class-admin.php:209
+#: includes/class-admin.php:2124
 msgid "Collects the checkout fields. Checkout fields, payment, shipping, coupons and order bumps are edited below and apply to this step only."
 msgstr ""
 
@@ -1010,40 +1010,40 @@ msgstr ""
 msgid "Compact"
 msgstr ""
 
-#: includes/class-admin.php:1549
+#: includes/class-admin.php:1858
 msgid "Comparison"
 msgstr ""
 
-#: includes/class-admin.php:2375
+#: includes/class-admin.php:2691
 msgid "Conditions"
 msgstr ""
 
-#: includes/class-admin.php:1934
+#: includes/class-admin.php:2250
 msgid "Conditions, A/B tests, triggers and anything stored on this step whose type does not lead with it. Editing a step type never hides its saved settings; they stay listed here with their counts."
 msgstr ""
 
-#: includes/class-admin.php:3770
+#: includes/class-admin.php:4086
 msgid "Confidence"
 msgstr ""
 
-#: includes/class-admin.php:3689
+#: includes/class-admin.php:4005
 msgid "Confidence is how sure the numbers are that a variant really differs from the control; chance to be best is how likely it is to win the test. Neither reads meaningfully below about 100 views per variant, so compare CVR and uplift first."
 msgstr ""
 
-#: includes/class-admin.php:1958
+#: includes/class-admin.php:2274
 msgid "Confirmation content"
 msgstr ""
 
-#: includes/class-admin.php:177
-#: includes/class-admin.php:1810
+#: includes/class-admin.php:210
+#: includes/class-admin.php:2125
 msgid "Confirms the order. Lead with the confirmation content and offers; put invoice shortcodes in the content."
 msgstr ""
 
-#: includes/class-admin.php:2450
+#: includes/class-admin.php:2766
 msgid "Connect a field you built on this step’s page (Elementor, Divi, Bricks, Fluent Forms, a plain input) to a WooCommerce checkout field. Values sync as the shopper types and again on submit."
 msgstr ""
 
-#: includes/class-admin.php:1980
+#: includes/class-admin.php:2296
 msgid "Content"
 msgstr ""
 
@@ -1052,7 +1052,7 @@ msgstr ""
 msgid "Continue"
 msgstr ""
 
-#: templates/parts/login.php:93
+#: templates/parts/login.php:95
 msgid "Continue as guest"
 msgstr ""
 
@@ -1064,71 +1064,75 @@ msgstr ""
 msgid "Continue to %s"
 msgstr ""
 
-#: includes/class-admin.php:3733
-#: includes/class-admin.php:3790
-#: includes/class-admin.php:4401
+#: includes/class-admin.php:4049
+#: includes/class-admin.php:4106
+#: includes/class-admin.php:4717
 #: includes/class-models.php:297
 #: includes/class-portability.php:171
 #: includes/class-portability.php:247
 msgid "Control"
 msgstr ""
 
-#: includes/class-admin.php:1019
+#: includes/class-admin.php:1328
 msgid "Controls WooCommerce checkout"
 msgstr ""
 
-#: includes/class-admin.php:3668
+#: includes/class-admin.php:3984
 msgid "Conversion"
 msgstr ""
 
-#: includes/class-admin.php:2952
+#: includes/class-admin.php:3268
 msgid "Cookie"
 msgstr ""
 
-#: includes/class-admin.php:107
+#: includes/class-admin.php:111
 msgid "Could not create the draft page."
 msgstr ""
 
-#: includes/class-admin.php:111
+#: includes/class-admin.php:115
 msgid "Could not publish the page."
 msgstr ""
 
-#: includes/class-admin.php:118
+#: includes/class-admin.php:122
 msgid "Could not test these rules."
 msgstr ""
 
-#: includes/class-admin.php:102
+#: includes/class-admin.php:105
 msgid "Could not write variants."
 msgstr ""
 
-#: includes/class-admin.php:2211
+#: includes/class-admin.php:2527
 msgid "Coupons"
 msgstr ""
 
-#: includes/class-admin.php:3975
+#: includes/class-admin.php:4291
 msgid "Create a customer account when a token has an unknown phone number"
 msgstr ""
 
-#: includes/class-admin.php:1869
+#: includes/class-admin.php:2185
 msgid "Create a draft page with [checkflow_step], or open the selected page in your builder."
 msgstr ""
 
-#: includes/class-admin.php:3651
+#: includes/class-admin.php:3967
 msgid "Create a funnel first."
 msgstr ""
 
-#: includes/class-admin.php:1864
-#: includes/class-admin.php:2631
+#: includes/class-admin.php:2180
+#: includes/class-admin.php:2947
 msgid "Create draft page"
 msgstr ""
 
-#: includes/class-admin.php:105
+#: includes/class-admin.php:109
 msgid "Creating draft page…"
 msgstr ""
 
-#: includes/class-health.php:280
-#: includes/class-health.php:300
-#: includes/class-health.php:305
+#: includes/class-admin.php:1107
+msgid "Cross-sell"
+msgstr ""
+
+#: includes/class-health.php:282
+#: includes/class-health.php:302
+#: includes/class-health.php:307
 msgid "Currencies"
 msgstr ""
 
@@ -1136,7 +1140,7 @@ msgstr ""
 msgid "Current copy:"
 msgstr ""
 
-#: includes/class-admin.php:1461
+#: includes/class-admin.php:1770
 msgid "Current step"
 msgstr ""
 
@@ -1152,36 +1156,36 @@ msgstr ""
 msgid "Custom / manual"
 msgstr ""
 
-#: includes/class-admin.php:2440
+#: includes/class-admin.php:2756
 msgid "Custom CSS for this step"
 msgstr ""
 
-#: includes/class-admin.php:5443
+#: includes/class-admin.php:5761
 msgid "Custom JavaScript can only be saved by a user allowed to publish unfiltered HTML."
 msgstr ""
 
-#: includes/class-admin.php:2443
+#: includes/class-admin.php:2759
 msgid "Custom JavaScript for this step"
 msgstr ""
 
-#: includes/class-admin.php:2447
+#: includes/class-admin.php:2763
 msgid "Custom JavaScript is saved only by users who may publish unfiltered HTML. CSS cannot load remote styles or use expression()."
 msgstr ""
 
-#: includes/class-admin.php:2101
+#: includes/class-admin.php:2417
 msgid "Custom fields"
 msgstr ""
 
-#: includes/class-admin.php:1526
+#: includes/class-admin.php:1835
 msgid "Custom key…"
 msgstr ""
 
-#: includes/class-admin.php:1629
+#: includes/class-admin.php:1938
 #: includes/class-step-types.php:46
 msgid "Custom page"
 msgstr ""
 
-#: includes/class-admin.php:1456
+#: includes/class-admin.php:1765
 msgid "Customer"
 msgstr ""
 
@@ -1201,23 +1205,23 @@ msgstr ""
 msgid "Customer role"
 msgstr ""
 
-#: includes/class-admin.php:1291
+#: includes/class-admin.php:1600
 msgid "Customer sign-in"
 msgstr ""
 
-#: includes/class-admin.php:1837
+#: includes/class-admin.php:2153
 msgid "Customer-facing title"
 msgstr ""
 
-#: includes/class-admin.php:1203
+#: includes/class-admin.php:1512
 msgid "Customers start at"
 msgstr ""
 
-#: includes/class-admin.php:142
+#: includes/class-admin.php:158
 msgid "Customers start at %1$s."
 msgstr ""
 
-#: includes/class-admin.php:1087
+#: includes/class-admin.php:1396
 msgid "Customers start at %s."
 msgstr ""
 
@@ -1225,36 +1229,36 @@ msgstr ""
 msgid "Dark"
 msgstr ""
 
-#: includes/class-admin.php:3888
-#: includes/class-admin.php:4127
+#: includes/class-admin.php:4204
+#: includes/class-admin.php:4443
 msgid "Data"
 msgstr ""
 
-#: includes/class-admin.php:2953
+#: includes/class-admin.php:3269
 msgid "Data from a previous step"
 msgstr ""
 
-#: includes/class-admin.php:2292
+#: includes/class-admin.php:2608
 msgid "Data source selector (optional)"
 msgstr ""
 
-#: includes/class-health.php:91
 #: includes/class-health.php:93
+#: includes/class-health.php:95
 msgid "Database tables"
 msgstr ""
 
-#: includes/class-admin.php:2753
-#: includes/class-admin.php:2851
+#: includes/class-admin.php:3069
+#: includes/class-admin.php:3167
 #: includes/class-invoice.php:192
 #: includes/class-invoice.php:480
 msgid "Date"
 msgstr ""
 
-#: includes/class-admin.php:2702
+#: includes/class-admin.php:3018
 msgid "Date display"
 msgstr ""
 
-#: includes/class-admin.php:2299
+#: includes/class-admin.php:2615
 msgid "Date fields save the standard YYYY-MM-DD date. Calendar, picker, language, digits, week start and display options change only how the date is shown and picked."
 msgstr ""
 
@@ -1262,7 +1266,7 @@ msgstr ""
 msgid "Day of week (1-7)"
 msgstr ""
 
-#: includes/class-admin.php:2572
+#: includes/class-admin.php:2888
 msgid "Decline → step"
 msgstr ""
 
@@ -1270,12 +1274,12 @@ msgstr ""
 msgid "Default (numbers when saved, month name in the picker)"
 msgstr ""
 
-#: includes/class-admin.php:3914
+#: includes/class-admin.php:4230
 msgid "Default country (E.164)"
 msgstr ""
 
-#: includes/class-admin.php:2091
-#: includes/class-admin.php:2808
+#: includes/class-admin.php:2407
+#: includes/class-admin.php:3124
 msgid "Default value"
 msgstr ""
 
@@ -1283,36 +1287,36 @@ msgstr ""
 msgid "Delegate verification to an SSO provider through a filter."
 msgstr ""
 
-#: includes/class-admin.php:670
+#: includes/class-admin.php:773
 msgid "Delete"
 msgstr ""
 
-#: includes/class-admin.php:4140
+#: includes/class-admin.php:4456
 msgid "Delete all Checkflow data when the plugin is uninstalled"
 msgstr ""
 
-#: includes/class-admin.php:3997
+#: includes/class-admin.php:4313
 msgid "Delete captured carts after (days)"
 msgstr ""
 
-#: includes/class-admin.php:91
+#: includes/class-admin.php:92
 msgid "Delete this funnel and all of its steps?"
 msgstr ""
 
-#: includes/class-admin.php:5689
+#: includes/class-admin.php:6008
 msgid "Deleted."
 msgstr ""
 
-#: includes/class-admin.php:2540
-#: includes/class-admin.php:2573
+#: includes/class-admin.php:2856
+#: includes/class-admin.php:2889
 msgid "Description"
 msgstr ""
 
-#: includes/class-admin.php:5549
+#: includes/class-admin.php:5867
 msgid "Detail"
 msgstr ""
 
-#: includes/class-health.php:262
+#: includes/class-health.php:264
 msgid "Detected: %s. Funnel steps send nocache_headers(), but confirm that the plugin honours them; otherwise A/B assignments and gated steps can be served from cache to the wrong shopper."
 msgstr ""
 
@@ -1332,7 +1336,7 @@ msgstr ""
 msgid "Dhu al-Qi'dah"
 msgstr ""
 
-#: includes/class-admin.php:2700
+#: includes/class-admin.php:3016
 msgid "Digits"
 msgstr ""
 
@@ -1340,7 +1344,7 @@ msgstr ""
 msgid "Direct / none"
 msgstr ""
 
-#: includes/class-admin.php:3901
+#: includes/class-admin.php:4217
 msgid "Disabled"
 msgstr ""
 
@@ -1349,7 +1353,7 @@ msgstr ""
 msgid "Discount"
 msgstr ""
 
-#: includes/class-admin.php:2539
+#: includes/class-admin.php:2855
 msgid "Discount %"
 msgstr ""
 
@@ -1365,30 +1369,34 @@ msgstr ""
 msgid "Download invoice"
 msgstr ""
 
-#: includes/class-admin.php:112
-#: includes/class-admin.php:924
-#: includes/class-admin.php:1862
-#: includes/class-admin.php:2629
+#: includes/class-admin.php:1106
+msgid "Downsell"
+msgstr ""
+
+#: includes/class-admin.php:116
+#: includes/class-admin.php:1232
+#: includes/class-admin.php:2178
+#: includes/class-admin.php:2945
 msgid "Draft"
 msgstr ""
 
-#: includes/class-admin.php:108
+#: includes/class-admin.php:112
 msgid "Draft page"
 msgstr ""
 
-#: includes/class-admin.php:106
+#: includes/class-admin.php:110
 msgid "Draft page created and selected. Save the funnel."
 msgstr ""
 
-#: includes/class-admin.php:1826
+#: includes/class-admin.php:2141
 msgid "Drag to reorder"
 msgstr ""
 
-#: includes/class-admin.php:1826
+#: includes/class-admin.php:2141
 msgid "Drag to reorder step, or press Arrow Up or Arrow Down"
 msgstr ""
 
-#: includes/class-admin.php:2615
+#: includes/class-admin.php:2931
 msgid "Duplicate"
 msgstr ""
 
@@ -1401,22 +1409,22 @@ msgstr ""
 msgid "Each rule must be an object."
 msgstr ""
 
-#: includes/class-admin.php:2410
+#: includes/class-admin.php:2726
 msgid "Each variant can use its own builder page as its design, override the step content and hide the default component. Weights set the traffic split; the bar above previews it as you type. A start or end date keeps a variant out of rotation outside its window; preview links still open it. With the switch ticked, once every variant has at least 100 views, the variant that is at least 95% likely to convert best is served to the rest of the traffic; preview links still open any variant."
 msgstr ""
 
-#: includes/class-admin.php:664
+#: includes/class-admin.php:767
 msgid "Edit"
 msgstr ""
 
-#: includes/class-admin.php:2750
-#: includes/class-admin.php:2850
-#: includes/class-admin.php:3992
-#: includes/class-privacy.php:122
+#: includes/class-admin.php:3066
+#: includes/class-admin.php:3166
+#: includes/class-admin.php:4308
+#: includes/class-privacy.php:124
 msgid "Email"
 msgstr ""
 
-#: includes/class-admin.php:3005
+#: includes/class-admin.php:3321
 msgid "Email a CRM or inbox"
 msgstr ""
 
@@ -1424,15 +1432,15 @@ msgstr ""
 msgid "Email address"
 msgstr ""
 
-#: includes/class-admin.php:3992
+#: includes/class-admin.php:4308
 msgid "Email and SMS"
 msgstr ""
 
-#: includes/class-admin.php:1301
+#: includes/class-admin.php:1610
 msgid "Email at checkout"
 msgstr ""
 
-#: includes/class-admin.php:3011
+#: includes/class-admin.php:3327
 msgid "Email body (plain text, tokens allowed)"
 msgstr ""
 
@@ -1440,47 +1448,47 @@ msgstr ""
 msgid "Email every new lead to the store admin"
 msgstr ""
 
-#: includes/class-admin.php:4004
+#: includes/class-admin.php:4320
 msgid "Email message"
 msgstr ""
 
-#: includes/class-admin.php:3008
-#: includes/class-admin.php:4000
+#: includes/class-admin.php:3324
+#: includes/class-admin.php:4316
 msgid "Email subject"
 msgstr ""
 
-#: includes/class-admin.php:202
+#: includes/class-admin.php:235
 msgid "End"
 msgstr ""
 
-#: includes/class-admin.php:131
-#: includes/class-admin.php:1671
-#: includes/class-admin.php:1707
+#: includes/class-admin.php:139
+#: includes/class-admin.php:1980
+#: includes/class-admin.php:2016
 msgid "End of journey"
 msgstr ""
 
-#: includes/class-admin.php:141
-#: includes/class-admin.php:1880
+#: includes/class-admin.php:156
+#: includes/class-admin.php:2196
 msgid "End of journey (last step)"
 msgstr ""
 
-#: includes/class-admin.php:1901
+#: includes/class-admin.php:2217
 msgid "End of journey here"
 msgstr ""
 
-#: includes/class-admin.php:201
+#: includes/class-admin.php:234
 msgid "End of the journey"
 msgstr ""
 
-#: includes/class-admin.php:4110
+#: includes/class-admin.php:4426
 msgid "Endpoint"
 msgstr ""
 
-#: includes/class-admin.php:3904
+#: includes/class-admin.php:4220
 msgid "Endpoint URL"
 msgstr ""
 
-#: includes/class-admin.php:2646
+#: includes/class-admin.php:2962
 msgid "Ends (UTC)"
 msgstr ""
 
@@ -1498,11 +1506,11 @@ msgstr ""
 msgid "Enter the code we sent you."
 msgstr ""
 
-#: includes/class-admin.php:198
+#: includes/class-admin.php:231
 msgid "Entry"
 msgstr ""
 
-#: includes/class-admin.php:5573
+#: includes/class-admin.php:5891
 msgid "Error"
 msgstr ""
 
@@ -1510,40 +1518,40 @@ msgstr ""
 msgid "Esfand"
 msgstr ""
 
-#: includes/class-events.php:51
+#: includes/class-events.php:53
 #: includes/class-stripe-charging.php:95
 msgid "Every 15 minutes (Checkflow)"
 msgstr ""
 
-#: includes/class-health.php:422
+#: includes/class-health.php:424
 msgid "Every enabled online gateway has an automatic offer charge listener (Stripe, WooPayments, PayPal, Square or Mollie), or is an offline method that needs none."
 msgstr ""
 
-#: includes/class-admin.php:2353
+#: includes/class-admin.php:2669
 msgid "Every rule here must match; otherwise the shopper goes straight to the next visible step."
 msgstr ""
 
-#: includes/class-admin.php:3883
+#: includes/class-admin.php:4199
 msgid "Every section is optional. Set up only what your funnels use; a funnel never needs the rest."
 msgstr ""
 
-#: includes/class-health.php:209
+#: includes/class-health.php:211
 msgid "Every step is rendered by Checkflow; no builder pages are assigned."
 msgstr ""
 
-#: includes/class-health.php:263
+#: includes/class-health.php:265
 msgid "Exclude /checkflow/* and any page assigned to a step."
 msgstr ""
 
-#: includes/class-admin.php:2280
+#: includes/class-admin.php:2596
 msgid "Existing button (CSS selector)"
 msgstr ""
 
-#: includes/class-admin.php:1060
+#: includes/class-admin.php:1369
 msgid "Export JSON"
 msgstr ""
 
-#: includes/class-admin.php:711
+#: includes/class-admin.php:822
 msgid "Export file (.json)"
 msgstr ""
 
@@ -1551,35 +1559,35 @@ msgstr ""
 msgid "Express checkout"
 msgstr ""
 
-#: includes/class-admin.php:2500
+#: includes/class-admin.php:2816
 msgid "Extra field rules (JSON)"
 msgstr ""
 
-#: includes/class-admin.php:2503
+#: includes/class-admin.php:2819
 msgid "Extra payment rules (JSON)"
 msgstr ""
 
-#: includes/class-admin.php:2506
+#: includes/class-admin.php:2822
 msgid "Extra shipping rules (JSON)"
 msgstr ""
 
-#: includes/class-admin.php:2509
+#: includes/class-admin.php:2825
 msgid "Extra show conditions (JSON)"
 msgstr ""
 
-#: includes/class-admin.php:2512
+#: includes/class-admin.php:2828
 msgid "Extra skip conditions (JSON)"
 msgstr ""
 
-#: includes/class-privacy.php:145
+#: includes/class-privacy.php:147
 msgid "Failed lead email kept since"
 msgstr ""
 
-#: includes/class-admin.php:5563
+#: includes/class-admin.php:5881
 msgid "Failed lead emails"
 msgstr ""
 
-#: includes/class-admin.php:4135
+#: includes/class-admin.php:4451
 msgid "Failed lead emails to keep"
 msgstr ""
 
@@ -1587,120 +1595,120 @@ msgstr ""
 msgid "Farvardin"
 msgstr ""
 
-#: includes/class-admin.php:2863
+#: includes/class-admin.php:3179
 msgid "Field key"
 msgstr ""
 
-#: includes/class-admin.php:5626
+#: includes/class-admin.php:5945
 msgid "Field mappings"
 msgstr ""
 
-#: includes/class-admin.php:3292
-#: includes/class-admin.php:3412
-#: includes/class-admin.php:3468
-#: includes/class-admin.php:3514
+#: includes/class-admin.php:3608
+#: includes/class-admin.php:3728
+#: includes/class-admin.php:3784
+#: includes/class-admin.php:3830
 msgid "Field or value"
 msgstr ""
 
-#: includes/class-admin.php:2968
+#: includes/class-admin.php:3284
 msgid "Field selector or name"
 msgstr ""
 
-#: includes/class-admin.php:2102
+#: includes/class-admin.php:2418
 msgid "Fields this step adds to the checkout. Date fields can use another calendar, language, digits or week start; the saved value is always the standard date. A non-Gregorian calendar or custom localization uses the Checkflow calendar picker."
 msgstr ""
 
-#: includes/class-admin.php:835
+#: includes/class-admin.php:947
 msgid "Filter"
 msgstr ""
 
-#: includes/class-admin.php:3829
+#: includes/class-admin.php:4145
 msgid "First touch, 30-day cookie"
 msgstr ""
 
-#: includes/class-admin.php:2076
+#: includes/class-admin.php:2392
 msgid "Fix requirement"
 msgstr ""
 
-#: includes/class-admin.php:1070
+#: includes/class-admin.php:1379
 msgid "Fix these before saving"
 msgstr ""
 
-#: includes/class-health.php:313
+#: includes/class-health.php:315
 msgid "Fixed prices are converted from the base currency before they are charged."
 msgstr ""
 
-#: includes/class-admin.php:1350
+#: includes/class-admin.php:1659
 msgid "Flow"
 msgstr ""
 
-#: includes/class-admin.php:4023
+#: includes/class-admin.php:4339
 msgid "Footer line"
 msgstr ""
 
-#: includes/class-admin.php:3977
+#: includes/class-admin.php:4293
 msgid "For SSO or an external API, hook `checkflow_verify_sso` and return a WP_User for the submitted token."
 msgstr ""
 
-#: templates/parts/login.php:76
+#: templates/parts/login.php:78
 msgid "Forgot password?"
 msgstr ""
 
-#: includes/class-admin.php:2298
+#: includes/class-admin.php:2614
 msgid "Form fields (rendered by [checkflow_form] or on a landing step)"
 msgstr ""
 
-#: includes/class-admin.php:651
-#: includes/class-admin.php:1462
-#: includes/class-admin.php:3622
-#: includes/class-admin.php:5631
-#: includes/class-privacy.php:150
+#: includes/class-admin.php:754
+#: includes/class-admin.php:1771
+#: includes/class-admin.php:3938
+#: includes/class-admin.php:5950
+#: includes/class-privacy.php:152
 msgid "Funnel"
 msgstr ""
 
-#: includes/class-admin.php:5573
+#: includes/class-admin.php:5891
 msgid "Funnel / step"
 msgstr ""
 
-#: includes/class-health.php:103
 #: includes/class-health.php:105
+#: includes/class-health.php:107
 msgid "Funnel URLs"
 msgstr ""
 
-#: includes/class-admin.php:4499
+#: includes/class-admin.php:4815
 msgid "Funnel deleted."
 msgstr ""
 
-#: includes/class-admin.php:1005
-#: includes/class-admin.php:1049
+#: includes/class-admin.php:1314
+#: includes/class-admin.php:1358
 msgid "Funnel editor"
 msgstr ""
 
-#: includes/class-admin.php:1347
+#: includes/class-admin.php:1656
 msgid "Funnel flow"
 msgstr ""
 
-#: includes/class-admin.php:1368
+#: includes/class-admin.php:1677
 msgid "Funnel flow diagram"
 msgstr ""
 
-#: includes/class-admin.php:4450
+#: includes/class-admin.php:4766
 msgid "Funnel saved."
 msgstr ""
 
-#: includes/class-admin.php:1052
+#: includes/class-admin.php:1361
 msgid "Funnel settings"
 msgstr ""
 
-#: includes/class-admin.php:3618
+#: includes/class-admin.php:3934
 msgid "Funnel statistics"
 msgstr ""
 
-#: includes/class-admin.php:263
+#: includes/class-admin.php:311
 msgid "Funnel step"
 msgstr ""
 
-#: includes/class-stats.php:614
+#: includes/class-stats.php:616
 msgid "Funnel: %1$s\nStep: %2$s\nWinner: %3$s\nViews: %4$d\nOrders: %5$d\nChance to be best: %6$.4f\n"
 msgstr ""
 
@@ -1708,20 +1716,20 @@ msgstr ""
 msgid "Funnel: %s"
 msgstr ""
 
-#: includes/class-admin.php:66
-#: includes/class-admin.php:636
+#: includes/class-admin.php:67
+#: includes/class-admin.php:739
 msgid "Funnels"
 msgstr ""
 
-#: includes/class-admin.php:3897
+#: includes/class-admin.php:4213
 msgid "Gateway"
 msgstr ""
 
-#: includes/class-admin.php:1182
+#: includes/class-admin.php:1491
 msgid "General"
 msgstr ""
 
-#: includes/class-admin.php:2284
+#: includes/class-admin.php:2600
 msgid "Get started"
 msgstr ""
 
@@ -1729,31 +1737,31 @@ msgstr ""
 msgid "Get the guide"
 msgstr ""
 
-#: includes/class-admin.php:166
+#: includes/class-admin.php:193
 msgid "Go to this setting"
 msgstr ""
 
-#: includes/class-admin.php:132
+#: includes/class-admin.php:141
 msgid "Goes to missing step “%1$s”"
 msgstr ""
 
-#: includes/class-admin.php:1678
+#: includes/class-admin.php:1987
 msgid "Goes to missing step “%s”"
 msgstr ""
 
-#: includes/class-admin.php:1363
+#: includes/class-admin.php:1672
 msgid "Goes to the next step in the list"
 msgstr ""
 
-#: includes/class-admin.php:138
+#: includes/class-admin.php:151
 msgid "Goes to “%1$s” because the journey list decides. Reordering the list changes it. Pick a step in “Then go to” to keep it fixed."
 msgstr ""
 
-#: includes/class-admin.php:1700
+#: includes/class-admin.php:2009
 msgid "Goes to “%s” because the journey list decides. Reordering the list changes it. Pick a step in “Then go to” to keep it fixed."
 msgstr ""
 
-#: includes/class-admin.php:1362
+#: includes/class-admin.php:1671
 msgid "Goes where you set it"
 msgstr ""
 
@@ -1761,66 +1769,66 @@ msgstr ""
 msgid "Gregorian"
 msgstr ""
 
-#: includes/class-admin.php:4129
+#: includes/class-admin.php:4445
 msgid "Guest email domain"
 msgstr ""
 
-#: includes/class-admin.php:1295
+#: includes/class-admin.php:1604
 msgid "Guests continue without signing in"
 msgstr ""
 
-#: includes/class-admin.php:3900
+#: includes/class-admin.php:4216
 msgid "HTTP API (any provider)"
 msgstr ""
 
-#: includes/class-admin.php:3907
+#: includes/class-admin.php:4223
 msgid "HTTP method"
 msgstr ""
 
-#: includes/class-admin.php:1980
+#: includes/class-admin.php:2296
 msgid "Has content"
 msgstr ""
 
-#: includes/class-admin.php:3940
+#: includes/class-admin.php:4256
 msgid "Headers (one per line: Name: Value)"
 msgstr ""
 
-#: includes/class-admin.php:70
-#: includes/class-admin.php:1061
+#: includes/class-admin.php:71
+#: includes/class-admin.php:1370
 msgid "Health"
 msgstr ""
 
-#: includes/class-recovery.php:350
+#: includes/class-recovery.php:352
 msgid "Hi {{name}},\n\nYou left {{cart}} ({{total}}) in your cart at {{site}}.\n\nPick up where you left off: {{link}}"
 msgstr ""
 
-#: includes/class-admin.php:150
-#: includes/class-admin.php:2024
-#: includes/class-admin.php:2759
+#: includes/class-admin.php:169
+#: includes/class-admin.php:2340
+#: includes/class-admin.php:3075
 msgid "Hidden"
 msgstr ""
 
-#: includes/class-admin.php:2075
+#: includes/class-admin.php:2391
 msgid "Hidden: WooCommerce receives the default value below (or an empty value), and the checkout keeps validating. Set a default when the hidden field is required."
 msgstr ""
 
-#: includes/class-admin.php:1978
+#: includes/class-admin.php:2294
 msgid "Hide the default component and use only this content"
 msgstr ""
 
-#: includes/class-admin.php:2641
+#: includes/class-admin.php:2957
 msgid "Hide the default component for this variant"
 msgstr ""
 
-#: includes/class-admin.php:1304
+#: includes/class-admin.php:1613
 msgid "Hide the email field, generate an address"
 msgstr ""
 
-#: includes/class-admin.php:2074
+#: includes/class-admin.php:2390
 msgid "Hide this field"
 msgstr ""
 
-#: includes/class-admin.php:2053
+#: includes/class-admin.php:2369
 msgid "Hiding a field never loses its value: the default value is written to the order anyway, so WooCommerce still validates the checkout. Grouped the way shoppers see them."
 msgstr ""
 
@@ -1832,29 +1840,29 @@ msgstr ""
 msgid "Hour of day (0-23)"
 msgstr ""
 
-#: includes/class-admin.php:1317
+#: includes/class-admin.php:1626
 msgid "How generated addresses work"
 msgstr ""
 
-#: includes/class-admin.php:225
+#: includes/class-admin.php:273
 msgid "How the steps connect"
 msgstr ""
 
-#: includes/class-admin.php:3290
-#: includes/class-admin.php:3410
-#: includes/class-admin.php:3466
+#: includes/class-admin.php:3606
+#: includes/class-admin.php:3726
+#: includes/class-admin.php:3782
 msgid "If"
 msgstr ""
 
-#: includes/class-privacy.php:46
+#: includes/class-privacy.php:48
 msgid "If abandoned checkout recovery is enabled, the store keeps the billing name, email and phone entered at checkout together with a snapshot of the cart, so it can send a reminder with a link that restores the cart. Recovery records are deleted after the retention period configured under Checkflow → Settings, and personal data can be exported or erased from Tools → Export Personal Data / Erase Personal Data."
 msgstr ""
 
-#: includes/class-admin.php:707
+#: includes/class-admin.php:818
 msgid "Import a funnel"
 msgstr ""
 
-#: includes/class-admin.php:717
+#: includes/class-admin.php:828
 msgid "Import as a new draft funnel"
 msgstr ""
 
@@ -1862,23 +1870,23 @@ msgstr ""
 msgid "Imported funnel"
 msgstr ""
 
-#: includes/class-admin.php:5692
+#: includes/class-admin.php:6011
 msgid "Imported. Review it, then activate when ready."
 msgstr ""
 
-#: includes/class-admin.php:1971
+#: includes/class-admin.php:2287
 msgid "Insert:"
 msgstr ""
 
-#: includes/class-admin.php:5207
+#: includes/class-admin.php:5525
 msgid "Invalid JSON in %s."
 msgstr ""
 
-#: includes/class-admin.php:5229
+#: includes/class-admin.php:5547
 msgid "Invalid JSON in a bump, offer or variant rule."
 msgstr ""
 
-#: includes/class-admin.php:161
+#: includes/class-admin.php:187
 msgid "Invalid JSON in “%1$s”."
 msgstr ""
 
@@ -1886,30 +1894,30 @@ msgstr ""
 msgid "Invalid token signature."
 msgstr ""
 
-#: includes/class-admin.php:4018
-#: includes/class-admin.php:4689
+#: includes/class-admin.php:4334
+#: includes/class-admin.php:5007
 #: includes/class-invoice.php:149
 #: includes/class-invoice.php:444
 msgid "Invoice"
 msgstr ""
 
-#: includes/class-admin.php:4014
+#: includes/class-admin.php:4330
 msgid "Invoice designer"
 msgstr ""
 
-#: includes/class-admin.php:4017
+#: includes/class-admin.php:4333
 msgid "Invoice heading"
 msgstr ""
 
-#: includes/class-admin.php:1976
+#: includes/class-admin.php:2292
 msgid "Invoice shortcodes print the order with the design under Checkflow → Settings → Invoice designer."
 msgstr ""
 
-#: includes/class-admin.php:3887
+#: includes/class-admin.php:4203
 msgid "Invoices, segments & templates"
 msgstr ""
 
-#: includes/class-admin.php:3965
+#: includes/class-admin.php:4281
 msgid "Issuer (optional)"
 msgstr ""
 
@@ -1924,12 +1932,12 @@ msgstr ""
 msgid "Join the waitlist"
 msgstr ""
 
-#: includes/class-admin.php:1051
-#: includes/class-admin.php:1081
+#: includes/class-admin.php:1360
+#: includes/class-admin.php:1390
 msgid "Journey"
 msgstr ""
 
-#: includes/class-admin.php:1079
+#: includes/class-admin.php:1388
 msgid "Journey steps"
 msgstr ""
 
@@ -1945,11 +1953,11 @@ msgstr ""
 msgid "Kavenegar"
 msgstr ""
 
-#: includes/class-admin.php:4132
+#: includes/class-admin.php:4448
 msgid "Keep analytics for (days)"
 msgstr ""
 
-#: includes/class-admin.php:148
+#: includes/class-admin.php:167
 msgid "Keep cart before checkout and before thank you. Other steps can go between them."
 msgstr ""
 
@@ -1961,9 +1969,9 @@ msgstr ""
 msgid "Khordad"
 msgstr ""
 
-#: includes/class-admin.php:2085
-#: includes/class-admin.php:2770
-#: includes/class-admin.php:2866
+#: includes/class-admin.php:2401
+#: includes/class-admin.php:3086
+#: includes/class-admin.php:3182
 msgid "Label"
 msgstr ""
 
@@ -1971,23 +1979,23 @@ msgstr ""
 msgid "Landing / form page"
 msgstr ""
 
-#: includes/class-admin.php:1630
+#: includes/class-admin.php:1939
 msgid "Landing page"
 msgstr ""
 
-#: includes/class-admin.php:3631
+#: includes/class-admin.php:3947
 msgid "Last 30 days"
 msgstr ""
 
-#: includes/class-admin.php:3631
+#: includes/class-admin.php:3947
 msgid "Last 7 days"
 msgstr ""
 
-#: includes/class-admin.php:3631
+#: includes/class-admin.php:3947
 msgid "Last 90 days"
 msgstr ""
 
-#: includes/class-admin.php:3631
+#: includes/class-admin.php:3947
 msgid "Last year"
 msgstr ""
 
@@ -2000,15 +2008,15 @@ msgstr ""
 msgid "Lead capture"
 msgstr ""
 
-#: includes/class-admin.php:5573
+#: includes/class-admin.php:5891
 msgid "Lead data"
 msgstr ""
 
-#: includes/class-health.php:69
+#: includes/class-health.php:71
 msgid "Lead email delivery"
 msgstr ""
 
-#: includes/class-admin.php:5694
+#: includes/class-admin.php:6013
 msgid "Lead email resent."
 msgstr ""
 
@@ -2020,7 +2028,7 @@ msgstr ""
 msgid "Lead-capture landing page"
 msgstr ""
 
-#: includes/class-admin.php:3808
+#: includes/class-admin.php:4124
 msgid "Leading"
 msgstr ""
 
@@ -2028,11 +2036,11 @@ msgstr ""
 msgid "Leap"
 msgstr ""
 
-#: includes/class-admin.php:2639
+#: includes/class-admin.php:2955
 msgid "Leave empty to inherit the step content."
 msgstr ""
 
-#: includes/class-admin.php:4123
+#: includes/class-admin.php:4439
 msgid "Leave the endpoint or the key empty to turn the feature off; the button in the editor stays disabled until both are set."
 msgstr ""
 
@@ -2040,28 +2048,28 @@ msgstr ""
 msgid "Leave this field empty"
 msgstr ""
 
-#: includes/class-admin.php:220
+#: includes/class-admin.php:266
 msgid "Link options"
 msgstr ""
 
-#: includes/class-admin.php:193
+#: includes/class-admin.php:226
 msgid "Linked. Save the funnel to keep it."
 msgstr ""
 
-#: includes/class-admin.php:133
-#: includes/class-admin.php:1132
+#: includes/class-admin.php:142
+#: includes/class-admin.php:1441
 msgid "List order"
 msgstr ""
 
-#: includes/class-admin.php:923
+#: includes/class-admin.php:1231
 msgid "Live"
 msgstr ""
 
-#: includes/class-admin.php:1457
+#: includes/class-admin.php:1766
 msgid "Location"
 msgstr ""
 
-#: includes/class-admin.php:3899
+#: includes/class-admin.php:4215
 msgid "Log only (development)"
 msgstr ""
 
@@ -2073,20 +2081,20 @@ msgstr ""
 msgid "Login required before checkout, phone OTP sign-in, email field hidden — the cash-on-delivery pattern."
 msgstr ""
 
-#: includes/class-admin.php:2755
-#: includes/class-admin.php:2845
+#: includes/class-admin.php:3071
+#: includes/class-admin.php:3161
 msgid "Long text"
 msgstr ""
 
-#: includes/class-schema.php:301
+#: includes/class-schema.php:303
 msgid "Main checkout"
 msgstr ""
 
-#: includes/class-admin.php:3640
+#: includes/class-admin.php:3956
 msgid "Maintenance"
 msgstr ""
 
-#: includes/class-admin.php:222
+#: includes/class-admin.php:269
 msgid "Make it the next step"
 msgstr ""
 
@@ -2100,7 +2108,7 @@ msgstr ""
 msgid "Malformed token."
 msgstr ""
 
-#: includes/class-admin.php:3987
+#: includes/class-admin.php:4303
 msgid "Maximum reminders per cart"
 msgstr ""
 
@@ -2108,19 +2116,19 @@ msgstr ""
 msgid "Mehr"
 msgstr ""
 
-#: includes/class-admin.php:2999
+#: includes/class-admin.php:3315
 msgid "Method"
 msgstr ""
 
-#: includes/class-admin.php:3305
+#: includes/class-admin.php:3621
 msgid "Methods"
 msgstr ""
 
-#: includes/class-health.php:91
+#: includes/class-health.php:93
 msgid "Missing tables: %s. Deactivate and reactivate the plugin, or reload any admin page."
 msgstr ""
 
-#: includes/class-admin.php:4113
+#: includes/class-admin.php:4429
 msgid "Model"
 msgstr ""
 
@@ -2172,40 +2180,40 @@ msgstr ""
 msgid "Mordad"
 msgstr ""
 
-#: includes/class-admin.php:1058
+#: includes/class-admin.php:1367
 msgid "More"
 msgstr ""
 
-#: includes/class-admin.php:2651
-#: includes/class-admin.php:2653
+#: includes/class-admin.php:2967
+#: includes/class-admin.php:2969
 msgid "More overrides (JSON)"
 msgstr ""
 
-#: includes/class-admin.php:1929
+#: includes/class-admin.php:2245
 msgid "More settings"
 msgstr ""
 
-#: includes/class-health.php:121
+#: includes/class-health.php:123
 msgid "More than one active funnel replaces checkout (%s). Re-save one funnel so the flag is cleared on the others."
 msgstr ""
 
-#: includes/class-health.php:146
+#: includes/class-health.php:148
 msgid "More than one active funnel replaces the cart (%s). Re-save one funnel so the flag is cleared on the others."
 msgstr ""
 
-#: includes/class-admin.php:1831
+#: includes/class-admin.php:2147
 msgid "Move down"
 msgstr ""
 
-#: includes/class-admin.php:1831
+#: includes/class-admin.php:2147
 msgid "Move step down"
 msgstr ""
 
-#: includes/class-admin.php:1830
+#: includes/class-admin.php:2146
 msgid "Move step up"
 msgstr ""
 
-#: includes/class-admin.php:1830
+#: includes/class-admin.php:2146
 msgid "Move up"
 msgstr ""
 
@@ -2213,21 +2221,21 @@ msgstr ""
 msgid "Muharram"
 msgstr ""
 
-#: includes/class-health.php:309
+#: includes/class-health.php:311
 msgid "Multi-currency detected (%1$s) and %2$d fixed bump/offer price(s) exist. %3$s"
 msgstr ""
 
-#: includes/class-health.php:300
+#: includes/class-health.php:302
 msgid "Multi-currency detected (%s); no fixed bump/offer prices are set, so catalogue prices are used."
 msgstr ""
 
-#: includes/class-admin.php:1184
-#: includes/class-admin.php:2767
-#: includes/class-privacy.php:128
+#: includes/class-admin.php:1493
+#: includes/class-admin.php:3083
+#: includes/class-privacy.php:130
 msgid "Name"
 msgstr ""
 
-#: includes/class-admin.php:805
+#: includes/class-admin.php:917
 msgid "Name, step or tag"
 msgstr ""
 
@@ -2235,7 +2243,7 @@ msgstr ""
 msgid "Native WordPress login; email is not required."
 msgstr ""
 
-#: includes/class-admin.php:1015
+#: includes/class-admin.php:1324
 msgid "New funnel"
 msgstr ""
 
@@ -2244,24 +2252,24 @@ msgstr ""
 msgid "New lead: %1$s in %2$s"
 msgstr ""
 
-#: includes/class-admin.php:127
-#: includes/class-admin.php:1618
+#: includes/class-admin.php:133
+#: includes/class-admin.php:1927
 msgid "New step"
 msgstr ""
 
-#: includes/class-admin.php:197
+#: includes/class-admin.php:230
 msgid "Next"
 msgstr ""
 
-#: includes/class-admin.php:206
+#: includes/class-admin.php:241
 msgid "Next in list: %s"
 msgstr ""
 
-#: includes/class-admin.php:130
+#: includes/class-admin.php:138
 msgid "Next in order: %1$s"
 msgstr ""
 
-#: includes/class-admin.php:1690
+#: includes/class-admin.php:1999
 msgid "Next in order: %s"
 msgstr ""
 
@@ -2269,29 +2277,29 @@ msgstr ""
 msgid "Next month"
 msgstr ""
 
-#: includes/class-admin.php:1888
+#: includes/class-admin.php:2204
 msgid "Next step in order"
 msgstr ""
 
-#: includes/class-admin.php:140
+#: includes/class-admin.php:155
 msgid "Next step in order: %1$s"
 msgstr ""
 
-#: includes/class-admin.php:1884
+#: includes/class-admin.php:2200
 msgid "Next step in order: %s"
 msgstr ""
 
-#: includes/class-admin.php:205
+#: includes/class-admin.php:239
 msgid "Next: %s"
 msgstr ""
 
-#: includes/class-admin.php:208
+#: includes/class-admin.php:245
 msgid "Next: missing step “%s”"
 msgstr ""
 
-#: includes/class-admin.php:1471
-#: includes/class-privacy.php:102
-#: includes/class-privacy.php:132
+#: includes/class-admin.php:1780
+#: includes/class-privacy.php:104
+#: includes/class-privacy.php:134
 msgid "No"
 msgstr ""
 
@@ -2303,31 +2311,31 @@ msgstr ""
 msgid "No account found for this phone number."
 msgstr ""
 
-#: includes/class-health.php:417
+#: includes/class-health.php:419
 msgid "No automatic charge listener handles %s yet. Orders paid with it keep the accepted offer on the order, and the order note says the store must charge it by hand."
 msgstr ""
 
-#: includes/class-health.php:314
+#: includes/class-health.php:316
 msgid "No conversion is available, so those overrides fall back to the catalogue price instead of charging the wrong amount. Discount percentages keep working: they are relative."
 msgstr ""
 
-#: includes/class-health.php:356
+#: includes/class-health.php:358
 msgid "No events in the last 30 days yet."
 msgstr ""
 
-#: includes/class-health.php:256
+#: includes/class-health.php:258
 msgid "No full-page cache detected. Funnel steps send nocache_headers(), which is enough here."
 msgstr ""
 
-#: includes/class-health.php:124
+#: includes/class-health.php:126
 msgid "No funnel replaces checkout, so the store is running the native WooCommerce checkout. That is correct if you use Checkflow only for offers or landing steps."
 msgstr ""
 
-#: includes/class-health.php:149
+#: includes/class-health.php:151
 msgid "No funnel replaces the cart, so the store is running the native WooCommerce cart. That is correct if you do not want the cart takeover."
 msgstr ""
 
-#: includes/class-admin.php:644
+#: includes/class-admin.php:747
 msgid "No funnels yet. Create your first one to build a journey."
 msgstr ""
 
@@ -2335,31 +2343,31 @@ msgstr ""
 msgid "No matching customer account."
 msgstr ""
 
-#: includes/class-admin.php:5614
+#: includes/class-admin.php:5933
 msgid "No offer charge is waiting to be settled."
 msgstr ""
 
-#: includes/class-admin.php:4619
+#: includes/class-admin.php:4936
 msgid "No offer charge needed settling."
 msgstr ""
 
-#: templates/parts/login.php:23
+#: templates/parts/login.php:25
 msgid "No password needed — we will text you a code."
 msgstr ""
 
-#: includes/class-admin.php:5628
+#: includes/class-admin.php:5947
 msgid "No step maps a builder field onto a checkout field yet."
 msgstr ""
 
-#: includes/class-admin.php:1174
+#: includes/class-admin.php:1483
 msgid "No steps yet. Add your first step to build the journey."
 msgstr ""
 
-#: includes/class-privacy.php:202
+#: includes/class-privacy.php:204
 msgid "No stored phone number."
 msgstr ""
 
-#: includes/class-admin.php:883
+#: includes/class-admin.php:996
 msgid "No templates match these filters."
 msgstr ""
 
@@ -2367,41 +2375,41 @@ msgstr ""
 msgid "No thanks"
 msgstr ""
 
-#: includes/class-admin.php:4203
-#: includes/class-admin.php:4460
-#: includes/class-admin.php:4494
-#: includes/class-admin.php:4509
-#: includes/class-admin.php:4525
-#: includes/class-admin.php:4549
+#: includes/class-admin.php:4519
+#: includes/class-admin.php:4776
+#: includes/class-admin.php:4810
+#: includes/class-admin.php:4825
+#: includes/class-admin.php:4841
+#: includes/class-admin.php:4865
 msgid "Not allowed."
 msgstr ""
 
-#: includes/class-admin.php:210
+#: includes/class-admin.php:247
 msgid "Not reached from start"
 msgstr ""
 
-#: includes/class-admin.php:209
+#: includes/class-admin.php:246
 msgid "Not reached from the start step."
 msgstr ""
 
-#: includes/class-admin.php:215
+#: includes/class-admin.php:257
 msgid "Not reached: %d"
 msgstr ""
 
-#: includes/class-admin.php:3372
+#: includes/class-admin.php:3688
 msgid "Not used by any rule yet."
 msgstr ""
 
-#: includes/class-admin.php:4027
+#: includes/class-admin.php:4343
 msgid "Note under the totals"
 msgstr ""
 
-#: includes/class-admin.php:3677
+#: includes/class-admin.php:3993
 msgid "Nothing recorded in this period yet"
 msgstr ""
 
-#: includes/class-admin.php:2752
-#: includes/class-admin.php:2848
+#: includes/class-admin.php:3068
+#: includes/class-admin.php:3164
 msgid "Number"
 msgstr ""
 
@@ -2409,15 +2417,15 @@ msgstr ""
 msgid "Numbers (2026-12-23)"
 msgstr ""
 
-#: includes/class-admin.php:5533
+#: includes/class-admin.php:5851
 msgid "OK"
 msgstr ""
 
-#: includes/class-health.php:371
+#: includes/class-health.php:373
 msgid "Off. Checkflow already captures checkout carts; turning it on sends a reminder with a cart-restoring link."
 msgstr ""
 
-#: includes/class-admin.php:1627
+#: includes/class-admin.php:1936
 msgid "Offer"
 msgstr ""
 
@@ -2437,32 +2445,32 @@ msgstr ""
 msgid "Offer (upsell / downsell)"
 msgstr ""
 
-#: includes/class-admin.php:5607
+#: includes/class-admin.php:5925
 msgid "Offer charges waiting for the payment gateway"
 msgstr ""
 
-#: includes/class-admin.php:1959
+#: includes/class-admin.php:2275
 msgid "Offer content"
 msgstr ""
 
-#: includes/class-health.php:413
-#: includes/class-health.php:422
+#: includes/class-health.php:415
+#: includes/class-health.php:424
 msgid "Offer one-click charging"
 msgstr ""
 
-#: includes/class-admin.php:1296
+#: includes/class-admin.php:1605
 msgid "Offer sign-in, guests still allowed"
 msgstr ""
 
-#: includes/class-admin.php:2262
+#: includes/class-admin.php:2578
 msgid "Offers"
 msgstr ""
 
-#: includes/class-admin.php:3670
+#: includes/class-admin.php:3986
 msgid "Offers accepted"
 msgstr ""
 
-#: includes/class-admin.php:1369
+#: includes/class-admin.php:1678
 msgid "On a touch screen: drag a card to move it, and pan the diagram with one finger on the empty background."
 msgstr ""
 
@@ -2470,66 +2478,66 @@ msgstr ""
 msgid "One more thing"
 msgstr ""
 
-#: includes/class-admin.php:1197
+#: includes/class-admin.php:1506
 msgid "Only Live funnels are served to shoppers."
 msgstr ""
 
-#: includes/class-admin.php:1237
+#: includes/class-admin.php:1546
 msgid "Only one funnel can replace checkout at a time. Turning this on takes the assignment away from the funnel named above; its checkout step then lives at the native /checkout/ URL instead of the funnel slug. Turning it off restores the WooCommerce checkout."
 msgstr ""
 
-#: includes/class-admin.php:1274
+#: includes/class-admin.php:1583
 msgid "Only one funnel can replace the cart at a time. Turning this on takes the assignment away from the funnel named above; its cart step then lives at the native /cart/ URL instead of the funnel slug. Turning it off restores the WooCommerce cart."
 msgstr ""
 
-#: includes/class-admin.php:692
+#: includes/class-admin.php:803
 msgid "Open"
 msgstr ""
 
-#: includes/class-admin.php:1863
-#: includes/class-admin.php:2630
+#: includes/class-admin.php:2179
+#: includes/class-admin.php:2946
 msgid "Open in builder"
 msgstr ""
 
-#: includes/class-admin.php:1338
+#: includes/class-admin.php:1647
 msgid "Open provider setup"
 msgstr ""
 
-#: includes/class-admin.php:3681
+#: includes/class-admin.php:3997
 msgid "Open the funnel"
 msgstr ""
 
-#: includes/class-admin.php:5639
+#: includes/class-admin.php:5958
 msgid "Open with debug overlay"
 msgstr ""
 
-#: includes/class-admin.php:2814
+#: includes/class-admin.php:3130
 msgid "Operator"
 msgstr ""
 
-#: includes/class-admin.php:152
-#: includes/class-admin.php:2029
-#: includes/class-admin.php:2082
+#: includes/class-admin.php:171
+#: includes/class-admin.php:2345
+#: includes/class-admin.php:2398
 msgid "Optional"
 msgstr ""
 
-#: includes/class-admin.php:2498
+#: includes/class-admin.php:2814
 msgid "Optional. Rules that already appear as rows above are shown only there, so the two editors never store the same rule twice."
 msgstr ""
 
-#: includes/class-admin.php:4108
+#: includes/class-admin.php:4424
 msgid "Optional. “Write variants with AI” in a step’s Variants section sends that step’s copy to the endpoint below and adds the answers as A/B variants for you to read and edit. Any OpenAI-compatible chat-completions endpoint works; the key is sent as a Bearer token and is never printed back."
 msgstr ""
 
-#: includes/class-admin.php:2652
+#: includes/class-admin.php:2968
 msgid "Optional: override bumps, offers, field/payment/shipping rules for this variant."
 msgstr ""
 
-#: includes/class-admin.php:2901
+#: includes/class-admin.php:3217
 msgid "Options (select, one per line or comma)"
 msgstr ""
 
-#: includes/class-admin.php:2805
+#: includes/class-admin.php:3121
 msgid "Options (select/radio, one per line or comma)"
 msgstr ""
 
@@ -2537,11 +2545,11 @@ msgstr ""
 msgid "Or enter your details below."
 msgstr ""
 
-#: includes/class-admin.php:2283
+#: includes/class-admin.php:2599
 msgid "Or render a button with this label"
 msgstr ""
 
-#: includes/class-admin.php:1460
+#: includes/class-admin.php:1769
 #: includes/class-invoice.php:184
 msgid "Order"
 msgstr ""
@@ -2550,12 +2558,16 @@ msgstr ""
 msgid "Order #%s"
 msgstr ""
 
-#: includes/class-admin.php:2237
+#: includes/class-admin.php:1104
+msgid "Order bump"
+msgstr ""
+
+#: includes/class-admin.php:2553
 msgid "Order bumps"
 msgstr ""
 
-#: includes/class-admin.php:2007
-#: includes/class-admin.php:3550
+#: includes/class-admin.php:2323
+#: includes/class-admin.php:3866
 #: includes/class-fields.php:99
 msgid "Order notes"
 msgstr ""
@@ -2568,9 +2580,9 @@ msgstr ""
 msgid "Order total"
 msgstr ""
 
-#: includes/class-admin.php:3667
-#: includes/class-admin.php:3767
-#: includes/class-admin.php:3837
+#: includes/class-admin.php:3983
+#: includes/class-admin.php:4083
+#: includes/class-admin.php:4153
 msgid "Orders"
 msgstr ""
 
@@ -2582,47 +2594,47 @@ msgstr ""
 msgid "Other"
 msgstr ""
 
-#: includes/class-admin.php:2951
+#: includes/class-admin.php:3267
 msgid "POST data"
 msgstr ""
 
-#: includes/class-admin.php:1858
+#: includes/class-admin.php:2174
 msgid "Page (any builder, optional)"
 msgstr ""
 
-#: includes/class-health.php:256
-#: includes/class-health.php:260
+#: includes/class-health.php:258
+#: includes/class-health.php:262
 msgid "Page cache"
 msgstr ""
 
-#: includes/class-admin.php:1961
-#: includes/class-admin.php:1962
+#: includes/class-admin.php:2277
+#: includes/class-admin.php:2278
 msgid "Page content (HTML or any builder shortcodes)"
 msgstr ""
 
-#: includes/class-admin.php:2625
+#: includes/class-admin.php:2941
 msgid "Page design (optional)"
 msgstr ""
 
-#: includes/class-admin.php:110
-#: includes/class-admin.php:393
+#: includes/class-admin.php:114
+#: includes/class-admin.php:441
 msgid "Page published. Visitors can see it now."
 msgstr ""
 
-#: includes/class-admin.php:2449
+#: includes/class-admin.php:2765
 msgid "Page-builder field mapping"
 msgstr ""
 
-#: includes/class-admin.php:2965
+#: includes/class-admin.php:3281
 msgid "Parameter"
 msgstr ""
 
-#: includes/class-admin.php:2286
+#: includes/class-admin.php:2602
 msgid "Pass data with"
 msgstr ""
 
-#: templates/parts/login.php:44
-#: templates/parts/login.php:73
+#: templates/parts/login.php:46
+#: templates/parts/login.php:75
 msgid "Password"
 msgstr ""
 
@@ -2630,7 +2642,7 @@ msgstr ""
 msgid "Password or passkey"
 msgstr ""
 
-#: templates/parts/login.php:85
+#: templates/parts/login.php:87
 msgid "Paste the signed token issued by your account API or SSO provider."
 msgstr ""
 
@@ -2678,25 +2690,25 @@ msgstr ""
 msgid "PayPal returned no access token."
 msgstr ""
 
-#: includes/class-admin.php:3017
+#: includes/class-admin.php:3333
 msgid "Payload override (JSON)"
 msgstr ""
 
-#: includes/class-admin.php:2161
+#: includes/class-admin.php:2477
 #: includes/class-invoice.php:201
 #: includes/class-invoice.php:484
 msgid "Payment"
 msgstr ""
 
-#: includes/class-admin.php:4028
+#: includes/class-admin.php:4344
 msgid "Payment is due on receipt. Keep this invoice for your records."
 msgstr ""
 
-#: includes/class-admin.php:5695
+#: includes/class-admin.php:6014
 msgid "Pending charges checked."
 msgstr ""
 
-#: includes/class-admin.php:3629
+#: includes/class-admin.php:3945
 msgid "Period"
 msgstr ""
 
@@ -2712,9 +2724,9 @@ msgstr ""
 msgid "Persian (۱۲۳)"
 msgstr ""
 
-#: includes/class-admin.php:2751
-#: includes/class-admin.php:2849
-#: templates/parts/login.php:41
+#: includes/class-admin.php:3067
+#: includes/class-admin.php:3165
+#: templates/parts/login.php:43
 msgid "Phone"
 msgstr ""
 
@@ -2722,23 +2734,23 @@ msgstr ""
 msgid "Phone code (SMS)"
 msgstr ""
 
-#: includes/class-admin.php:1338
+#: includes/class-admin.php:1647
 msgid "Phone codes and sign-in providers are configured in Checkflow → Settings. A provider you tick here does nothing until its keys are saved there."
 msgstr ""
 
-#: includes/class-privacy.php:101
-#: includes/class-privacy.php:125
-#: templates/parts/login.php:55
-#: tests/harness.php:5172
+#: includes/class-privacy.php:103
+#: includes/class-privacy.php:127
+#: templates/parts/login.php:57
+#: tests/harness.php:5342
 msgid "Phone number"
 msgstr ""
 
 #: includes/class-conditions.php:495
-#: includes/class-privacy.php:102
+#: includes/class-privacy.php:104
 msgid "Phone verified"
 msgstr ""
 
-#: templates/parts/login.php:71
+#: templates/parts/login.php:73
 msgid "Phone, username or email"
 msgstr ""
 
@@ -2747,31 +2759,31 @@ msgstr ""
 msgid "Phone-gated checkout"
 msgstr ""
 
-#: includes/class-admin.php:2636
+#: includes/class-admin.php:2952
 msgid "Pick a page built with any builder to use as this variant’s design. Create draft page copies the selected page, or the step page when this field is empty. Leave empty to use the step’s page or the Checkflow layout."
 msgstr ""
 
-#: includes/class-admin.php:2699
+#: includes/class-admin.php:3015
 msgid "Picker language"
 msgstr ""
 
-#: includes/class-admin.php:2787
-#: includes/class-admin.php:2883
+#: includes/class-admin.php:3103
+#: includes/class-admin.php:3199
 msgid "Picker library"
 msgstr ""
 
-#: includes/class-admin.php:2794
-#: includes/class-admin.php:2890
+#: includes/class-admin.php:3110
+#: includes/class-admin.php:3206
 msgid "Picker style"
 msgstr ""
 
-#: includes/class-admin.php:4015
+#: includes/class-admin.php:4331
 msgid "Place [checkflow_invoice] on a thank-you or order-received step. The shortcode renders this design with the order it belongs to, plus a download / print button; [checkflow_invoice_button] adds only the button."
 msgstr ""
 
-#: includes/class-admin.php:2088
-#: includes/class-admin.php:2802
-#: includes/class-admin.php:2898
+#: includes/class-admin.php:2404
+#: includes/class-admin.php:3118
+#: includes/class-admin.php:3214
 msgid "Placeholder"
 msgstr ""
 
@@ -2779,17 +2791,17 @@ msgstr ""
 msgid "Please check the form and try again."
 msgstr ""
 
-#: includes/class-admin.php:2310
+#: includes/class-admin.php:2626
 msgid "Prefill fields from query string, POST or a cookie"
 msgstr ""
 
-#: includes/class-admin.php:655
-#: includes/class-admin.php:2613
+#: includes/class-admin.php:758
+#: includes/class-admin.php:2929
 #: templates/standalone.php:33
 msgid "Preview"
 msgstr ""
 
-#: includes/class-router.php:282
+#: includes/class-router.php:332
 msgid "Preview mode is on, so nothing was ordered or paid. <a href=\"%s\">Turn preview off</a> to check out for real."
 msgstr ""
 
@@ -2797,7 +2809,7 @@ msgstr ""
 msgid "Preview mode places no order. Continue to the next step of the saved journey instead."
 msgstr ""
 
-#: includes/class-router.php:310
+#: includes/class-router.php:360
 msgid "Preview: no order is placed"
 msgstr ""
 
@@ -2805,49 +2817,49 @@ msgstr ""
 msgid "Previous month"
 msgstr ""
 
-#: includes/class-admin.php:2538
-#: includes/class-admin.php:2567
+#: includes/class-admin.php:2854
+#: includes/class-admin.php:2883
 #: includes/class-invoice.php:230
 #: includes/class-invoice.php:533
 #: includes/class-invoice.php:534
 msgid "Price"
 msgstr ""
 
-#: includes/class-admin.php:654
-#: includes/class-admin.php:1199
+#: includes/class-admin.php:757
+#: includes/class-admin.php:1508
 msgid "Priority"
 msgstr ""
 
-#: includes/class-admin.php:1209
+#: includes/class-admin.php:1518
 msgid "Priority also decides which funnel replaces the WooCommerce checkout when several are live."
 msgstr ""
 
-#: includes/class-admin.php:5535
+#: includes/class-admin.php:5853
 msgid "Problem"
 msgstr ""
 
-#: includes/class-admin.php:2531
-#: includes/class-admin.php:2560
+#: includes/class-admin.php:2847
+#: includes/class-admin.php:2876
 msgid "Product"
 msgstr ""
 
-#: includes/class-admin.php:3917
+#: includes/class-admin.php:4233
 msgid "Provider preset"
 msgstr ""
 
-#: includes/class-admin.php:1865
-#: includes/class-admin.php:2632
+#: includes/class-admin.php:2181
+#: includes/class-admin.php:2948
 msgid "Publish page"
 msgstr ""
 
-#: includes/class-admin.php:113
-#: includes/class-admin.php:392
-#: includes/class-admin.php:1862
-#: includes/class-admin.php:2629
+#: includes/class-admin.php:117
+#: includes/class-admin.php:440
+#: includes/class-admin.php:2178
+#: includes/class-admin.php:2945
 msgid "Published"
 msgstr ""
 
-#: includes/class-admin.php:109
+#: includes/class-admin.php:113
 msgid "Publishing page…"
 msgstr ""
 
@@ -2857,7 +2869,7 @@ msgstr ""
 msgid "Qty"
 msgstr ""
 
-#: includes/class-admin.php:2950
+#: includes/class-admin.php:3266
 msgid "Query string"
 msgstr ""
 
@@ -2869,7 +2881,7 @@ msgstr ""
 msgid "Rabi II"
 msgstr ""
 
-#: includes/class-admin.php:2757
+#: includes/class-admin.php:3073
 msgid "Radio"
 msgstr ""
 
@@ -2881,11 +2893,11 @@ msgstr ""
 msgid "Ramadan"
 msgstr ""
 
-#: includes/class-admin.php:3645
+#: includes/class-admin.php:3961
 msgid "Re-sync recorded revenue for every tracked order? This can take a moment on a large store."
 msgstr ""
 
-#: includes/class-admin.php:3646
+#: includes/class-admin.php:3962
 msgid "Re-syncs recorded revenue with refunds, cancellations and current order totals for every tracked order. Use it only when the numbers below look wrong."
 msgstr ""
 
@@ -2893,7 +2905,7 @@ msgstr ""
 msgid "Referrer host"
 msgstr ""
 
-#: includes/class-admin.php:4100
+#: includes/class-admin.php:4416
 msgid "Refresh catalogue"
 msgstr ""
 
@@ -2901,162 +2913,162 @@ msgstr ""
 msgid "Register"
 msgstr ""
 
-#: includes/class-admin.php:3976
+#: includes/class-admin.php:4292
 msgid "Reject tokens without an expiry claim"
 msgstr ""
 
-#: includes/class-privacy.php:132
+#: includes/class-privacy.php:134
 msgid "Reminder sent"
 msgstr ""
 
-#: includes/class-admin.php:5594
+#: includes/class-admin.php:5912
 msgid "Remove"
 msgstr ""
 
-#: includes/class-admin.php:3020
+#: includes/class-admin.php:3336
 msgid "Remove branch"
 msgstr ""
 
-#: includes/class-admin.php:2542
+#: includes/class-admin.php:2858
 msgid "Remove bump"
 msgstr ""
 
-#: includes/class-admin.php:2905
+#: includes/class-admin.php:3221
 msgid "Remove custom field"
 msgstr ""
 
-#: includes/class-admin.php:2826
+#: includes/class-admin.php:3142
 msgid "Remove field"
 msgstr ""
 
-#: includes/class-admin.php:2684
+#: includes/class-admin.php:3000
 msgid "Remove field mapping"
 msgstr ""
 
-#: includes/class-admin.php:2575
+#: includes/class-admin.php:2891
 msgid "Remove offer"
 msgstr ""
 
-#: includes/class-admin.php:2971
+#: includes/class-admin.php:3287
 msgid "Remove prefill rule"
 msgstr ""
 
-#: includes/class-admin.php:3324
-#: includes/class-admin.php:3416
-#: includes/class-admin.php:3476
-#: includes/class-admin.php:3518
+#: includes/class-admin.php:3640
+#: includes/class-admin.php:3732
+#: includes/class-admin.php:3792
+#: includes/class-admin.php:3834
 msgid "Remove rule"
 msgstr ""
 
-#: includes/class-admin.php:3362
+#: includes/class-admin.php:3678
 msgid "Remove segment"
 msgstr ""
 
-#: includes/class-admin.php:1832
+#: includes/class-admin.php:2148
 msgid "Remove step"
 msgstr ""
 
-#: includes/class-admin.php:3928
-#: includes/class-admin.php:3934
-#: includes/class-admin.php:3963
-#: includes/class-admin.php:4120
+#: includes/class-admin.php:4244
+#: includes/class-admin.php:4250
+#: includes/class-admin.php:4279
+#: includes/class-admin.php:4436
 msgid "Remove the saved key"
 msgstr ""
 
-#: includes/class-admin.php:149
+#: includes/class-admin.php:168
 msgid "Remove the step and its settings?"
 msgstr ""
 
-#: includes/class-admin.php:192
+#: includes/class-admin.php:225
 msgid "Remove this link?"
 msgstr ""
 
-#: includes/class-admin.php:143
+#: includes/class-admin.php:159
 msgid "Remove this step?"
 msgstr ""
 
-#: includes/class-admin.php:5594
+#: includes/class-admin.php:5912
 msgid "Remove this stored lead?"
 msgstr ""
 
-#: includes/class-admin.php:2616
+#: includes/class-admin.php:2932
 msgid "Remove variant"
 msgstr ""
 
-#: includes/class-admin.php:144
+#: includes/class-admin.php:161
 msgid "Remove “%1$s”?"
 msgstr ""
 
-#: includes/class-admin.php:119
+#: includes/class-admin.php:124
 msgid "Remove “%1$s”? These rules name it and would stop matching as soon as you save:\n\n%2$s"
 msgstr ""
 
-#: includes/class-admin.php:120
+#: includes/class-admin.php:126
 msgid "Remove “%s”?"
 msgstr ""
 
-#: includes/class-privacy.php:225
+#: includes/class-privacy.php:227
 msgid "Removed captured abandoned checkout records."
 msgstr ""
 
-#: includes/class-privacy.php:212
+#: includes/class-privacy.php:214
 msgid "Removed funnel view history for this account."
 msgstr ""
 
-#: includes/class-privacy.php:202
+#: includes/class-privacy.php:204
 msgid "Removed the stored phone number."
 msgstr ""
 
-#: includes/class-admin.php:3645
+#: includes/class-admin.php:3961
 msgid "Repair revenue"
 msgstr ""
 
-#: includes/class-admin.php:1273
+#: includes/class-admin.php:1582
 msgid "Replace the WooCommerce cart page too"
 msgstr ""
 
-#: includes/class-admin.php:1273
+#: includes/class-admin.php:1582
 msgid "Replace the WooCommerce cart page with this funnel"
 msgstr ""
 
-#: includes/class-admin.php:1236
+#: includes/class-admin.php:1545
 msgid "Replace the WooCommerce checkout page with this funnel"
 msgstr ""
 
-#: includes/class-admin.php:1458
+#: includes/class-admin.php:1767
 msgid "Request"
 msgstr ""
 
-#: includes/class-admin.php:3943
+#: includes/class-admin.php:4259
 msgid "Request body template"
 msgstr ""
 
-#: includes/class-admin.php:1337
+#: includes/class-admin.php:1646
 msgid "Require a verified phone number, not just any account"
 msgstr ""
 
-#: includes/class-admin.php:1297
+#: includes/class-admin.php:1606
 msgid "Require sign-in first"
 msgstr ""
 
-#: includes/class-admin.php:151
-#: includes/class-admin.php:2027
-#: includes/class-admin.php:2081
-#: includes/class-admin.php:2825
-#: includes/class-admin.php:2904
+#: includes/class-admin.php:170
+#: includes/class-admin.php:2343
+#: includes/class-admin.php:2397
+#: includes/class-admin.php:3141
+#: includes/class-admin.php:3220
 msgid "Required"
 msgstr ""
 
-#: includes/class-admin.php:2078
+#: includes/class-admin.php:2394
 msgid "Requirement"
 msgstr ""
 
-#: includes/class-admin.php:5588
+#: includes/class-admin.php:5906
 msgid "Resend"
 msgstr ""
 
 #: includes/class-assets.php:104
-#: templates/parts/login.php:64
+#: templates/parts/login.php:66
 msgid "Resend code"
 msgstr ""
 
@@ -3072,42 +3084,42 @@ msgstr ""
 msgid "Return only a JSON array of %d strings, with no commentary and no code fence."
 msgstr ""
 
-#: includes/class-admin.php:3669
-#: includes/class-admin.php:3772
-#: includes/class-admin.php:3839
+#: includes/class-admin.php:3985
+#: includes/class-admin.php:4088
+#: includes/class-admin.php:4155
 msgid "Revenue"
 msgstr ""
 
-#: includes/class-admin.php:3828
+#: includes/class-admin.php:4144
 msgid "Revenue by traffic source"
 msgstr ""
 
-#: includes/class-admin.php:5691
+#: includes/class-admin.php:6010
 msgid "Revenue repaired."
 msgstr ""
 
-#: includes/class-health.php:105
+#: includes/class-health.php:107
 msgid "Rewrite rules match the current version."
 msgstr ""
 
-#: includes/class-admin.php:1322
+#: includes/class-admin.php:1631
 msgid "Right now shoppers must sign in first, so the journey starts at the sign-in screen."
 msgstr ""
 
-#: includes/class-admin.php:2437
+#: includes/class-admin.php:2753
 msgid "Rule sources include data.<field> for submitted values. Payload tokens: {{step}}, {{funnel}}, {{data.email}}."
 msgstr ""
 
-#: includes/class-admin.php:3014
+#: includes/class-admin.php:3330
 msgid "Rules (JSON, empty = always)"
 msgstr ""
 
-#: includes/class-admin.php:2541
-#: includes/class-admin.php:2574
+#: includes/class-admin.php:2857
+#: includes/class-admin.php:2890
 msgid "Rules (JSON, optional)"
 msgstr ""
 
-#: includes/class-admin.php:2365
+#: includes/class-admin.php:2681
 msgid "Rules can read answers collected on earlier steps (“Answers · …”), checkout fields, the cart, the customer, location, request and time."
 msgstr ""
 
@@ -3115,15 +3127,15 @@ msgstr ""
 msgid "Rules must be a JSON object or array."
 msgstr ""
 
-#: includes/class-admin.php:4043
+#: includes/class-admin.php:4359
 msgid "Rules naming a missing segment"
 msgstr ""
 
-#: includes/class-admin.php:212
+#: includes/class-admin.php:251
 msgid "Rules: %d"
 msgstr ""
 
-#: includes/class-admin.php:3682
+#: includes/class-admin.php:3998
 msgid "Run health checks"
 msgstr ""
 
@@ -3132,11 +3144,11 @@ msgstr ""
 msgid "SKU"
 msgstr ""
 
-#: includes/class-admin.php:3992
+#: includes/class-admin.php:4308
 msgid "SMS"
 msgstr ""
 
-#: includes/class-health.php:328
+#: includes/class-health.php:330
 msgid "SMS delivery is disabled, so phone codes cannot be sent. Use the log gateway while developing."
 msgstr ""
 
@@ -3148,15 +3160,15 @@ msgstr ""
 msgid "SMS endpoint URL is missing or invalid."
 msgstr ""
 
-#: includes/class-health.php:328
-#: includes/class-health.php:331
-#: includes/class-health.php:335
-#: includes/class-health.php:338
+#: includes/class-health.php:330
+#: includes/class-health.php:333
+#: includes/class-health.php:337
 #: includes/class-health.php:340
+#: includes/class-health.php:342
 msgid "SMS gateway"
 msgstr ""
 
-#: includes/class-admin.php:3895
+#: includes/class-admin.php:4211
 msgid "SMS gateway (phone codes)"
 msgstr ""
 
@@ -3164,7 +3176,7 @@ msgstr ""
 msgid "SMS gateway returned HTTP %d."
 msgstr ""
 
-#: includes/class-admin.php:4007
+#: includes/class-admin.php:4323
 msgid "SMS message"
 msgstr ""
 
@@ -3180,12 +3192,12 @@ msgstr ""
 msgid "Saturday"
 msgstr ""
 
-#: includes/class-admin.php:1030
-#: includes/class-admin.php:1342
+#: includes/class-admin.php:1339
+#: includes/class-admin.php:1651
 msgid "Save changes"
 msgstr ""
 
-#: includes/class-admin.php:4143
+#: includes/class-admin.php:4459
 msgid "Save settings"
 msgstr ""
 
@@ -3193,31 +3205,31 @@ msgstr ""
 msgid "Save your seat"
 msgstr ""
 
-#: includes/class-admin.php:125
-#: includes/class-admin.php:1023
+#: includes/class-admin.php:131
+#: includes/class-admin.php:1332
 msgid "Saved"
 msgstr ""
 
-#: includes/class-admin.php:3925
-#: includes/class-admin.php:3931
-#: includes/class-admin.php:3960
-#: includes/class-admin.php:4117
+#: includes/class-admin.php:4241
+#: includes/class-admin.php:4247
+#: includes/class-admin.php:4276
+#: includes/class-admin.php:4433
 msgid "Saved — leave empty to keep"
 msgstr ""
 
-#: includes/class-admin.php:5688
+#: includes/class-admin.php:6007
 msgid "Saved."
 msgstr ""
 
-#: includes/class-admin.php:124
+#: includes/class-admin.php:130
 msgid "Saving…"
 msgstr ""
 
-#: includes/class-admin.php:804
+#: includes/class-admin.php:916
 msgid "Search templates"
 msgstr ""
 
-#: templates/shell.php:37
+#: templates/shell.php:39
 msgid "Secure checkout · encrypted connection"
 msgstr ""
 
@@ -3225,12 +3237,12 @@ msgstr ""
 msgid "Security check failed. Reload the page and try again."
 msgstr ""
 
-#: includes/class-admin.php:3355
+#: includes/class-admin.php:3671
 msgid "Segment name"
 msgstr ""
 
-#: includes/class-admin.php:2756
-#: includes/class-admin.php:2846
+#: includes/class-admin.php:3072
+#: includes/class-admin.php:3162
 msgid "Select"
 msgstr ""
 
@@ -3238,11 +3250,11 @@ msgstr ""
 msgid "Send a one-time code to the customer phone."
 msgstr ""
 
-#: includes/class-admin.php:3984
+#: includes/class-admin.php:4300
 msgid "Send after (minutes)"
 msgstr ""
 
-#: templates/parts/login.php:58
+#: templates/parts/login.php:60
 msgid "Send code"
 msgstr ""
 
@@ -3250,11 +3262,11 @@ msgstr ""
 msgid "Send me the guide"
 msgstr ""
 
-#: includes/class-admin.php:2409
+#: includes/class-admin.php:2725
 msgid "Send the rest of the traffic to the winning variant"
 msgstr ""
 
-#: includes/class-admin.php:3936
+#: includes/class-admin.php:4252
 msgid "Sender / from number"
 msgstr ""
 
@@ -3262,23 +3274,23 @@ msgstr ""
 msgid "Sending…"
 msgstr ""
 
-#: includes/class-health.php:316
+#: includes/class-health.php:318
 msgid "Set prices as a discount percentage, or hook checkflow_convert_amount."
 msgstr ""
 
-#: includes/class-admin.php:1108
+#: includes/class-admin.php:1417
 msgid "Set up takeover"
 msgstr ""
 
-#: includes/class-admin.php:69
+#: includes/class-admin.php:70
 msgid "Settings"
 msgstr ""
 
-#: includes/class-admin.php:3884
+#: includes/class-admin.php:4200
 msgid "Settings sections"
 msgstr ""
 
-#: includes/class-admin.php:5621
+#: includes/class-admin.php:5940
 msgid "Settle pending charges now"
 msgstr ""
 
@@ -3290,7 +3302,7 @@ msgstr ""
 msgid "Shahrivar"
 msgstr ""
 
-#: includes/class-admin.php:3959
+#: includes/class-admin.php:4275
 msgid "Shared secret"
 msgstr ""
 
@@ -3303,12 +3315,12 @@ msgstr ""
 msgid "Ship to"
 msgstr ""
 
-#: includes/class-admin.php:2007
-#: includes/class-admin.php:2186
+#: includes/class-admin.php:2323
+#: includes/class-admin.php:2502
 msgid "Shipping"
 msgstr ""
 
-#: includes/class-admin.php:3546
+#: includes/class-admin.php:3862
 #: includes/class-fields.php:93
 msgid "Shipping: address line 1"
 msgstr ""
@@ -3317,7 +3329,7 @@ msgstr ""
 msgid "Shipping: address line 2"
 msgstr ""
 
-#: includes/class-admin.php:3547
+#: includes/class-admin.php:3863
 #: includes/class-fields.php:95
 msgid "Shipping: city"
 msgstr ""
@@ -3330,22 +3342,22 @@ msgstr ""
 msgid "Shipping: country"
 msgstr ""
 
-#: includes/class-admin.php:3544
+#: includes/class-admin.php:3860
 #: includes/class-fields.php:89
 msgid "Shipping: first name"
 msgstr ""
 
-#: includes/class-admin.php:3545
+#: includes/class-admin.php:3861
 #: includes/class-fields.php:90
 msgid "Shipping: last name"
 msgstr ""
 
-#: includes/class-admin.php:3549
+#: includes/class-admin.php:3865
 #: includes/class-fields.php:98
 msgid "Shipping: phone"
 msgstr ""
 
-#: includes/class-admin.php:3548
+#: includes/class-admin.php:3864
 #: includes/class-fields.php:97
 msgid "Shipping: postcode"
 msgstr ""
@@ -3354,77 +3366,77 @@ msgstr ""
 msgid "Shipping: state"
 msgstr ""
 
-#: includes/class-admin.php:4034
+#: includes/class-admin.php:4350
 msgid "Shopper safety: the invoice only renders for the order key in the URL, the order’s customer, or a store manager. Add it to the thank-you step content and it appears as soon as the order exists."
 msgstr ""
 
-#: includes/class-admin.php:1293
+#: includes/class-admin.php:1602
 msgid "Shoppers may"
 msgstr ""
 
-#: includes/class-admin.php:1259
+#: includes/class-admin.php:1568
 msgid "Shoppers who open the WooCommerce cart page stay inside this funnel. The cart step is served from the native /cart/ URL."
 msgstr ""
 
-#: includes/class-admin.php:1221
+#: includes/class-admin.php:1530
 msgid "Shoppers who reach the checkout page stay inside this funnel. The checkout step is served from its own URL too."
 msgstr ""
 
-#: includes/class-admin.php:3502
+#: includes/class-admin.php:3818
 msgid "Show"
 msgstr ""
 
-#: includes/class-admin.php:5581
+#: includes/class-admin.php:5899
 msgid "Show fields"
 msgstr ""
 
-#: includes/class-admin.php:2055
+#: includes/class-admin.php:2371
 msgid "Show only fields I changed"
 msgstr ""
 
-#: includes/class-admin.php:2811
+#: includes/class-admin.php:3127
 msgid "Show only when (source)"
 msgstr ""
 
-#: includes/class-admin.php:2117
+#: includes/class-admin.php:2433
 msgid "Show or hide a field conditionally"
 msgstr ""
 
-#: includes/class-admin.php:4032
+#: includes/class-admin.php:4348
 msgid "Show product SKUs"
 msgstr ""
 
-#: includes/class-admin.php:1211
+#: includes/class-admin.php:1520
 msgid "Show the journey progress bar"
 msgstr ""
 
-#: includes/class-admin.php:4031
+#: includes/class-admin.php:4347
 msgid "Show the site logo (or the store name)"
 msgstr ""
 
-#: includes/class-admin.php:2352
+#: includes/class-admin.php:2668
 msgid "Show this step only when…"
 msgstr ""
 
-#: includes/class-admin.php:847
+#: includes/class-admin.php:959
 msgid "Showing %1$s of %2$s templates."
 msgstr ""
 
-#: includes/class-admin.php:1840
+#: includes/class-admin.php:2156
 msgid "Shown in the progress bar, the page heading and the journey list. Keep it short and customer-facing."
 msgstr ""
 
-#: includes/class-admin.php:175
-#: includes/class-admin.php:1808
+#: includes/class-admin.php:208
+#: includes/class-admin.php:2123
 msgid "Shows the WooCommerce cart, then sends shoppers on. Order bumps can add products before they continue."
 msgstr ""
 
-#: includes/class-admin.php:1628
-#: templates/parts/login.php:75
+#: includes/class-admin.php:1937
+#: templates/parts/login.php:77
 msgid "Sign in"
 msgstr ""
 
-#: templates/parts/login.php:22
+#: templates/parts/login.php:24
 msgid "Sign in to continue"
 msgstr ""
 
@@ -3432,27 +3444,27 @@ msgstr ""
 msgid "Sign in to continue to checkout."
 msgstr ""
 
-#: templates/parts/login.php:22
+#: templates/parts/login.php:24
 msgid "Sign in with your phone"
 msgstr ""
 
-#: includes/class-admin.php:3885
+#: includes/class-admin.php:4201
 msgid "Sign-in & SMS"
 msgstr ""
 
-#: includes/class-admin.php:1960
+#: includes/class-admin.php:2276
 msgid "Sign-in content"
 msgstr ""
 
-#: includes/class-admin.php:1324
+#: includes/class-admin.php:1633
 msgid "Sign-in methods"
 msgstr ""
 
-#: includes/class-admin.php:179
+#: includes/class-admin.php:212
 msgid "Sign-in or phone verification. Provider settings live under Funnel settings → Customer sign-in."
 msgstr ""
 
-#: includes/class-admin.php:1812
+#: includes/class-admin.php:2127
 msgid "Sign-in or phone verification. Settings for providers live under Funnel settings → Customer sign-in."
 msgstr ""
 
@@ -3460,7 +3472,7 @@ msgstr ""
 msgid "Signed token (JWT)"
 msgstr ""
 
-#: includes/class-health.php:280
+#: includes/class-health.php:282
 msgid "Single currency (%s); fixed bump and offer prices are charged as written."
 msgstr ""
 
@@ -3477,35 +3489,35 @@ msgstr ""
 msgid "Site setting"
 msgstr ""
 
-#: includes/class-admin.php:199
+#: includes/class-admin.php:232
 msgid "Skip"
 msgstr ""
 
-#: includes/class-admin.php:224
+#: includes/class-admin.php:272
 msgid "Skip rule added. Choose when it applies, then save the funnel."
 msgstr ""
 
-#: includes/class-admin.php:214
+#: includes/class-admin.php:255
 msgid "Skip rules: %d"
 msgstr ""
 
-#: includes/class-admin.php:2338
+#: includes/class-admin.php:2654
 msgid "Skip this step when…"
 msgstr ""
 
-#: includes/class-admin.php:223
+#: includes/class-admin.php:271
 msgid "Skip “%s” when a rule matches"
 msgstr ""
 
-#: includes/class-admin.php:1364
+#: includes/class-admin.php:1673
 msgid "Skipped when a rule matches"
 msgstr ""
 
-#: includes/class-admin.php:1187
+#: includes/class-admin.php:1496
 msgid "Slug"
 msgstr ""
 
-#: includes/class-admin.php:5690
+#: includes/class-admin.php:6009
 msgid "Something needs attention."
 msgstr ""
 
@@ -3513,17 +3525,17 @@ msgstr ""
 msgid "Something went wrong. Please try again."
 msgstr ""
 
-#: includes/class-admin.php:826
-#: includes/class-admin.php:2958
-#: includes/class-admin.php:3835
+#: includes/class-admin.php:938
+#: includes/class-admin.php:3274
+#: includes/class-admin.php:4151
 msgid "Source"
 msgstr ""
 
-#: includes/class-admin.php:2673
+#: includes/class-admin.php:2989
 msgid "Source field selector"
 msgstr ""
 
-#: includes/class-admin.php:5631
+#: includes/class-admin.php:5950
 msgid "Source selector"
 msgstr ""
 
@@ -3559,17 +3571,17 @@ msgstr ""
 msgid "Square returned an unexpected response."
 msgstr ""
 
-#: includes/class-admin.php:173
-#: includes/class-admin.php:200
-#: includes/class-admin.php:1127
+#: includes/class-admin.php:206
+#: includes/class-admin.php:233
+#: includes/class-admin.php:1436
 msgid "Start"
 msgstr ""
 
-#: includes/class-admin.php:701
+#: includes/class-admin.php:812
 msgid "Start from a template"
 msgstr ""
 
-#: includes/class-admin.php:1361
+#: includes/class-admin.php:1670
 msgid "Start step"
 msgstr ""
 
@@ -3577,66 +3589,66 @@ msgstr ""
 msgid "Starter, Pro, Team"
 msgstr ""
 
-#: includes/class-admin.php:2643
+#: includes/class-admin.php:2959
 msgid "Starts (UTC)"
 msgstr ""
 
-#: includes/class-admin.php:68
-#: includes/class-admin.php:665
-#: includes/class-admin.php:1062
+#: includes/class-admin.php:69
+#: includes/class-admin.php:768
+#: includes/class-admin.php:1371
 msgid "Statistics"
 msgstr ""
 
-#: includes/class-admin.php:653
-#: includes/class-admin.php:1191
-#: includes/class-admin.php:5549
+#: includes/class-admin.php:756
+#: includes/class-admin.php:1500
+#: includes/class-admin.php:5867
 #: includes/class-invoice.php:196
 #: includes/class-invoice.php:481
 msgid "Status"
 msgstr ""
 
-#: includes/class-admin.php:5631
-#: includes/class-privacy.php:153
+#: includes/class-admin.php:5950
+#: includes/class-privacy.php:155
 msgid "Step"
 msgstr ""
 
-#: includes/class-admin.php:156
+#: includes/class-admin.php:177
 msgid "Step %1$d has no customer-facing title."
 msgstr ""
 
-#: includes/class-admin.php:157
+#: includes/class-admin.php:179
 msgid "Step %1$d has no key, so it would not be saved."
 msgstr ""
 
-#: includes/class-admin.php:160
+#: includes/class-admin.php:185
 msgid "Step %1$d routes to “%2$s”, which is not in the journey."
 msgstr ""
 
-#: includes/class-admin.php:227
+#: includes/class-admin.php:275
 msgid "Step %1$s “%2$s”"
 msgstr ""
 
-#: includes/class-admin.php:1964
+#: includes/class-admin.php:2280
 msgid "Step content (HTML or any builder shortcodes)"
 msgstr ""
 
-#: includes/class-admin.php:2479
-#: includes/class-admin.php:2484
+#: includes/class-admin.php:2795
+#: includes/class-admin.php:2800
 msgid "Step key"
 msgstr ""
 
-#: includes/class-admin.php:194
+#: includes/class-admin.php:227
 msgid "Step moved. Save the funnel to keep it."
 msgstr ""
 
-#: includes/class-health.php:206
-#: includes/class-health.php:209
+#: includes/class-health.php:208
 #: includes/class-health.php:211
+#: includes/class-health.php:213
 msgid "Step pages"
 msgstr ""
 
-#: includes/class-admin.php:128
-#: includes/class-admin.php:1154
+#: includes/class-admin.php:134
+#: includes/class-admin.php:1463
 msgid "Step settings"
 msgstr ""
 
@@ -3644,7 +3656,7 @@ msgstr ""
 msgid "Step title:"
 msgstr ""
 
-#: includes/class-admin.php:1843
+#: includes/class-admin.php:2159
 msgid "Step type"
 msgstr ""
 
@@ -3652,15 +3664,15 @@ msgstr ""
 msgid "Step: %s"
 msgstr ""
 
-#: includes/class-admin.php:652
+#: includes/class-admin.php:755
 msgid "Steps"
 msgstr ""
 
-#: includes/class-admin.php:211
+#: includes/class-admin.php:249
 msgid "Steps: %d"
 msgstr ""
 
-#: includes/class-admin.php:5693
+#: includes/class-admin.php:6012
 msgid "Stored failure removed."
 msgstr ""
 
@@ -3697,15 +3709,15 @@ msgstr ""
 msgid "Stripe returned HTTP %d."
 msgstr ""
 
-#: includes/class-admin.php:4593
+#: includes/class-admin.php:4909
 msgid "Stripe, WooPayments, PayPal, Square and Mollie are not configured, so pending charges cannot be settled."
 msgstr ""
 
-#: includes/class-admin.php:2569
+#: includes/class-admin.php:2885
 msgid "Stripe, WooPayments, PayPal, Square and Mollie orders are charged off-session against the payment method they were paid with. If the gateway declines it the offer is removed and the shopper sees a notice. Orders paid with any other gateway keep the item, and the order note says the charge must be done by hand."
 msgstr ""
 
-#: includes/class-admin.php:3971
+#: includes/class-admin.php:4287
 msgid "Subject claim"
 msgstr ""
 
@@ -3722,62 +3734,62 @@ msgstr ""
 msgid "Sunday"
 msgstr ""
 
-#: includes/class-admin.php:1281
+#: includes/class-admin.php:1590
 msgid "Take the cart takeover away from “%s”"
 msgstr ""
 
-#: includes/class-admin.php:1244
+#: includes/class-admin.php:1553
 msgid "Take the checkout takeover away from “%s”"
 msgstr ""
 
-#: includes/class-admin.php:2320
+#: includes/class-admin.php:2636
 msgid "Targets are CSS selectors or field names: #billing_phone, input[name=\"form_fields[phone]\"], billing_email. Values are typed into the field, never printed as HTML."
 msgstr ""
 
-#: includes/class-admin.php:4063
+#: includes/class-admin.php:4379
 msgid "Template catalogue"
 msgstr ""
 
-#: includes/class-admin.php:67
-#: includes/class-admin.php:766
+#: includes/class-admin.php:68
+#: includes/class-admin.php:878
 msgid "Templates"
 msgstr ""
 
-#: includes/class-admin.php:1028
+#: includes/class-admin.php:1337
 msgid "Test saved journey"
 msgstr ""
 
-#: includes/class-admin.php:2363
+#: includes/class-admin.php:2679
 msgid "Test show rules"
 msgstr ""
 
-#: includes/class-admin.php:2349
+#: includes/class-admin.php:2665
 msgid "Test skip rules"
 msgstr ""
 
-#: includes/class-admin.php:117
+#: includes/class-admin.php:121
 msgid "Testing…"
 msgstr ""
 
-#: includes/class-admin.php:2749
-#: includes/class-admin.php:2844
+#: includes/class-admin.php:3065
+#: includes/class-admin.php:3160
 msgid "Text"
 msgstr ""
 
-#: includes/class-admin.php:153
-#: includes/class-admin.php:2032
+#: includes/class-admin.php:172
+#: includes/class-admin.php:2348
 msgid "Text changed"
 msgstr ""
 
-#: includes/class-admin.php:1626
+#: includes/class-admin.php:1935
 #: includes/class-portability.php:244
 #: includes/class-portability.php:358
-#: includes/class-schema.php:346
+#: includes/class-schema.php:348
 #: includes/class-step-types.php:43
 msgid "Thank you"
 msgstr ""
 
-#: includes/class-admin.php:4024
+#: includes/class-admin.php:4340
 msgid "Thank you for shopping at %s"
 msgstr ""
 
@@ -3810,11 +3822,11 @@ msgstr ""
 msgid "That file is not valid JSON."
 msgstr ""
 
-#: includes/class-admin.php:5463
+#: includes/class-admin.php:5781
 msgid "That funnel does not exist."
 msgstr ""
 
-#: includes/class-admin.php:195
+#: includes/class-admin.php:228
 msgid "That move would break the journey order. Keep cart before checkout and before thank you."
 msgstr ""
 
@@ -3831,7 +3843,7 @@ msgstr ""
 msgid "That template is not complete."
 msgstr ""
 
-#: includes/class-admin.php:4658
+#: includes/class-admin.php:4976
 msgid "The AI endpoint must start with http:// or https://."
 msgstr ""
 
@@ -3851,11 +3863,11 @@ msgstr ""
 msgid "The AI service returned copy in a shape this editor cannot read."
 msgstr ""
 
-#: includes/class-admin.php:1318
+#: includes/class-admin.php:1627
 msgid "The Checkout step’s own email field settings run first. A generated address uses the phone number, or “guest” plus random digits, followed by the guest email domain in Checkflow → Settings. Order and account emails go to that address, so the shopper never receives them. If you hide the email field on the checkout step but keep “Ask for an email address” here, no address is generated and WooCommerce rejects the order for a missing email."
 msgstr ""
 
-#: includes/class-health.php:335
+#: includes/class-health.php:337
 msgid "The HTTP gateway has no valid endpoint URL, so every code send will fail."
 msgstr ""
 
@@ -3879,7 +3891,7 @@ msgstr ""
 msgid "The PayPal request for %1$s on offer \"%2$s\" got no answer (%3$s), so the payment may or may not have been completed. The offer stays on the order while Checkflow looks the payment up; do not charge it manually until Checkflow has settled it."
 msgstr ""
 
-#: includes/class-health.php:338
+#: includes/class-health.php:340
 msgid "The SMS endpoint must use HTTPS outside a local environment."
 msgstr ""
 
@@ -3895,7 +3907,7 @@ msgstr ""
 msgid "The Stripe request for %1$s on offer \"%2$s\" got no answer (%3$s), so the card may or may not have been charged. The offer stays on the order while Checkflow looks the payment up; do not charge it manually until Checkflow has settled it."
 msgstr ""
 
-#: includes/class-health.php:225
+#: includes/class-health.php:227
 msgid "The WooCommerce checkout page uses the classic form, which Checkflow can wrap completely."
 msgstr ""
 
@@ -3903,7 +3915,7 @@ msgstr ""
 msgid "The WooPayments request for %1$s on offer \"%2$s\" got no answer (%3$s), so the card may or may not have been charged. The offer stays on the order while Checkflow looks the payment up; do not charge it manually until Checkflow has settled it."
 msgstr ""
 
-#: includes/class-admin.php:1355
+#: includes/class-admin.php:1664
 msgid "The boxes follow the journey from the start step, and each one says where the shopper goes next. Drag a box to move that step in the journey list: the boxes then follow the new order, and the list decides every route that follows it. Cart stays before checkout and before thank you, so a move that would break that order is refused. Drag from the dot on a box onto another step to change where it goes, or drop it on a later step to choose between linking past the steps in between and skipping one when a rule matches. Double-click a line to remove it. Keyboard: focus a box and press Alt+↑ or Alt+↓ to move that step, Enter then Enter on the next step to link it, and Delete to remove its link."
 msgstr ""
 
@@ -3915,45 +3927,45 @@ msgstr ""
 msgid "The branch has no valid recipient address, so the lead email was not sent."
 msgstr ""
 
-#: includes/class-health.php:199
+#: includes/class-health.php:201
 msgid "The builder page “%1$s” used by %2$s does not contain [checkflow_step], so the step will not render on that page."
 msgstr ""
 
-#: includes/class-admin.php:4272
+#: includes/class-admin.php:4588
 msgid "The cart is currently replaced by “%s”. Open Funnel settings, tick “Take the cart takeover away from …”, and save again."
 msgstr ""
 
-#: includes/class-admin.php:782
-#: includes/class-admin.php:4091
+#: includes/class-admin.php:894
+#: includes/class-admin.php:4407
 #: includes/class-portability.php:744
 msgid "The catalogue could not be loaded."
 msgstr ""
 
-#: includes/class-health.php:230
+#: includes/class-health.php:232
 msgid "The checkout page holds the Checkout block, but a funnel replaces checkout, so shoppers get the funnel’s classic checkout form at that URL."
 msgstr ""
 
-#: includes/class-health.php:197
+#: includes/class-health.php:199
 msgid "The checkout page “%s” contains neither [checkflow_step] nor the WooCommerce checkout form, so no order form is rendered."
 msgstr ""
 
-#: includes/class-admin.php:5644
+#: includes/class-admin.php:5963
 msgid "The debug overlay lists every mapping, whether the source exists, its current value and the last time it was copied. Append ?cf_debug=1 to any funnel step while signed in as an administrator."
 msgstr ""
 
-#: includes/class-admin.php:279
+#: includes/class-admin.php:327
 msgid "The draft page could not be created."
 msgstr ""
 
-#: includes/class-admin.php:2131
+#: includes/class-admin.php:2447
 msgid "The field is hidden and not submitted while the condition is false."
 msgstr ""
 
-#: includes/class-admin.php:1205
+#: includes/class-admin.php:1514
 msgid "The first screen a shopper sees."
 msgstr ""
 
-#: includes/class-health.php:103
+#: includes/class-health.php:105
 msgid "The funnel URL rules have not been flushed for this version yet. Load any admin page once, or save Settings → Permalinks."
 msgstr ""
 
@@ -3961,11 +3973,11 @@ msgstr ""
 msgid "The funnel could not be created."
 msgstr ""
 
-#: includes/class-admin.php:4292
+#: includes/class-admin.php:4608
 msgid "The funnel could not be saved."
 msgstr ""
 
-#: includes/class-admin.php:2482
+#: includes/class-admin.php:2798
 msgid "The internal name other settings, conditions, exports and the runtime use to find this step. A step without a key is not saved. Changing it breaks routing, conditions and branch targets that point at the old key."
 msgstr ""
 
@@ -3973,15 +3985,15 @@ msgstr ""
 msgid "The invoice PDF could not be generated."
 msgstr ""
 
-#: includes/class-admin.php:203
+#: includes/class-admin.php:236
 msgid "The journey ends here."
 msgstr ""
 
-#: includes/class-admin.php:158
+#: includes/class-admin.php:181
 msgid "The key “%1$s” on step %2$d can only use letters, numbers, dashes and underscores."
 msgstr ""
 
-#: includes/class-health.php:331
+#: includes/class-health.php:333
 msgid "The log gateway is active: codes are written to the WooCommerce log and never reach a phone."
 msgstr ""
 
@@ -3993,15 +4005,15 @@ msgstr ""
 msgid "The order could not be found."
 msgstr ""
 
-#: includes/class-admin.php:1145
+#: includes/class-admin.php:1454
 msgid "The order here is the journey. Drag a step to reorder it, use the arrow buttons in a step, or focus a step and press Alt + ↑ / Alt + ↓."
 msgstr ""
 
-#: includes/class-admin.php:371
+#: includes/class-admin.php:419
 msgid "The page could not be found."
 msgstr ""
 
-#: includes/class-admin.php:385
+#: includes/class-admin.php:433
 msgid "The page could not be published."
 msgstr ""
 
@@ -4009,23 +4021,23 @@ msgstr ""
 msgid "The payment for this offer could not be completed."
 msgstr ""
 
-#: includes/class-admin.php:3389
+#: includes/class-admin.php:3705
 msgid "The rows must all match for the segment to match. A segment with no rules matches every visitor. A rule can test another segment, up to the condition depth limit. The JSON box takes the grouped rules the rows cannot show (any / none, or a hand-written all group); it is merged with the rows on save."
 msgstr ""
 
-#: includes/class-admin.php:536
+#: includes/class-admin.php:638
 msgid "The rules are not valid JSON."
 msgstr ""
 
-#: includes/class-health.php:379
+#: includes/class-health.php:381
 msgid "The scan event is not scheduled yet; it is scheduled on the next admin request."
 msgstr ""
 
-#: includes/class-admin.php:4651
+#: includes/class-admin.php:4969
 msgid "The template catalogue URL must start with http:// or https://."
 msgstr ""
 
-#: includes/class-admin.php:781
+#: includes/class-admin.php:893
 msgid "The template catalogue could not be loaded: %s"
 msgstr ""
 
@@ -4045,39 +4057,39 @@ msgstr ""
 msgid "The template catalogue returned HTTP %d."
 msgstr ""
 
-#: includes/class-admin.php:136
+#: includes/class-admin.php:148
 msgid "The thank-you page “%1$s” goes on to the next step in the list. Most funnels end after the order. Cancel and choose “End of journey here” in “Then go to”, or save anyway."
 msgstr ""
 
-#: includes/class-admin.php:1189
+#: includes/class-admin.php:1498
 msgid "The web address of this funnel."
 msgstr ""
 
-#: includes/class-admin.php:1875
+#: includes/class-admin.php:2191
 msgid "Then go to"
 msgstr ""
 
-#: includes/class-admin.php:2993
+#: includes/class-admin.php:3309
 msgid "Then go to step"
 msgstr ""
 
-#: includes/class-admin.php:531
+#: includes/class-admin.php:633
 msgid "These rules are too large to test."
 msgstr ""
 
-#: includes/class-admin.php:99
+#: includes/class-admin.php:102
 msgid "These rules do not match the current request."
 msgstr ""
 
-#: includes/class-admin.php:98
+#: includes/class-admin.php:101
 msgid "These rules match the current request."
 msgstr ""
 
-#: includes/class-admin.php:122
+#: includes/class-admin.php:128
 msgid "These use “is not” and would match everyone if this segment is removed:"
 msgstr ""
 
-#: includes/class-admin.php:4043
+#: includes/class-admin.php:4359
 msgid "These “is not” rules name a segment that no longer exists and now match everyone:"
 msgstr ""
 
@@ -4085,48 +4097,48 @@ msgstr ""
 msgid "This form has expired. Please submit the form again."
 msgstr ""
 
-#: includes/class-admin.php:165
-#: includes/class-admin.php:4434
+#: includes/class-admin.php:192
+#: includes/class-admin.php:4750
 msgid "This funnel has no Cart step, so it cannot replace the WooCommerce cart. Add a Cart step, or turn the takeover off."
 msgstr ""
 
-#: includes/class-admin.php:4431
+#: includes/class-admin.php:4747
 msgid "This funnel has no Checkout step, so it cannot replace the WooCommerce checkout. Add a Checkout step, or turn the takeover off."
 msgstr ""
 
-#: includes/class-admin.php:1038
+#: includes/class-admin.php:1347
 msgid "This funnel is active but does not replace WooCommerce checkout. Saving updates the funnel only."
 msgstr ""
 
-#: includes/class-admin.php:1040
+#: includes/class-admin.php:1349
 msgid "This funnel is live. Saving updates the funnel only."
 msgstr ""
 
-#: includes/class-admin.php:1036
+#: includes/class-admin.php:1345
 msgid "This funnel is live: saving applies to the WooCommerce checkout immediately."
 msgstr ""
 
-#: includes/class-admin.php:1042
+#: includes/class-admin.php:1351
 msgid "This funnel is not live. Saving stores your changes without touching checkout."
 msgstr ""
 
-#: includes/class-admin.php:1044
+#: includes/class-admin.php:1353
 msgid "This funnel is not live. Saving stores your changes."
 msgstr ""
 
-#: includes/class-admin.php:1220
+#: includes/class-admin.php:1529
 msgid "This funnel replaces checkout"
 msgstr ""
 
-#: includes/class-admin.php:1103
+#: includes/class-admin.php:1412
 msgid "This funnel replaces the WooCommerce cart page."
 msgstr ""
 
-#: includes/class-admin.php:1098
+#: includes/class-admin.php:1407
 msgid "This funnel replaces the WooCommerce checkout page."
 msgstr ""
 
-#: includes/class-admin.php:1258
+#: includes/class-admin.php:1567
 msgid "This funnel replaces the cart"
 msgstr ""
 
@@ -4134,11 +4146,11 @@ msgstr ""
 msgid "This is the saved journey, so unsaved editor changes are not shown. No order is created and no payment is taken."
 msgstr ""
 
-#: includes/class-admin.php:145
+#: includes/class-admin.php:162
 msgid "This is where customers start."
 msgstr ""
 
-#: includes/class-admin.php:221
+#: includes/class-admin.php:268
 msgid "This link would skip “%s”."
 msgstr ""
 
@@ -4154,32 +4166,33 @@ msgstr ""
 msgid "This offer was already applied to the order."
 msgstr ""
 
-#: includes/class-admin.php:115
-#: includes/class-admin.php:448
+#: includes/class-admin.php:119
+#: includes/class-admin.php:550
 msgid "This page contains neither [checkflow_step] nor the WooCommerce checkout form, so the step will not render on it."
 msgstr ""
 
-#: includes/class-admin.php:114
-#: includes/class-admin.php:450
+#: includes/class-admin.php:118
+#: includes/class-admin.php:552
 msgid "This page does not contain [checkflow_step], so the step will not render on it."
 msgstr ""
 
-#: includes/class-admin.php:258
-#: includes/class-admin.php:366
-#: includes/class-admin.php:523
-#: includes/class-admin.php:578
+#: includes/class-admin.php:306
+#: includes/class-admin.php:414
+#: includes/class-admin.php:460
+#: includes/class-admin.php:625
+#: includes/class-admin.php:680
 msgid "This page has expired. Reload the editor and try again."
 msgstr ""
 
-#: includes/class-admin.php:1313
+#: includes/class-admin.php:1622
 msgid "This policy only fills in an email address when the checkout step did not collect one."
 msgstr ""
 
-#: includes/class-admin.php:139
+#: includes/class-admin.php:153
 msgid "This thank-you page continues to “%1$s” because “Then go to” is empty. Most funnels end here. Pick a step, or move this step to the end of the list."
 msgstr ""
 
-#: includes/class-admin.php:1695
+#: includes/class-admin.php:2004
 msgid "This thank-you page continues to “%s” because “Then go to” is empty. Most funnels end here. Pick a step, or move this step to the end of the list."
 msgstr ""
 
@@ -4187,15 +4200,15 @@ msgstr ""
 msgid "Those credentials are not correct."
 msgstr ""
 
-#: includes/class-admin.php:163
+#: includes/class-admin.php:190
 msgid "Tick the takeover confirmation in Funnel settings before replacing checkout."
 msgstr ""
 
-#: includes/class-admin.php:164
+#: includes/class-admin.php:191
 msgid "Tick the takeover confirmation in Funnel settings before replacing the cart."
 msgstr ""
 
-#: includes/class-admin.php:1459
+#: includes/class-admin.php:1768
 msgid "Time"
 msgstr ""
 
@@ -4203,12 +4216,12 @@ msgstr ""
 msgid "Tir"
 msgstr ""
 
-#: includes/class-admin.php:2537
-#: includes/class-admin.php:2566
+#: includes/class-admin.php:2853
+#: includes/class-admin.php:2882
 msgid "Title"
 msgstr ""
 
-#: includes/class-admin.php:5573
+#: includes/class-admin.php:5891
 msgid "To"
 msgstr ""
 
@@ -4216,7 +4229,7 @@ msgstr ""
 msgid "Today"
 msgstr ""
 
-#: includes/class-admin.php:3950
+#: includes/class-admin.php:4266
 msgid "Token / JWT login"
 msgstr ""
 
@@ -4248,7 +4261,7 @@ msgstr ""
 msgid "Token login is not configured."
 msgstr ""
 
-#: includes/class-admin.php:4010
+#: includes/class-admin.php:4326
 msgid "Tokens: {{name}}, {{cart}}, {{total}}, {{link}}, {{site}} (and the short form {site}, {cart}, {total}, {link}). The link restores the cart and keeps the shopper on the same A/B variant. Nothing is sent for a cart whose visitor already completed an order."
 msgstr ""
 
@@ -4268,8 +4281,8 @@ msgstr ""
 msgid "Total"
 msgstr ""
 
-#: includes/class-admin.php:1463
-#: includes/class-admin.php:3765
+#: includes/class-admin.php:1772
+#: includes/class-admin.php:4081
 msgid "Traffic"
 msgstr ""
 
@@ -4277,12 +4290,12 @@ msgstr ""
 msgid "Traffic source (first touch)"
 msgstr ""
 
-#: includes/class-admin.php:2620
-#: includes/class-admin.php:2622
+#: includes/class-admin.php:2936
+#: includes/class-admin.php:2938
 msgid "Traffic weight"
 msgstr ""
 
-#: includes/class-admin.php:2621
+#: includes/class-admin.php:2937
 msgid "Traffic weight slider"
 msgstr ""
 
@@ -4294,16 +4307,16 @@ msgstr ""
 msgid "Twilio"
 msgstr ""
 
-#: includes/class-admin.php:159
+#: includes/class-admin.php:183
 msgid "Two steps use the key “%1$s”."
 msgstr ""
 
-#: includes/class-admin.php:2773
-#: includes/class-admin.php:2869
+#: includes/class-admin.php:3089
+#: includes/class-admin.php:3185
 msgid "Type"
 msgstr ""
 
-#: includes/class-admin.php:2754
+#: includes/class-admin.php:3070
 msgid "URL"
 msgstr ""
 
@@ -4331,7 +4344,7 @@ msgstr ""
 msgid "Unknown starter funnel."
 msgstr ""
 
-#: includes/class-admin.php:123
+#: includes/class-admin.php:129
 msgid "Unsaved changes"
 msgstr ""
 
@@ -4339,72 +4352,76 @@ msgstr ""
 msgid "Unsupported token algorithm."
 msgstr ""
 
-#: includes/class-admin.php:4803
+#: includes/class-admin.php:5121
 msgid "Untitled segment"
 msgstr ""
 
-#: includes/class-admin.php:3769
+#: includes/class-admin.php:4085
 msgid "Uplift"
 msgstr ""
 
-#: includes/class-admin.php:178
-#: includes/class-admin.php:1811
+#: includes/class-admin.php:1105
+msgid "Upsell"
+msgstr ""
+
+#: includes/class-admin.php:211
+#: includes/class-admin.php:2126
 msgid "Upsell or downsell after the order. Offers choose where the accept and decline buttons go next."
 msgstr ""
 
-#: includes/class-admin.php:2260
+#: includes/class-admin.php:2576
 msgid "Upsell, downsell or cross-sell. Accept and decline each choose where the shopper goes next; leave a destination empty to keep the normal next step."
 msgstr ""
 
-#: includes/class-admin.php:2058
+#: includes/class-admin.php:2374
 msgid "Use the store’s only selling country for a hidden country field"
 msgstr ""
 
-#: includes/class-admin.php:875
+#: includes/class-admin.php:988
 msgid "Use this template"
 msgstr ""
 
-#: includes/class-admin.php:772
+#: includes/class-admin.php:884
 msgid "Using built-in templates only."
 msgstr ""
 
-#: includes/class-admin.php:3356
+#: includes/class-admin.php:3672
 msgid "VIP customers"
 msgstr ""
 
-#: includes/class-admin.php:1557
-#: includes/class-admin.php:1558
-#: includes/class-admin.php:2822
+#: includes/class-admin.php:1866
+#: includes/class-admin.php:1867
+#: includes/class-admin.php:3138
 msgid "Value"
 msgstr ""
 
-#: includes/class-admin.php:3764
-#: includes/class-health.php:178
+#: includes/class-admin.php:4080
+#: includes/class-health.php:180
 msgid "Variant"
 msgstr ""
 
-#: includes/class-admin.php:2638
+#: includes/class-admin.php:2954
 msgid "Variant content override (HTML or shortcodes)"
 msgstr ""
 
-#: includes/class-admin.php:2609
+#: includes/class-admin.php:2925
 msgid "Variant name"
 msgstr ""
 
-#: includes/class-admin.php:2609
+#: includes/class-admin.php:2925
 msgid "Variant name (e.g. Short copy)"
 msgstr ""
 
-#: includes/class-admin.php:2413
+#: includes/class-admin.php:2729
 msgid "Variants (A/B test)"
 msgstr ""
 
-#: includes/class-admin.php:101
+#: includes/class-admin.php:104
 msgid "Variants added. Read the copy, then save the funnel."
 msgstr ""
 
 #: includes/class-assets.php:103
-#: templates/parts/login.php:61
+#: templates/parts/login.php:63
 msgid "Verification code"
 msgstr ""
 
@@ -4412,11 +4429,11 @@ msgstr ""
 msgid "Verify an HS256/384/512 token from your own API."
 msgstr ""
 
-#: templates/parts/login.php:63
+#: templates/parts/login.php:65
 msgid "Verify and continue"
 msgstr ""
 
-#: templates/parts/login.php:84
+#: templates/parts/login.php:86
 msgid "Verify token"
 msgstr ""
 
@@ -4424,24 +4441,24 @@ msgstr ""
 msgid "Verifying…"
 msgstr ""
 
-#: includes/class-admin.php:1055
+#: includes/class-admin.php:1364
 msgid "View flow"
 msgstr ""
 
-#: includes/class-admin.php:3766
+#: includes/class-admin.php:4082
 msgid "Views"
 msgstr ""
 
-#: includes/class-admin.php:3678
+#: includes/class-admin.php:3994
 msgid "Views and orders appear here as soon as shoppers reach a step of this funnel. If it has been live for longer than the selected period, widen the period. If it should be taking traffic now, check Health for unpublished step pages, a cached checkout, or a funnel that is still a draft."
 msgstr ""
 
-#: includes/class-admin.php:3666
-#: includes/class-admin.php:3836
+#: includes/class-admin.php:3982
+#: includes/class-admin.php:4152
 msgid "Visitors"
 msgstr ""
 
-#: includes/class-admin.php:3754
+#: includes/class-admin.php:4070
 msgid "Visitors with no stored variant go to the winning variant once every variant has 100 views, at least 7 days have passed, and one is 99% likely to be best after guarding for repeated looks. Returning visitors keep the variant they saw, and preview links still open any variant."
 msgstr ""
 
@@ -4469,7 +4486,7 @@ msgstr ""
 msgid "We sent a code to your phone."
 msgstr ""
 
-#: includes/class-admin.php:2996
+#: includes/class-admin.php:3312
 msgid "Webhook URL"
 msgstr ""
 
@@ -4478,11 +4495,11 @@ msgstr ""
 msgid "Webinar registration"
 msgstr ""
 
-#: includes/class-admin.php:2701
+#: includes/class-admin.php:3017
 msgid "Week starts on"
 msgstr ""
 
-#: includes/class-admin.php:5540
+#: includes/class-admin.php:5858
 msgid "What Checkflow can see about this store right now. Start here when a funnel does not behave the way the editor says it should."
 msgstr ""
 
@@ -4490,59 +4507,59 @@ msgstr ""
 msgid "What are you interested in?"
 msgstr ""
 
-#: includes/class-admin.php:5573
+#: includes/class-admin.php:5891
 msgid "When"
 msgstr ""
 
-#: includes/class-privacy.php:47
+#: includes/class-privacy.php:49
 msgid "When a branch is set to email a lead and the site’s mailer rejects it, that failed lead email is kept under Checkflow → Health so the lead is not lost. The submitted values are included in the personal data export for the visitor’s address and are deleted when the visitor’s data is erased."
 msgstr ""
 
-#: includes/class-admin.php:1201
+#: includes/class-admin.php:1510
 msgid "When funnels compete, the lowest number wins."
 msgstr ""
 
-#: includes/class-admin.php:2200
+#: includes/class-admin.php:2516
 msgid "When the condition matches the coupon is applied automatically. WooCommerce restrictions, usage limits and expiry still apply, and a coupon is never removed automatically."
 msgstr ""
 
-#: includes/class-admin.php:2159
+#: includes/class-admin.php:2475
 msgid "When the condition matches, hide or allow only the listed gateways. A gateway that is disabled or no longer installed stays listed and marked, so the rule is not silently lost."
 msgstr ""
 
-#: includes/class-admin.php:2184
+#: includes/class-admin.php:2500
 msgid "When the condition matches, only the listed shipping methods stay available. A method that is disabled or missing stays listed and marked."
 msgstr ""
 
-#: includes/class-privacy.php:45
+#: includes/class-privacy.php:47
 msgid "When the login wall is enabled, a phone number and whether it was verified are stored against the customer account. A one-time code is stored hashed for at most 10 minutes and is sent to the phone number through the SMS gateway the store configured."
 msgstr ""
 
-#: includes/class-admin.php:3680
+#: includes/class-admin.php:3996
 msgid "Widen to last year"
 msgstr ""
 
-#: includes/class-admin.php:1255
+#: includes/class-admin.php:1564
 msgid "WooCommerce cart"
 msgstr ""
 
-#: includes/class-admin.php:1217
+#: includes/class-admin.php:1526
 msgid "WooCommerce checkout"
 msgstr ""
 
-#: includes/class-admin.php:1021
+#: includes/class-admin.php:1330
 msgid "WooCommerce checkout unchanged"
 msgstr ""
 
-#: includes/class-admin.php:1261
+#: includes/class-admin.php:1570
 msgid "WooCommerce reaches its own cart"
 msgstr ""
 
-#: includes/class-admin.php:1223
+#: includes/class-admin.php:1532
 msgid "WooCommerce reaches its own checkout"
 msgstr ""
 
-#: includes/class-admin.php:1107
+#: includes/class-admin.php:1416
 msgid "WooCommerce still shows its own cart and checkout."
 msgstr ""
 
@@ -4587,21 +4604,21 @@ msgstr ""
 msgid "Write %1$d alternative versions of the copy on this %2$s step of a store checkout."
 msgstr ""
 
-#: includes/class-admin.php:103
+#: includes/class-admin.php:106
 #: includes/class-copy.php:63
 msgid "Write a title or some content first."
 msgstr ""
 
-#: includes/class-admin.php:2404
+#: includes/class-admin.php:2720
 msgid "Write variants with AI"
 msgstr ""
 
-#: includes/class-admin.php:100
+#: includes/class-admin.php:103
 msgid "Writing variants…"
 msgstr ""
 
-#: includes/class-admin.php:1471
-#: includes/class-privacy.php:102
+#: includes/class-admin.php:1780
+#: includes/class-privacy.php:104
 msgid "Yes"
 msgstr ""
 
@@ -4609,23 +4626,27 @@ msgstr ""
 msgid "Yes, add this"
 msgstr ""
 
-#: includes/class-admin.php:255
+#: includes/class-admin.php:457
+msgid "You are not allowed to check pages."
+msgstr ""
+
+#: includes/class-admin.php:303
 msgid "You are not allowed to create pages."
 msgstr ""
 
-#: includes/class-admin.php:363
+#: includes/class-admin.php:411
 msgid "You are not allowed to publish pages."
 msgstr ""
 
-#: includes/class-admin.php:374
+#: includes/class-admin.php:422
 msgid "You are not allowed to publish this page."
 msgstr ""
 
-#: includes/class-admin.php:520
+#: includes/class-admin.php:622
 msgid "You are not allowed to test rules."
 msgstr ""
 
-#: includes/class-admin.php:575
+#: includes/class-admin.php:677
 msgid "You are not allowed to write copy."
 msgstr ""
 
@@ -4641,7 +4662,7 @@ msgstr ""
 msgid "You are registered"
 msgstr ""
 
-#: templates/parts/login.php:31
+#: templates/parts/login.php:33
 msgid "You are signed in as %s, but this funnel needs a verified phone number."
 msgstr ""
 
@@ -4649,13 +4670,13 @@ msgstr ""
 msgid "You do not have permission to view this invoice."
 msgstr ""
 
-#: includes/class-admin.php:126
+#: includes/class-admin.php:132
 msgid "You have unsaved changes to this funnel. Leave without saving?"
 msgstr ""
 
-#: includes/class-admin.php:1624
+#: includes/class-admin.php:1933
 #: includes/class-portability.php:232
-#: includes/class-schema.php:330
+#: includes/class-schema.php:332
 msgid "Your cart"
 msgstr ""
 
@@ -4663,7 +4684,7 @@ msgstr ""
 msgid "Your cart is empty."
 msgstr ""
 
-#: includes/class-health.php:236
+#: includes/class-health.php:238
 msgid "Your checkout page uses the Checkout block and no funnel replaces it. Field rules, payment/shipping rules and bump cart sync still run, but bump checkboxes and step content need the classic checkout: add [checkflow_step] to a page and assign it to the checkout step, or turn on the override."
 msgstr ""
 
@@ -4675,15 +4696,15 @@ msgstr ""
 msgid "Your saved card could not be charged, so that offer was not added to the order. Nothing extra was charged."
 msgstr ""
 
-#: includes/class-recovery.php:348
+#: includes/class-recovery.php:350
 msgid "Your {site} cart is still here"
 msgstr ""
 
-#: includes/class-admin.php:3301
+#: includes/class-admin.php:3617
 msgid "allow only"
 msgstr ""
 
-#: includes/class-admin.php:3473
+#: includes/class-admin.php:3789
 msgid "apply coupon"
 msgstr ""
 
@@ -4696,7 +4717,7 @@ msgstr ""
 msgid "branch"
 msgstr ""
 
-#: includes/class-admin.php:1817
+#: includes/class-admin.php:2132
 msgid "branches"
 msgstr ""
 
@@ -4705,11 +4726,11 @@ msgstr ""
 msgid "bump"
 msgstr ""
 
-#: includes/class-admin.php:1817
+#: includes/class-admin.php:2132
 msgid "bumps"
 msgstr ""
 
-#: includes/class-admin.php:1817
+#: includes/class-admin.php:2132
 #: includes/class-segments.php:421
 #: includes/class-segments.php:497
 msgid "conditions"
@@ -4728,7 +4749,7 @@ msgstr ""
 msgid "does not contain"
 msgstr ""
 
-#: includes/class-admin.php:2092
+#: includes/class-admin.php:2408
 msgid "e.g. IR"
 msgstr ""
 
@@ -4753,7 +4774,7 @@ msgstr ""
 msgid "greater than"
 msgstr ""
 
-#: includes/class-admin.php:3300
+#: includes/class-admin.php:3616
 msgid "hide"
 msgstr ""
 
@@ -4793,7 +4814,7 @@ msgstr ""
 msgid "live mode"
 msgstr ""
 
-#: includes/class-admin.php:3811
+#: includes/class-admin.php:4127
 msgid "not enough data"
 msgstr ""
 
@@ -4802,20 +4823,20 @@ msgstr ""
 msgid "offer"
 msgstr ""
 
-#: includes/class-admin.php:1817
+#: includes/class-admin.php:2132
 msgid "offers"
 msgstr ""
 
-#: includes/class-admin.php:3757
+#: includes/class-admin.php:4073
 msgid "orders"
 msgstr ""
 
-#: includes/class-admin.php:3791
+#: includes/class-admin.php:4107
 msgid "preview"
 msgstr ""
 
-#: includes/class-admin.php:2538
-#: includes/class-admin.php:2567
+#: includes/class-admin.php:2854
+#: includes/class-admin.php:2883
 msgid "product price"
 msgstr ""
 
@@ -4829,11 +4850,11 @@ msgstr ""
 msgid "segment"
 msgstr ""
 
-#: includes/class-admin.php:2370
+#: includes/class-admin.php:2686
 msgid "show"
 msgstr ""
 
-#: includes/class-admin.php:2373
+#: includes/class-admin.php:2689
 msgid "skip"
 msgstr ""
 
@@ -4846,7 +4867,7 @@ msgstr ""
 msgid "starts with"
 msgstr ""
 
-#: includes/class-variants.php:322
+#: includes/class-variants.php:327
 msgid "step page"
 msgstr ""
 
@@ -4934,31 +4955,31 @@ msgstr ""
 msgid "the payment needs the shopper to authenticate, which is not possible after checkout."
 msgstr ""
 
-#: includes/class-admin.php:4802
+#: includes/class-admin.php:5120
 msgid "the rules for the segment “%s”"
 msgstr ""
 
-#: includes/class-recovery.php:337
+#: includes/class-recovery.php:339
 msgid "there"
 msgstr ""
 
-#: includes/class-admin.php:121
+#: includes/class-admin.php:127
 msgid "this segment"
 msgstr ""
 
-#: includes/class-admin.php:3855
+#: includes/class-admin.php:4171
 msgid "utm_source/medium or the external referrer of the first visit. Use “Traffic source (first touch)” in any rule to target these visitors later in the journey."
 msgstr ""
 
-#: includes/class-admin.php:1817
+#: includes/class-admin.php:2132
 msgid "variants"
 msgstr ""
 
-#: includes/class-admin.php:3756
+#: includes/class-admin.php:4072
 msgid "views"
 msgstr ""
 
-#: includes/class-admin.php:3512
+#: includes/class-admin.php:3828
 msgid "when"
 msgstr ""
 
@@ -4967,74 +4988,74 @@ msgstr ""
 msgid "wp_mail() returned false without an error message."
 msgstr ""
 
-#: includes/class-admin.php:2653
+#: includes/class-admin.php:2969
 msgid "{\"bumps\":[...]}"
 msgstr ""
 
-#: includes/class-recovery.php:363
+#: includes/class-recovery.php:365
 msgid "{{site}}: your cart ({{total}}) is saved. Continue here: {{link}}"
 msgstr ""
 
-#: includes/class-admin.php:1204
+#: includes/class-admin.php:1513
 msgid "— First step in the list —"
 msgstr ""
 
-#: includes/class-admin.php:2994
+#: includes/class-admin.php:3310
 msgid "— Keep the normal next step —"
 msgstr ""
 
-#: includes/class-admin.php:2571
-#: includes/class-admin.php:2572
+#: includes/class-admin.php:2887
+#: includes/class-admin.php:2888
 msgid "— Next step —"
 msgstr ""
 
-#: includes/class-admin.php:1515
+#: includes/class-admin.php:1824
 msgid "— Pick a field or value —"
 msgstr ""
 
-#: includes/class-admin.php:3506
+#: includes/class-admin.php:3822
 msgid "— Pick a field —"
 msgstr ""
 
-#: includes/class-admin.php:1859
+#: includes/class-admin.php:2175
 msgid "— Rendered by Checkflow —"
 msgstr ""
 
-#: includes/class-admin.php:2626
+#: includes/class-admin.php:2942
 msgid "— Same page as the step —"
 msgstr ""
 
-#: includes/class-admin.php:2533
-#: includes/class-admin.php:2562
-#: includes/class-admin.php:2678
+#: includes/class-admin.php:2849
+#: includes/class-admin.php:2878
+#: includes/class-admin.php:2994
 #: includes/class-forms.php:528
 msgid "— Select —"
 msgstr ""
 
-#: includes/class-admin.php:135
+#: includes/class-admin.php:146
 msgid "“%1$s” follows the journey list, so reordering the list changes where shoppers go. Save anyway?"
 msgstr ""
 
-#: includes/class-admin.php:162
+#: includes/class-admin.php:189
 msgid "“%1$s” is hidden and required at the same time."
 msgstr ""
 
-#: includes/class-admin.php:219
+#: includes/class-admin.php:265
 msgid "“%1$s” points at a step that no longer exists (“%2$s”)."
 msgstr ""
 
-#: includes/class-admin.php:1228
+#: includes/class-admin.php:1537
 msgid "“%s” currently replaces checkout for this store."
 msgstr ""
 
-#: includes/class-admin.php:1266
+#: includes/class-admin.php:1575
 msgid "“%s” currently replaces the cart for this store."
 msgstr ""
 
-#: includes/class-admin.php:218
+#: includes/class-admin.php:263
 msgid "“%s” is not reached from the start step."
 msgstr ""
 
-#: includes/class-admin.php:714
+#: includes/class-admin.php:825
 msgid "…or paste the JSON"
 msgstr ""

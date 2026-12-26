@@ -602,7 +602,7 @@ class Checkflow_Stripe_Charging {
 			array(
 				'limit'      => 25,
 				'type'       => 'shop_order',
-				'meta_query' => array(
+				'meta_query' => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Bounded to the 25 newest orders with an offer charge waiting to settle.
 					array(
 						'key'     => self::META,
 						'value'   => array( 'processing', 'unknown' ),

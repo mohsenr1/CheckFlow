@@ -60,6 +60,7 @@ class Checkflow_Settings {
 			'event_retention_days' => 180,
 			'failed_email_limit'   => 200,
 			'template_catalogue_url' => '',
+			// phpcs:ignore PluginCheck.CodeAnalysis.AIProvider.DirectIntegration -- OpenAI is the documented default endpoint for an OpenAI-compatible API the merchant can change.
 			'ai_endpoint'          => 'https://api.openai.com/v1/chat/completions',
 			'ai_model'             => 'gpt-4o-mini',
 			'ai_api_key'           => '',

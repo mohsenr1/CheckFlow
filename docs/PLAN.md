@@ -4222,3 +4222,159 @@ pass. Switching a landing step assigned to the Checkout page to Checkout hides
 the warning at once, and switching back shows it. On a page with neither
 shortcode nor checkout form, the warning text changes between the two step
 types at once.
+
+## 124. Editor focus refreshes page status and warnings (0.10.161)
+
+The editor showed the Draft/Published badge, Publish page button and page render
+warning from the page list loaded when the screen opened. A merchant who
+published or edited a page in another tab, or in a builder window, saw the old
+badge and warning until a full reload.
+
+### What changed
+
+* `Checkflow_Admin::page_states()` (AJAX `checkflow_page_states`, nonce
+  `checkflow_page_states` and `manage_woocommerce`) takes a comma-separated
+  `page_ids` list, accepts up to 100 unique ids, and returns the page state
+  (`published`, `draft` or empty) and `Checkflow_Step::page_render_mode()` for
+  each. `page_state_rows()` builds the rows.
+* `admin.js` listens for window `focus` and document `visibilitychange`; a
+  debounced request updates the `data-builder-state` and `data-builder-render`
+  attributes on the selected page options, then calls `syncPageActions()` on
+  every step. Each step and variant page field then shows the fresh badge,
+  Publish button and render warning. The request is silent on failure.
+
+### Checked
+
+`php -l`, `node --check`, the POT generator and the full harness pass.
+
+## 125. Safe draft preview URLs (0.10.162)
+
+Draft preview links carried an unsigned `cf_preview=1` flag, and preview
+responses had no explicit cache or search engine guard. A shared or indexed
+preview URL could open preview for any manager, and a page cache could store
+the response.
+
+### What changed
+
+* `checkflow_preview_args()` returns `cf_preview` as a nonce for the signed-in
+  manager. `checkflow_is_previewing()` checks that nonce (with the existing
+  `manage_woocommerce` check), so a bare `?cf_preview=1` URL no longer turns
+  preview on. The editor’s Test saved journey link and variant Preview links
+  use the signed argument, and the session cookie still carries preview across
+  the funnel journey after the link is opened.
+* `Checkflow_Variants::preview_url()` adds WordPress `preview_id` and
+  `preview_nonce` arguments to a draft builder page preview link, so the link
+  is tied to the editor who can edit that page.
+* `checkflow_is_preview_response()` recognises Checkflow previews, WordPress
+  previews and any URL that carries a preview flag even when the visitor
+  cannot preview. `Checkflow_Router::preview_headers()` defines
+  `DONOTCACHEPAGE` and sends the no-cache headers and
+  `X-Robots-Tag: noindex, nofollow, noarchive` on those responses: on `init` so
+  cache plugins see the constant before deciding to store, and again on
+  `template_redirect` once the query knows whether this is a WordPress preview.
+  `Checkflow_Router::preview_robots()` adds the same no-index directives to the
+  robots meta tag.
+
+### Checked
+
+`php -l`, `node --check`, the POT generator and the full harness pass. Harness
+section 28 covers the unsigned-flag rejection, signed preview links, the
+preview response guard and the robots directives.
+
+## 126. Wireframe step and template icons (0.10.163)
+
+Steps and templates had no visual preview: step cards showed only a type pill
+and the template gallery was text only.
+
+### What changed
+
+* `Checkflow_Admin` now carries an inline SVG wireframe icon set (`wireframes()`)
+  drawn with `stroke="currentColor"`, no fill and a `64×48` viewBox, so each
+  icon is one colour and scales to any size. Icons cover cart, checkout,
+  thank-you, offer, upsell, downsell, cross-sell, order bump, login,
+  landing/form and custom pages; add-on step types fall back to the custom
+  page wireframe. A hidden sprite is printed once on the Funnels, Templates
+  and Funnel editor screens.
+* Funnel editor step cards show a white-background wireframe thumbnail for
+  the step type. Changing the step type swaps the `<use>` symbol at once via
+  the localized `stepIcons` map; new steps start with the custom icon.
+* The Funnels table Steps column shows a mini wireframe next to each step
+  title, and the Order bumps and Offers editor sections use the bump and
+  offer wireframes in their summary.
+* Each template card shows a wireframe strip of its steps in order. If a
+  template step has order bumps or offers in its settings, the strip also
+  shows bump and upsell/downsell/cross-sell tiles.
+* `assets/css/admin.css` styles the white-background tiles, the template
+  strip and the funnel-list step line; `assets/js/admin.js` syncs the step
+  thumbnail when the step type changes or a step is added.
+
+### Checked
+
+`php -l`, `node --check`, the POT generator and the full harness pass. The
+harness covers the icon keys, single-colour SVG output, the step icon map and
+the template strip; the Templates and editor screens were also checked on
+Local.
+
+## 127. Thinner portrait wireframes, step labels and Plugin Check cleanup (0.10.164)
+
+The first wireframe icons were 64×48 landscape sketches with a 2 px stroke and
+no visible step name on the template strip. Plugin Check also reported errors
+and warnings across the plugin and its bundled PDF library.
+
+### What changed
+
+* `Checkflow_Admin::wireframes()` now draws 80×104 portrait page wireframes
+  with a 1.5 px stroke and richer per-step detail (cart items with quantity
+  steppers, checkout fields and card block, order summary, offer timer,
+  upsell/downsell arrows, cross-sell pair, checked bump row, phone with lock
+  and OTP boxes, landing hero and form, builder blocks). Icons remain one
+  colour via `currentColor` and no fill.
+* Template thumbnail tiles show the step name above the icon in
+  `.checkflow-wireframe-tile__label`; the strip is no longer hidden from
+  screen readers, while each icon remains decorative. CSS sizes follow the
+  portrait ratio for step cards, funnel lists, section summaries, template
+  tiles and phone widths.
+* Plugin Check fixes: escaped the checkout fields email paragraph with
+  `wp_kses_post()`; uninstall drops tables through `$wpdb->prepare( 'DROP
+  TABLE IF EXISTS %i', … )`; privacy and custom-table queries document their
+  table names and placeholders in `phpcs` comments; added the missing
+  translator comments for placeholder strings; sanitized the `cf_refresh`
+  and `cf_debug` request flags; documented nonce-free read-only and
+  token-signed inputs; added `ABSPATH` guards and library-wide `phpcs`
+  exclusions to the bundled tFPDF files; the AI endpoint, bounded
+  `meta_query` and zip textdomain loader carry reasoned ignores.
+* `readme.txt` declares WordPress 7.2, fits within the short description and
+  changelog limits, and `.pcpignore` excludes development-only files (`tests/`,
+  `bin/`, `docs/`, `.freebuff/`, `.gitignore`, `AGENTS.md`, preview images)
+  when Plugin Check's custom exclusions are enabled.
+* On the Local test site, `wp-config.php` raises the memory limit to 1024M and
+  the `test84-plugin-check-guard.php` mu-plugin keeps Plugin Check's temporary
+  environment setup from changing the site title and tagline (which made
+  Elementor throw on the missing post during the Analyze request).
+
+### Checked
+
+`php -l`, `node --check`, the POT generator and the full harness pass. Plugin
+Check was rerun on the Local site with `.pcpignore` enabled.
+
+## 128. Template strip width for the taller wireframes (0.10.165)
+
+The Templates grid used `minmax(220px, 1fr)`, so at desktop widths it laid out
+five columns about 225 px wide. The wider 80×104 tile with its label above the
+icon did not fit three tiles in one row: three-step templates wrapped to 2 + 1
+and the four-tile upsell template wrapped to three rows, which stretched every
+card in the row and left large empty gaps above the buttons.
+
+### What changed
+
+* The Templates grid now carries `checkflow-template-grid`, which keeps the
+  existing `.checkflow-grid` layout for every other screen but raises the card
+  minimum to 250 px. At 1440 px this gives four cards about 284 px wide: a
+  three-tile strip sits on one row and the four-tile strip balances 2 + 2.
+  Phone width is still a single column.
+
+### Checked
+
+`php -l`, `node --check`, the POT generator and the full harness pass. The
+Templates and funnel editor screens were checked in the browser at 1440 px
+and 390 px.

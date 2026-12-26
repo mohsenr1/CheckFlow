@@ -9,6 +9,9 @@
 * License:  LGPL                                                               *
 *******************************************************************************/
 
+defined( 'ABSPATH' ) || exit;
+
+// phpcs:disable -- Bundled tFPDF library, kept close to upstream for updates.
 class tFPDF
 {
 const VERSION = '1.34';

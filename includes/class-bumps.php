@@ -224,7 +224,7 @@ class Checkflow_Bumps {
 	 * @return void
 	 */
 	public static function sync_from_post() {
-		$ids = isset( $_POST['checkflow_bumps'] ) ? (array) wp_unslash( $_POST['checkflow_bumps'] ) : array(); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$ids = isset( $_POST['checkflow_bumps'] ) ? (array) wp_unslash( $_POST['checkflow_bumps'] ) : array(); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each bump id is sanitized with sanitize_key() below.
 		self::sync( array_map( 'sanitize_key', $ids ) );
 	}
 

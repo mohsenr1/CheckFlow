@@ -12,6 +12,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+// phpcs:disable -- Test harness, not shipped with the plugin.
+
 $GLOBALS['cf_test_results'] = array();
 
 /**
@@ -375,6 +377,73 @@ cf_test_assert( 'the Templates screen renders search, category and source filter
 cf_test_assert( 'the Templates screen shows the matching catalogue template', false !== strpos( $templates_screen, 'Remote lead' ) && false !== strpos( $templates_screen, 'Use this template' ) );
 cf_test_assert( 'the Templates screen hides templates outside the filters', false === strpos( $templates_screen, 'Single-product checkout' ) );
 cf_test_assert( 'the Templates screen reports the filtered count', false !== strpos( $templates_screen, 'Showing 1 of' ) );
+
+// Wireframe thumbnails for steps and templates.
+$wireframes_method = new ReflectionMethod( 'Checkflow_Admin', 'wireframes' );
+$wireframes_method->setAccessible( true );
+$wireframe_symbols = $wireframes_method->invoke( null );
+$wireframe_keys    = array( 'cart', 'checkout', 'thankyou', 'offer', 'upsell', 'downsell', 'crosssell', 'bump', 'login', 'landing', 'custom' );
+$wireframe_missing = array_values( array_diff( $wireframe_keys, array_keys( $wireframe_symbols ) ) );
+cf_test_eq( 'the wireframe icon set covers every step and commerce piece', array(), $wireframe_missing );
+$wireframe_hex = array();
+foreach ( $wireframe_symbols as $wire_key => $wire_markup ) {
+	if ( preg_match( '/#[0-9a-f]{3,8}\b/i', $wire_markup ) ) {
+		$wireframe_hex[] = $wire_key;
+	}
+}
+cf_test_eq( 'each wireframe icon uses no hard-coded colour', array(), $wireframe_hex );
+$wire_key_method = new ReflectionMethod( 'Checkflow_Admin', 'wireframe_key' );
+$wire_key_method->setAccessible( true );
+cf_test_assert( 'step types and aliases map to their wireframe icons', 'cart' === $wire_key_method->invoke( null, 'cart' ) && 'thankyou' === $wire_key_method->invoke( null, 'thank-you' ) && 'bump' === $wire_key_method->invoke( null, 'order_bump' ) && 'crosssell' === $wire_key_method->invoke( null, 'cross-sell' ) );
+cf_test_assert( 'unknown add-on step types fall back to the custom page wireframe', 'custom' === $wire_key_method->invoke( null, 'addon-survey' ) );
+$wire_svg_method = new ReflectionMethod( 'Checkflow_Admin', 'wireframe_svg' );
+$wire_svg_method->setAccessible( true );
+$wire_cart_svg = $wire_svg_method->invoke( null, 'cart' );
+cf_test_assert( 'a wireframe icon is one-colour inline SVG that scales from a viewBox', false !== strpos( $wire_cart_svg, 'viewBox="0 0 80 104"' ) && false !== strpos( $wire_cart_svg, 'stroke="currentColor"' ) && false !== strpos( $wire_cart_svg, 'stroke-width="1.5"' ) && false !== strpos( $wire_cart_svg, 'fill="none"' ) && false !== strpos( $wire_cart_svg, '#checkflow-wire-cart' ) && false === strpos( $wire_cart_svg, 'style=' ) );
+$editor_icons_method = new ReflectionMethod( 'Checkflow_Admin', 'step_icon_map' );
+$editor_icons_method->setAccessible( true );
+$editor_icons = $editor_icons_method->invoke( null );
+cf_test_assert( 'every step type has an editor icon mapping', isset( $editor_icons['cart'], $editor_icons['checkout'], $editor_icons['thankyou'], $editor_icons['offer'], $editor_icons['login'], $editor_icons['custom'], $editor_icons['landing'] ) && 'custom' === $editor_icons['custom'] );
+$thumb_method = new ReflectionMethod( 'Checkflow_Admin', 'template_thumbnail' );
+$thumb_method->setAccessible( true );
+$thumb_html = $thumb_method->invoke(
+	null,
+	array(
+		'steps' => array(
+			array( 'type' => 'cart', 'settings' => array( 'bumps' => array( array( 'product_id' => 1 ) ) ) ),
+			array(
+				'type'     => 'checkout',
+				'settings' => array(
+					'offers' => array(
+						array( 'type' => 'upsell' ),
+						array( 'type' => 'down sell' ),
+						array( 'type' => 'cross-sell' ),
+					),
+				),
+			),
+			array( 'type' => 'thankyou', 'settings' => array() ),
+		),
+	)
+);
+cf_test_assert(
+	'a template thumbnail shows its steps plus order bump, upsell, downsell and cross-sell tiles',
+	false !== strpos( $thumb_html, 'class="checkflow-template-thumb"' )
+	&& false !== strpos( $thumb_html, 'class="checkflow-wireframe-tile__label">Cart<' )
+	&& false !== strpos( $thumb_html, '#checkflow-wire-cart' )
+	&& false !== strpos( $thumb_html, '#checkflow-wire-bump' )
+	&& false !== strpos( $thumb_html, '#checkflow-wire-checkout' )
+	&& false !== strpos( $thumb_html, '#checkflow-wire-upsell' )
+	&& false !== strpos( $thumb_html, '#checkflow-wire-downsell' )
+	&& false !== strpos( $thumb_html, '#checkflow-wire-crosssell' )
+	&& false !== strpos( $thumb_html, '#checkflow-wire-thankyou' )
+);
+cf_test_assert(
+	'the Templates screen renders the wireframe sprite and template thumbnails',
+	false !== strpos( $templates_screen, 'class="checkflow-wireframes"' )
+	&& false !== strpos( $templates_screen, 'id="checkflow-wire-cart"' )
+	&& false !== strpos( $templates_screen, 'class="checkflow-template-thumb"' )
+	&& false !== strpos( $templates_screen, '#checkflow-wire-landing' )
+);
 
 $remote_id = Checkflow_Portability::create_from_template( 'remote-lead' );
 $remote    = is_int( $remote_id ) ? Checkflow_Repository::get( $remote_id ) : null;
@@ -3811,6 +3880,73 @@ if ( $cf_render_bad_page && ! is_wp_error( $cf_render_bad_page ) && $cf_render_c
 		&& false === strpos( $cf_pages_detail, 'Harness checkout block page' ),
 		$cf_pages_detail
 	);
+	// The editor asks for fresh page states when its tab regains focus.
+	$cf_state_draft_id = wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'draft', 'post_title' => 'Harness focus refresh draft', 'post_content' => '[checkflow_step]' ) );
+	$cf_state_prev_user = get_current_user_id();
+	$cf_state_call      = function ( $page_ids, $nonce ) {
+		$previous_post   = $_POST;
+		$previous_req    = $_REQUEST;
+		$previous_method = isset( $_SERVER['REQUEST_METHOD'] ) ? $_SERVER['REQUEST_METHOD'] : 'GET';
+		$_SERVER['REQUEST_METHOD'] = 'POST';
+		$_POST = array(
+			'action'   => 'checkflow_page_states',
+			'nonce'    => $nonce,
+			'page_ids' => $page_ids,
+		);
+		$_REQUEST = $_POST;
+		add_filter( 'wp_doing_ajax', '__return_true' );
+		$throw_handler = function () {
+			return function ( $message = '', $title = '', $args = array() ) {
+				throw new Cf_Test_Die( is_wp_error( $message ) ? $message->get_error_message() : wp_strip_all_tags( (string) $message ) );
+			};
+		};
+		add_filter( 'wp_die_ajax_handler', $throw_handler );
+		add_filter( 'wp_die_handler', $throw_handler );
+		ob_start();
+		try {
+			Checkflow_Admin::page_states();
+		} catch ( Cf_Test_Die $die ) {
+			$die->getMessage();
+		}
+		$output = (string) ob_get_clean();
+		remove_filter( 'wp_doing_ajax', '__return_true' );
+		remove_filter( 'wp_die_ajax_handler', $throw_handler );
+		remove_filter( 'wp_die_handler', $throw_handler );
+		$_POST = $previous_post;
+		$_REQUEST = $previous_req;
+		$_SERVER['REQUEST_METHOD'] = $previous_method;
+		status_header( 200 );
+		return json_decode( $output, true );
+	};
+	wp_set_current_user( 1 );
+	$cf_state_nonce  = wp_create_nonce( 'checkflow_page_states' );
+	$cf_state_result = $cf_state_call( $cf_state_draft_id . ',' . $cf_render_checkout_page . ',' . $cf_render_bad_page . ',' . $cf_state_draft_id, $cf_state_nonce );
+	$cf_state_map    = array();
+	if ( is_array( $cf_state_result ) && ! empty( $cf_state_result['success'] ) && isset( $cf_state_result['data']['pages'] ) ) {
+		foreach ( $cf_state_result['data']['pages'] as $cf_state_row ) {
+			$cf_state_map[ (int) $cf_state_row['id'] ] = $cf_state_row;
+		}
+	}
+	cf_test_assert(
+		'the page state refresh returns status and render mode for each unique page',
+		3 === count( $cf_state_map )
+		&& isset( $cf_state_map[ $cf_state_draft_id ] ) && 'draft' === $cf_state_map[ $cf_state_draft_id ]['state'] && 'step' === $cf_state_map[ $cf_state_draft_id ]['render']
+		&& isset( $cf_state_map[ $cf_render_checkout_page ] ) && 'published' === $cf_state_map[ $cf_render_checkout_page ]['state'] && 'checkout' === $cf_state_map[ $cf_render_checkout_page ]['render']
+		&& isset( $cf_state_map[ $cf_render_bad_page ] ) && 'published' === $cf_state_map[ $cf_render_bad_page ]['state'] && 'none' === $cf_state_map[ $cf_render_bad_page ]['render'],
+		wp_json_encode( $cf_state_result )
+	);
+	$cf_state_bad_nonce = $cf_state_call( (string) $cf_state_draft_id, 'not-a-nonce' );
+	cf_test_assert( 'the page state refresh rejects a bad nonce', is_array( $cf_state_bad_nonce ) && empty( $cf_state_bad_nonce['success'] ) && false !== strpos( (string) $cf_state_bad_nonce['data']['message'], 'expired' ), wp_json_encode( $cf_state_bad_nonce ) );
+	wp_set_current_user( $cf_state_prev_user );
+	if ( 1 !== get_current_user_id() ) {
+		wp_set_current_user( 0 );
+		$cf_state_denied = $cf_state_call( (string) $cf_state_draft_id, $cf_state_nonce );
+		cf_test_assert( 'the page state refresh refuses a user without manage_woocommerce', is_array( $cf_state_denied ) && empty( $cf_state_denied['success'] ) && false !== strpos( (string) $cf_state_denied['data']['message'], 'not allowed' ), wp_json_encode( $cf_state_denied ) );
+		wp_set_current_user( $cf_state_prev_user );
+	}
+	if ( $cf_state_draft_id && ! is_wp_error( $cf_state_draft_id ) ) {
+		wp_delete_post( $cf_state_draft_id, true );
+	}
 	Checkflow_Repository::delete( $cf_render_funnel );
 	wp_delete_post( $cf_render_bad_page, true );
 	wp_delete_post( $cf_render_checkout_page, true );
@@ -4873,7 +5009,11 @@ $_GET['cf_preview'] = '1';
 $cf_reset_resolver();
 set_query_var( 'cf_funnel', $cf_draft_slug );
 Checkflow_Resolver::resolve();
-cf_test_assert( 'a draft funnel resolves for a previewing manager', Checkflow_Resolver::funnel() && (int) Checkflow_Resolver::funnel()->id === $cf_draft_id && Checkflow_Resolver::step() && 'start' === Checkflow_Resolver::step()->key );
+cf_test_assert( 'a bare cf_preview=1 does not let a manager preview a draft funnel', null === Checkflow_Resolver::funnel() && null === Checkflow_Resolver::step() );
+$_GET['cf_preview'] = wp_create_nonce( 'checkflow_preview' );
+$cf_reset_resolver();
+Checkflow_Resolver::resolve();
+cf_test_assert( 'a draft funnel resolves for a previewing manager with a signed link', Checkflow_Resolver::funnel() && (int) Checkflow_Resolver::funnel()->id === $cf_draft_id && Checkflow_Resolver::step() && 'start' === Checkflow_Resolver::step()->key );
 unset( $_GET['cf_preview'] );
 set_query_var( 'cf_funnel', '' );
 set_query_var( 'cf_step', '' );
@@ -5013,13 +5153,14 @@ if ( $cf_draft_step_page && ! is_wp_error( $cf_draft_step_page ) && $cf_draft_va
 	cf_test_assert(
 		'a draft variant page preview link opens the WordPress preview of that page',
 		$cf_draft_preview_url && false !== strpos( $cf_draft_preview_url, 'preview=true' )
-		&& false !== strpos( $cf_draft_preview_url, 'cf_preview=1' )
+		&& false !== strpos( $cf_draft_preview_url, 'cf_preview=' ) && false === strpos( $cf_draft_preview_url, 'cf_preview=1' )
+		&& false !== strpos( $cf_draft_preview_url, 'preview_nonce=' )
 		&& false !== strpos( $cf_draft_preview_url, 'cf_variant=' . $cf_draft_variant->id )
 		&& false !== strpos( $cf_draft_preview_url, (string) $cf_draft_variant_page )
 		&& false === strpos( $cf_draft_preview_url, '/checkflow/' ),
 		$cf_draft_preview_url
 	);
-	$_GET['cf_preview'] = '1';
+	$_GET['cf_preview'] = wp_create_nonce( 'checkflow_preview' );
 	$_GET['cf_variant'] = (string) $cf_draft_variant->id;
 	cf_test_assert( 'a draft variant page preview shows no fallback note', '' === Checkflow_Variants::preview_fallback_note( $cf_draft_step ) );
 	$GLOBALS['wp_query'] = $cf_draft_old_query;
@@ -5037,6 +5178,35 @@ if ( $cf_draft_step_page && ! is_wp_error( $cf_draft_step_page ) && $cf_draft_va
 } else {
 	cf_test_assert( 'pages could be created for the draft fallback test', false, 'wp_insert_post failed' );
 }
+
+// Preview responses never accept a bare preview flag, and caches and search
+// engines are told to leave them alone.
+wp_set_current_user( 1 );
+$cf_pv_saved_get    = $_GET;
+$cf_pv_saved_cookie = $_COOKIE;
+unset( $_GET['cf_variant'], $cf_pv_saved_cookie['checkflow_preview'] );
+$_GET    = array( 'cf_preview' => '1' );
+$_COOKIE = $cf_pv_saved_cookie;
+cf_test_assert( 'a bare preview flag does not turn preview on', ! checkflow_is_previewing() );
+$cf_pv_args = checkflow_preview_args();
+cf_test_assert( 'preview arguments carry a nonce for the current manager', isset( $cf_pv_args['cf_preview'] ) && wp_verify_nonce( $cf_pv_args['cf_preview'], 'checkflow_preview' ) );
+$_GET = array( 'cf_preview' => $cf_pv_args['cf_preview'], 'cf_funnel' => 'x', 'cf_step' => 'y' );
+cf_test_assert( 'a signed preview link turns preview on for a manager', checkflow_is_previewing() && checkflow_is_preview_request() && checkflow_is_preview_response() );
+$cf_pv_robots = apply_filters( 'wp_robots', array( 'max-image-preview' => 'large' ) );
+cf_test_assert( 'preview responses tell search engines not to index them', ! empty( $cf_pv_robots['noindex'] ) && ! empty( $cf_pv_robots['nofollow'] ) && ! empty( $cf_pv_robots['noarchive'] ) && ! isset( $cf_pv_robots['max-image-preview'] ) );
+$_GET = array( 'cf_preview' => '0' );
+cf_test_assert( 'turning preview off is not a preview response', ! checkflow_is_previewing() && ! checkflow_is_preview_response() );
+$_GET = array( 'cf_preview' => '1' );
+cf_test_assert( 'a preview URL is never a cacheable response', checkflow_is_preview_response() );
+$_GET = array();
+$cf_pv_robots_plain = apply_filters( 'wp_robots', array( 'max-image-preview' => 'large' ) );
+cf_test_assert( 'a normal response keeps its robots directives', ! isset( $cf_pv_robots_plain['noindex'] ) && isset( $cf_pv_robots_plain['max-image-preview'] ) );
+wp_set_current_user( 0 );
+$_GET = array( 'cf_preview' => $cf_pv_args['cf_preview'] );
+cf_test_assert( 'a signed preview link does not turn preview on for a visitor', ! checkflow_is_previewing() && checkflow_is_preview_response() );
+$_GET    = $cf_pv_saved_get;
+$_COOKIE = $cf_pv_saved_cookie;
+wp_set_current_user( 1 );
 
 // Native cart and checkout override lookup.
 $cf_ov_slug  = 'harness-res-ov-' . wp_rand( 10000, 99999 );
@@ -5375,7 +5545,7 @@ if ( $cf_r_page && ! is_wp_error( $cf_r_page ) ) {
 }
 
 wp_set_current_user( 1 );
-$_GET['cf_preview'] = '1';
+$_GET['cf_preview'] = wp_create_nonce( 'checkflow_preview' );
 $cf_r_set( $cf_r_a_slug, 'checkout' );
 $cf_r_preview = $cf_r_forward();
 cf_test_eq( 'a preview request does not forward the checkout step', $cf_r_preview['url'], '' );
@@ -5489,7 +5659,7 @@ if ( $cf_r_cart_page && ! is_wp_error( $cf_r_cart_page ) ) {
 // Preview guards: the button, the Store API checkout route and other routes.
 $cf_r_plain_button = '<button>Place order</button>';
 wp_set_current_user( 1 );
-$_GET['cf_preview'] = '1';
+$_GET['cf_preview'] = wp_create_nonce( 'checkflow_preview' );
 $cf_r_preview_button = Checkflow_Router::preview_order_button( $cf_r_plain_button );
 cf_test_assert( 'preview replaces the place order button with a disabled one', false !== strpos( $cf_r_preview_button, 'disabled' ) && false !== strpos( $cf_r_preview_button, 'Preview: no order is placed' ) );
 $cf_r_rest_post = new WP_REST_Request( 'POST', '/wc/store/v1/checkout' );
@@ -6808,7 +6978,7 @@ $cf_b_http = array();
 wp_set_current_user( 1 );
 $cf_b_set( $cf_b_slug, 'target' );
 $cf_b_handle_post( 'first@example.com' );
-$_GET = array( 'cf_preview' => '1' );
+$_GET = array( 'cf_preview' => wp_create_nonce( 'checkflow_preview' ) );
 $cf_b_preview = $cf_b_call_handle();
 $_GET = array();
 wp_set_current_user( 0 );
@@ -7261,7 +7431,7 @@ cf_test_assert(
 cf_test_assert( 'hide_default does not hide an add-on step and it shows no secure-checkout footer', false !== strpos( $cf_st_html, '<p class="cf-p19">bonus:control</p>' ) && false === Checkflow_Steps::shows_secure_footer( $cf_st_funnel, $cf_st_bonus ) );
 
 wp_set_current_user( 1 );
-$_GET = array( 'cf_preview' => '1', 'cf_variant' => (string) $cf_st_alt->id );
+$_GET = array( 'cf_preview' => wp_create_nonce( 'checkflow_preview' ), 'cf_variant' => (string) $cf_st_alt->id );
 $cf_st_bonus_alt = clone $cf_st_bonus;
 $cf_st_alt_variant = Checkflow_Variants::for_step( $cf_st_bonus_alt );
 $cf_st_html_alt = Checkflow_Steps::render( $cf_st_funnel, $cf_st_bonus_alt );
@@ -7521,7 +7691,7 @@ cf_test_assert( 'when every variant is closed the step returns no variant and st
 
 wp_set_current_user( 1 );
 $cf_v_reset( array(), array() );
-$_GET = array( 'cf_preview' => '1', 'cf_variant' => (string) $cf_v_pick_alt->id );
+$_GET = array( 'cf_preview' => wp_create_nonce( 'checkflow_preview' ), 'cf_variant' => (string) $cf_v_pick_alt->id );
 $cf_v_preview_alt = Checkflow_Variants::for_step( clone $cf_v_pick_step );
 $cf_v_preview_assign = Checkflow_Variants::assignments();
 cf_test_assert( 'a preview variant ignores its schedule and does not store an assignment', $cf_v_preview_alt && (int) $cf_v_preview_alt->id === (int) $cf_v_pick_alt->id && ! isset( $cf_v_preview_assign[ $cf_v_pick_step->id ] ), wp_json_encode( $cf_v_preview_alt ) );

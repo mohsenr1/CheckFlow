@@ -11,6 +11,8 @@
  * @package Checkflow
  */
 
+// phpcs:disable -- CLI translation template builder, not shipped with the plugin.
+
 $root = dirname( __DIR__ );
 $version = '0.5.0';
 

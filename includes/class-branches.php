@@ -155,10 +155,10 @@ class Checkflow_Branches {
 		}
 
 		$from_raw = null;
-		if ( isset( $_POST['cf_from'] ) && is_scalar( $_POST['cf_from'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
-			$from_raw = wp_unslash( $_POST['cf_from'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
-		} elseif ( isset( $_GET['cf_from'] ) && is_scalar( $_GET['cf_from'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-			$from_raw = wp_unslash( $_GET['cf_from'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( isset( $_POST['cf_from'] ) && is_scalar( $_POST['cf_from'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized with sanitize_key() below.
+			$from_raw = wp_unslash( $_POST['cf_from'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized with sanitize_key() below.
+		} elseif ( isset( $_GET['cf_from'] ) && is_scalar( $_GET['cf_from'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized with sanitize_key() below.
+			$from_raw = wp_unslash( $_GET['cf_from'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized with sanitize_key() below.
 		}
 		$from = null !== $from_raw ? sanitize_key( (string) $from_raw ) : '';
 		if ( '' === $from ) {

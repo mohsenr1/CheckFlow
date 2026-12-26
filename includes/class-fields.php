@@ -698,7 +698,7 @@ class Checkflow_Fields {
 		foreach ( $rows as $row ) {
 			$parts[] = '<strong>' . esc_html( $row['label'] ) . ':</strong> ' . esc_html( $row['display'] );
 		}
-		echo implode( '<br>', $parts ) . '</p>';
+		echo wp_kses_post( implode( '<br>', $parts ) ) . '</p>';
 	}
 
 	/**

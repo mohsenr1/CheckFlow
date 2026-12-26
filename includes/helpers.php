@@ -82,7 +82,7 @@ function checkflow_sid() {
 		return $sid;
 	}
 	if ( ! empty( $_COOKIE['checkflow_sid'] ) ) {
-		$candidate = preg_replace( '/[^a-f0-9]/', '', strtolower( (string) $_COOKIE['checkflow_sid'] ) );
+		$candidate = preg_replace( '/[^a-f0-9]/', '', strtolower( (string) $_COOKIE['checkflow_sid'] ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Only hex characters are kept.
 		if ( 32 === strlen( $candidate ) ) {
 			$sid = $candidate;
 			return $sid;
@@ -115,8 +115,8 @@ function checkflow_set_cookie( $name, $value, $days = 30 ) {
 }
 
 /**
- * Whether a manager has preview on: from the ?cf_preview=1 link, or from
- * the session cookie that remembers it. This is any page the manager
+ * Whether a manager has preview on: from a signed ?cf_preview=<nonce> link,
+ * or from the session cookie that remembers it. This is any page the manager
  * posts an order or a payment from.
  *
  * @return bool
@@ -126,9 +126,49 @@ function checkflow_is_previewing() {
 		return false;
 	}
 	if ( isset( $_GET['cf_preview'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		return is_scalar( $_GET['cf_preview'] ) && '1' === (string) $_GET['cf_preview']; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( ! is_scalar( $_GET['cf_preview'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized on the next line.
+			return false;
+		}
+		$nonce = sanitize_text_field( wp_unslash( (string) $_GET['cf_preview'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		return '' !== $nonce && (bool) wp_verify_nonce( $nonce, 'checkflow_preview' );
 	}
-	return isset( $_COOKIE['checkflow_preview'] ) && '1' === (string) $_COOKIE['checkflow_preview'];
+	return isset( $_COOKIE['checkflow_preview'] ) && '1' === (string) $_COOKIE['checkflow_preview']; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Read-only flag compared with 1.
+}
+
+/**
+ * Query arguments that turn a manager's preview on.
+ *
+ * The value is a nonce tied to the signed-in manager, so a bare
+ * ?cf_preview=1 URL cannot open a draft funnel or a draft builder page.
+ *
+ * @return array<string,string>
+ */
+function checkflow_preview_args() {
+	return array( 'cf_preview' => wp_create_nonce( 'checkflow_preview' ) );
+}
+
+/**
+ * Whether this request is a preview response: a Checkflow preview, a
+ * WordPress preview, or a URL that carries a preview flag even when the
+ * visitor cannot preview. Page caches and search engines must leave these
+ * responses alone.
+ *
+ * @return bool
+ */
+function checkflow_is_preview_response() {
+	if ( checkflow_is_preview_request() ) {
+		return true;
+	}
+	if ( isset( $_GET['cf_preview'] ) && is_scalar( $_GET['cf_preview'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Unslashed and only checked against an empty value below.
+		$value = (string) wp_unslash( $_GET['cf_preview'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Unslashed and only checked against an empty value.
+		if ( '' !== $value && '0' !== $value ) {
+			return true;
+		}
+	}
+	if ( isset( $_GET['preview'] ) && is_scalar( $_GET['preview'] ) && '' !== (string) wp_unslash( $_GET['preview'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Only checked for a non-empty value.
+		return true;
+	}
+	return function_exists( 'is_preview' ) && is_preview();
 }
 
 /**
@@ -378,7 +418,7 @@ function checkflow_convert_amount( $amount, $context = 'offer' ) {
 	}
 
 	if ( has_filter( 'wcml_raw_price_amount' ) ) {
-		$converted = apply_filters( 'wcml_raw_price_amount', $amount, $current );
+		$converted = apply_filters( 'wcml_raw_price_amount', $amount, $current ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WCML hook.
 		if ( is_numeric( $converted ) && (float) $converted > 0 ) {
 			return (float) $converted;
 		}

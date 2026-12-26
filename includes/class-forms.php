@@ -653,9 +653,9 @@ class Checkflow_Forms {
 	protected static function request_value( $key ) {
 		$raw = null;
 		if ( isset( $_POST[ $key ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
-			$raw = $_POST[ $key ]; // phpcs:ignore WordPress.Security.NonceVerification.Missing
+			$raw = $_POST[ $key ]; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Sanitized with sanitize_text_field( wp_unslash() ) below.
 		} elseif ( isset( $_GET[ $key ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-			$raw = $_GET[ $key ]; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			$raw = $_GET[ $key ]; // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Sanitized with sanitize_text_field( wp_unslash() ) below.
 		}
 		if ( null === $raw ) {
 			return '';

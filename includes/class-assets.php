@@ -84,7 +84,7 @@ class Checkflow_Assets {
 				'stepType'   => $step->type,
 				'isCheckout' => 'checkout' === $step->type,
 				'express'    => $express ? 'yes' : 'no',
-				'debug'      => (bool) ( is_user_logged_in() && current_user_can( 'manage_woocommerce' ) && isset( $_GET['cf_debug'] ) && '1' === (string) $_GET['cf_debug'] ), // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+				'debug'      => (bool) ( is_user_logged_in() && current_user_can( 'manage_woocommerce' ) && isset( $_GET['cf_debug'] ) && '1' === sanitize_text_field( wp_unslash( $_GET['cf_debug'] ) ) ), // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 				'fields'     => Checkflow_Fields::js_config(),
 				'fieldMap'   => Checkflow_Fields::field_map(),
 				'date'       => Checkflow_Calendar::js_config(),
