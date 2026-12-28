@@ -60,7 +60,7 @@ class Checkflow_Events {
 	 * Record an event.
 	 *
 	 * @param string $event Event name.
-	 * @param array  $args  funnel_id, step_id, variant_id, session_id, value, currency, order_id, ref, source.
+	 * @param array  $args  funnel_id, step_id, variant_id, session_id, value, currency, order_id, ref, source, internal.
 	 * @return void
 	 */
 	public static function record( $event, $args = array() ) {
@@ -82,6 +82,9 @@ class Checkflow_Events {
 		if ( ! $has_variant && function_exists( 'WC' ) && WC()->session ) {
 			$variant_id = (int) WC()->session->get( 'checkflow_variant_id', 0 );
 		}
+		// Internal traffic is also flagged at write time so reports and
+		// auto-stop can exclude it even when an event has to be stored.
+		$internal = array_key_exists( 'internal', $args ) ? (int) $args['internal'] : ( function_exists( 'checkflow_is_internal_traffic' ) && checkflow_is_internal_traffic() ? 1 : 0 );
 
 		$wpdb->insert(
 			Checkflow_Schema::table( 'events' ),
@@ -96,14 +99,109 @@ class Checkflow_Events {
 				'order_id'   => isset( $args['order_id'] ) ? (int) $args['order_id'] : 0,
 				'ref'        => isset( $args['ref'] ) ? substr( sanitize_text_field( $args['ref'] ), 0, 190 ) : '',
 				'source'     => Checkflow_Attribution::clean( isset( $args['source'] ) ? $args['source'] : Checkflow_Attribution::source() ),
+				'internal'   => $internal ? 1 : 0,
 				// Stored in UTC: every reporting window and the retention sweep
 				// compare against gmdate(), so mixing in site-local time silently
 				// shifted the numbers by the store's timezone offset.
 				'created_at' => gmdate( 'Y-m-d H:i:s' ),
 			),
-			array( '%d', '%d', '%d', '%s', '%s', '%f', '%s', '%d', '%s', '%s', '%s' )
+			array( '%d', '%d', '%d', '%s', '%s', '%f', '%s', '%d', '%s', '%s', '%d', '%s' )
 		);
 
+	}
+
+	/**
+	 * Session ids whose visitor row belongs to a store manager.
+	 *
+	 * Admin and preview traffic recorded before the internal flag existed can
+	 * still be recognised through the visitor table.
+	 *
+	 * @return string[]
+	 */
+	public static function manager_session_ids() {
+		global $wpdb;
+		$visitors = Checkflow_Schema::table( 'visitors' );
+		$user_ids = $wpdb->get_col( "SELECT DISTINCT user_id FROM {$visitors} WHERE user_id > 0" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$managers = array();
+		foreach ( (array) $user_ids as $user_id ) {
+			$user_id = (int) $user_id;
+			if ( $user_id && ( user_can( $user_id, 'manage_woocommerce' ) || user_can( $user_id, 'manage_options' ) ) ) {
+				$managers[] = $user_id;
+			}
+		}
+		if ( ! $managers ) {
+			return array();
+		}
+		$placeholders = implode( ',', array_fill( 0, count( $managers ), '%d' ) );
+		$sessions     = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT session_id FROM {$visitors} WHERE user_id IN ({$placeholders})", $managers ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$sessions     = array_values( array_filter( array_map( 'strval', (array) $sessions ), 'strlen' ) );
+
+		/**
+		 * Filter session ids treated as internal/test traffic in every report.
+		 *
+		 * A store can add sessions it knows are test traffic, such as old bot
+		 * sessions that have no stored user agent.
+		 *
+		 * @param string[] $sessions Internal session ids.
+		 */
+		$sessions = apply_filters( 'checkflow_internal_session_ids', $sessions );
+		return is_array( $sessions ) ? array_values( array_filter( array_map( 'strval', $sessions ), 'strlen' ) ) : array();
+	}
+
+	/**
+	 * Mark old admin, preview and test-order events as internal.
+	 *
+	 * @param int $funnel_id Funnel id, 0 for every funnel.
+	 * @return int Rows marked.
+	 */
+	public static function ignore_legacy_test_events( $funnel_id = 0 ) {
+		global $wpdb;
+		$table    = Checkflow_Schema::table( 'events' );
+		$marked   = 0;
+		$sessions = self::manager_session_ids();
+		if ( $sessions ) {
+			$placeholders = implode( ',', array_fill( 0, count( $sessions ), '%s' ) );
+			$sql          = "UPDATE {$table} SET internal = 1 WHERE internal = 0 AND session_id IN ({$placeholders})";
+			$params       = $sessions;
+			if ( $funnel_id ) {
+				$sql     .= ' AND funnel_id = %d';
+				$params[] = (int) $funnel_id;
+			}
+			$marked += (int) $wpdb->query( $wpdb->prepare( $sql, $params ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		}
+		$order_sql = "SELECT DISTINCT order_id FROM {$table} WHERE event IN ('order_created','variant_order') AND order_id > 0 AND internal = 0"; // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$params    = array();
+		if ( $funnel_id ) {
+			$order_sql .= ' AND funnel_id = %d';
+			$params[]   = (int) $funnel_id;
+		}
+		$order_ids = $wpdb->get_col( $params ? $wpdb->prepare( $order_sql, $params ) : $order_sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		foreach ( (array) $order_ids as $order_id ) {
+			$order = function_exists( 'wc_get_order' ) ? wc_get_order( (int) $order_id ) : null;
+			if ( ! $order ) {
+				continue;
+			}
+			$customer_id = (int) $order->get_customer_id();
+			if ( $customer_id && ( user_can( $customer_id, 'manage_woocommerce' ) || user_can( $customer_id, 'manage_options' ) ) ) {
+				$marked += (int) $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET internal = 1 WHERE internal = 0 AND order_id = %d", (int) $order_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			}
+		}
+		return $marked;
+	}
+
+	/**
+	 * Delete events already marked as internal test rows.
+	 *
+	 * @param int $funnel_id Funnel id, 0 for every funnel.
+	 * @return int Rows deleted.
+	 */
+	public static function delete_internal_events( $funnel_id = 0 ) {
+		global $wpdb;
+		$table = Checkflow_Schema::table( 'events' );
+		if ( $funnel_id ) {
+			return (int) $wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE internal = 1 AND funnel_id = %d", (int) $funnel_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		}
+		return (int) $wpdb->query( "DELETE FROM {$table} WHERE internal = 1" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 	}
 
 	/**

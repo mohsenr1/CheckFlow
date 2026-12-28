@@ -129,6 +129,7 @@ class Checkflow_Schema {
 				order_id bigint(20) unsigned NOT NULL DEFAULT 0,
 				ref varchar(190) NOT NULL DEFAULT '',
 				source varchar(190) NOT NULL DEFAULT '',
+				internal tinyint(1) unsigned NOT NULL DEFAULT 0,
 				created_at datetime NOT NULL DEFAULT '0000-00-00 00:00:00',
 				PRIMARY KEY  (id),
 				KEY funnel_step (funnel_id,step_id),
@@ -136,6 +137,7 @@ class Checkflow_Schema {
 				KEY event (event),
 				KEY created_at (created_at),
 				KEY funnel_created (funnel_id,created_at),
+				KEY funnel_internal (funnel_id,internal,created_at),
 				KEY order_id (order_id),
 				KEY source (source)
 			) {$charset};"
@@ -182,6 +184,7 @@ class Checkflow_Schema {
 
 		self::migrate_events_to_utc();
 		self::backfill_event_currency();
+		self::backfill_internal_test_events();
 
 		// Rows written before the resume token column existed need one, or
 		// their reminder links cannot be authorised.
@@ -233,6 +236,21 @@ class Checkflow_Schema {
 	}
 
 	/**
+	 * Mark old admin and preview events as internal once.
+	 *
+	 * @return void
+	 */
+	public static function backfill_internal_test_events() {
+		if ( '1' === (string) get_option( 'checkflow_events_internal_backfilled' ) ) {
+			return;
+		}
+		if ( class_exists( 'Checkflow_Events' ) ) {
+			Checkflow_Events::ignore_legacy_test_events( 0 );
+		}
+		update_option( 'checkflow_events_internal_backfilled', '1', false );
+	}
+
+	/**
 	 * Run on activation.
 	 *
 	 * @return void
@@ -279,6 +297,7 @@ class Checkflow_Schema {
 			return;
 		}
 		self::backfill_event_currency();
+		self::backfill_internal_test_events();
 	}
 
 	/**

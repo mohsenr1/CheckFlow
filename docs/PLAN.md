@@ -4568,3 +4568,82 @@ with WooCommerce Multilingual active. Order events written before schema
 saving and rejection, manual and WooCommerce Multilingual conversion in both
 directions, manual priority over plugin rates, and currency backfill for both
 order event types. Flow text, layout, link and touch checks pass.
+
+## 134. Internal traffic excluded at report time and test-row maintenance (0.10.169)
+
+Excluding internal traffic only at write time left every view, order and
+offer event stored from an administrator, preview or crawler in the reports.
+Those rows still shaped totals, per-step and per-variant conversion and
+auto-stop decisions, and there was no way to see or remove them.
+
+### What changed
+
+* Schema 1.5.0 adds `internal tinyint(1) NOT NULL DEFAULT 0` and the
+  `funnel_internal (funnel_id,internal,created_at)` index to
+  `checkflow_events`. `checkflow_is_internal_traffic()` is the single check
+  for preview, manager (`manage_woocommerce` or `manage_options`) and bot
+  traffic; `Checkflow_Steps::track_view()` still drops those views at write
+  time, and `Checkflow_Events::record()` stores every other internal event
+  with `internal = 1` (an explicit `internal` argument wins).
+* Every report query (`totals()`, `steps()`, `sources()`, `variants()`,
+  `first_event_at()`) adds `internal = 0` and leaves out sessions whose
+  visitor row belongs to a manager user, so old admin and preview rows stored
+  before the flag existed are excluded too. `first_event_at()` feeds auto-stop
+  runtime, so auto-stop uses only visible traffic. The
+  `checkflow_internal_session_ids` filter lets a store add session ids it
+  knows are test traffic (for example old bot sessions, whose user agent was
+  never stored).
+* `totals()` returns `excluded` (the count of excluded events in the window)
+  and the Statistics screen prints “Excluded: N internal/test events …” under
+  the KPIs when it is not zero. The REST statistics response carries the same
+  `excluded` value.
+* Statistics → Maintenance has **Ignore old test rows**, which calls
+  `Checkflow_Events::ignore_legacy_test_events()` to flag manager-session
+  events and orders placed by manager customers, and **Delete excluded test
+  rows**, which calls `Checkflow_Events::delete_internal_events()` to remove
+  all flagged rows for the selected funnel. The first action runs once on
+  upgrade through `Checkflow_Schema::backfill_internal_test_events()`.
+
+### Checked
+
+`php -l`, the POT generator and the full harness pass on
+`http://test-84.local`: 1448 checks passed, including internal flagging for
+manager, preview and bot requests, legacy manager-session exclusion before
+flagging, filtered totals, variant views and auto-stop, the visible excluded
+count, both maintenance actions, and the Statistics screen markup. Flow text,
+layout, link and touch checks pass.
+
+## 135. Route-based drop-off with per-variant figures (0.10.170)
+
+Drop-off compared each step with the step before it in funnel list order. A
+step bypassed by `next_step`, an explicit `end-here`, a branch target or a
+conditional step that the runtime skips added views and losses that never
+existed, and a variant row could not show how many of its own sessions
+stopped.
+
+### What changed
+
+* `Checkflow_Funnel::route_next_steps()` returns the steps a shopper can
+  reach next from a step on the real route: the configured next step or list
+  fallback, any conditional steps the runtime may skip past, and every branch
+  redirect target from the step, including variant overrides. An `end-here`
+  route has no natural next step but keeps its branch targets.
+* `Checkflow_Stats::steps()` stores `next_steps` (the target step ids) on each
+  step row and replaces the list-order loop with `step_dropoff()`. For each
+  step with a route and views, drop-off is the distinct viewing sessions that
+  did not view any step in `next_steps` within the window; the rate is that
+  loss over the step's own views and is capped at 100. End steps keep zero.
+* The same query groups those lost sessions by `variant_id`, so every variant
+  row in `steps()` and the REST response carries its own `dropoff` and
+  `dropoff_rate`. The Statistics screen shows the step drop-off on any step
+  with a route and views (not only from the second list position), adds a
+  **Drop-off** column per variant, and explains the measure in the legend.
+  `next_steps` and the new fields pass through the REST statistics response.
+
+### Checked
+
+`php -l`, the POT generator and the full harness pass on
+`http://test-84.local`: 1455 checks passed, including branch and bypassed
+steps on the route, conditional steps, `end-here`, per-variant drop-off, a
+variant-less step, and the Statistics screen column and header. Flow text,
+layout, link and touch checks pass.

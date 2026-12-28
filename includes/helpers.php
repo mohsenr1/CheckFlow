@@ -189,6 +189,24 @@ function checkflow_is_preview_request() {
 }
 
 /**
+ * Whether this request is internal traffic: preview, store manager or bot.
+ *
+ * Internal traffic is kept out of A/B views at write time and any event it
+ * does record is flagged so reports and auto-stop can leave it out.
+ *
+ * @return bool
+ */
+function checkflow_is_internal_traffic() {
+	if ( checkflow_is_previewing() || checkflow_is_preview_request() || checkflow_is_preview_response() ) {
+		return true;
+	}
+	if ( is_user_logged_in() && ( current_user_can( 'manage_woocommerce' ) || current_user_can( 'manage_options' ) ) ) {
+		return true;
+	}
+	return function_exists( 'checkflow_is_bot' ) && checkflow_is_bot();
+}
+
+/**
  * Whether the current request comes from a crawler or other automated
  * client that should not count as a shopper.
  *

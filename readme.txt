@@ -3,7 +3,7 @@ Contributors: virtualwave
 Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.2
-Stable tag: 0.10.168
+Stable tag: 0.10.170
 Requires PHP: 7.4
 License: GPLv2 or later
 
@@ -73,6 +73,13 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.170 =
+* Fix: step drop-off now follows the real route instead of list order, so branches, skipped or conditional steps and “End of journey here” no longer distort it. Per-variant drop-off is shown in each step’s variant table.
+
+= 0.10.169 =
+* Fix: internal traffic is excluded at report time as well as at write time. Events from manager accounts, previews and bots are flagged and left out of totals, step conversion, variant rates and auto-stop, including old admin and preview rows stored before the flag existed.
+* Add: the Statistics screen shows the excluded event count and Maintenance has Ignore old test rows and Delete excluded test rows actions.
 
 = 0.10.168 =
 * Fix: multi-currency revenue reports store each order’s currency, convert order totals into the store base currency with WooCommerce Multilingual, Aelia or manual exchange rates (Settings → Currency conversion), and group unconverted currencies instead of adding different currencies together. Old order events get their currency backfilled from their WooCommerce orders on upgrade and in Repair revenue; fixed offer and bump prices use the manual rates.

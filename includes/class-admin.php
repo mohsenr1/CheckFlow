@@ -39,6 +39,8 @@ class Checkflow_Admin {
 		add_action( 'admin_post_checkflow_resend_failed_email', array( __CLASS__, 'resend_failed_email' ) );
 		add_action( 'admin_post_checkflow_settle_charges', array( __CLASS__, 'settle_charges' ) );
 		add_action( 'admin_post_checkflow_repair_revenue', array( __CLASS__, 'repair_revenue' ) );
+		add_action( 'admin_post_checkflow_ignore_test_events', array( __CLASS__, 'ignore_test_events' ) );
+		add_action( 'admin_post_checkflow_delete_test_events', array( __CLASS__, 'delete_test_events' ) );
 		add_action( 'admin_post_checkflow_export_funnel', array( __CLASS__, 'export_funnel' ) );
 		add_action( 'admin_post_checkflow_import_funnel', array( __CLASS__, 'import_funnel' ) );
 		add_action( 'wp_ajax_checkflow_test_rule', array( __CLASS__, 'test_rule' ) );
@@ -3980,6 +3982,20 @@ class Checkflow_Admin {
 					<button class="button" onclick="return confirm('<?php echo esc_js( __( 'Re-sync recorded revenue and currency for every tracked order? This can take a moment on a large store.', 'checkflow' ) ); ?>');"><span class="dashicons dashicons-update" aria-hidden="true"></span> <?php esc_html_e( 'Repair revenue', 'checkflow' ); ?></button>
 					<span class="description"><?php esc_html_e( 'Re-syncs recorded revenue with refunds, cancellations and current order totals for every tracked order. Use it only when the numbers below look wrong.', 'checkflow' ); ?></span>
 				</form>
+				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="checkflow-maintenance__form">
+					<?php wp_nonce_field( 'checkflow_ignore_test_events' ); ?>
+					<input type="hidden" name="action" value="checkflow_ignore_test_events">
+					<input type="hidden" name="funnel_id" value="<?php echo esc_attr( (string) $funnel_id ); ?>">
+					<button class="button" onclick="return confirm('<?php echo esc_js( __( 'Mark old manager and preview events in this funnel as excluded? They stay in the database but stop counting in reports.', 'checkflow' ) ); ?>');"><span class="dashicons dashicons-hidden" aria-hidden="true"></span> <?php esc_html_e( 'Ignore old test rows', 'checkflow' ); ?></button>
+					<span class="description"><?php esc_html_e( 'Marks events from manager accounts and preview sessions in this funnel as excluded, including rows stored before internal traffic was flagged.', 'checkflow' ); ?></span>
+				</form>
+				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="checkflow-maintenance__form">
+					<?php wp_nonce_field( 'checkflow_delete_test_events' ); ?>
+					<input type="hidden" name="action" value="checkflow_delete_test_events">
+					<input type="hidden" name="funnel_id" value="<?php echo esc_attr( (string) $funnel_id ); ?>">
+					<button class="button" onclick="return confirm('<?php echo esc_js( __( 'Permanently delete every excluded test event in this funnel? This cannot be undone.', 'checkflow' ) ); ?>');"><span class="dashicons dashicons-trash" aria-hidden="true"></span> <?php esc_html_e( 'Delete excluded test rows', 'checkflow' ); ?></button>
+					<span class="description"><?php esc_html_e( 'Removes events already marked as excluded in this funnel. Normal shopper events are kept.', 'checkflow' ); ?></span>
+				</form>
 			</details>
 
 			<?php if ( ! $funnel ) : ?>
@@ -4004,6 +4020,19 @@ class Checkflow_Admin {
 					<div class="checkflow-kpi"><span class="dashicons dashicons-money-alt" aria-hidden="true"></span><strong><?php echo wp_kses_post( checkflow_price( $totals['revenue'], checkflow_base_currency() ) ); ?></strong><small><?php esc_html_e( 'Revenue', 'checkflow' ); ?></small><?php if ( '' !== $revenue_note ) : ?><small class="description"><?php echo esc_html( $revenue_note ); ?></small><?php endif; ?></div>
 					<div class="checkflow-kpi"><span class="dashicons dashicons-plus-alt" aria-hidden="true"></span><strong><?php echo esc_html( number_format_i18n( $totals['offers'] ) ); ?></strong><small><?php esc_html_e( 'Offers accepted', 'checkflow' ); ?></small></div>
 				</div>
+				<?php if ( ! empty( $totals['excluded'] ) ) : ?>
+					<p class="description checkflow-excluded">
+						<?php
+						echo esc_html(
+							sprintf(
+								/* translators: %s number of internal or test events left out of the report */
+								_n( 'Excluded: %s internal/test event is not counted in these numbers.', 'Excluded: %s internal/test events are not counted in these numbers.', (int) $totals['excluded'], 'checkflow' ),
+								number_format_i18n( (int) $totals['excluded'] )
+							)
+						);
+						?>
+					</p>
+				<?php endif; ?>
 
 				<?php if ( ! $has_events ) : ?>
 					<div class="checkflow-empty">
@@ -4022,6 +4051,9 @@ class Checkflow_Admin {
 
 				<?php if ( $has_events && $has_ab ) : ?>
 					<p class="description checkflow-legend"><?php esc_html_e( 'Confidence is how sure the numbers are that a variant really differs from the control; chance to be best is how likely it is to win the test. Neither reads meaningfully below about 100 views per variant, so compare CVR and uplift first.', 'checkflow' ); ?></p>
+				<?php endif; ?>
+				<?php if ( $has_events ) : ?>
+					<p class="description checkflow-legend"><?php esc_html_e( 'Drop-off follows each step’s real route, including branches, skipped steps and “End of journey here”. It counts sessions that viewed the step but did not view any next step on that route.', 'checkflow' ); ?></p>
 				<?php endif; ?>
 
 				<?php if ( $has_events ) : ?>
@@ -4096,8 +4128,8 @@ class Checkflow_Admin {
 							<span class="checkflow-stat"><?php echo esc_html( number_format_i18n( $row['views'] ) ); ?> <?php esc_html_e( 'views', 'checkflow' ); ?></span>
 							<span class="checkflow-stat"><?php echo esc_html( number_format_i18n( $row['orders'] ) ); ?> <?php esc_html_e( 'orders', 'checkflow' ); ?></span>
 							<span class="checkflow-stat"><?php echo esc_html( number_format_i18n( isset( $row['conversion'] ) ? (float) $row['conversion'] : 0, 2 ) ); ?>% <?php esc_html_e( 'conversion', 'checkflow' ); ?></span>
-							<?php if ( $step_position > 1 && isset( $row['dropoff'] ) ) : ?>
-								<span class="checkflow-stat"><?php echo esc_html( sprintf( /* translators: 1: sessions lost, 2: percentage of the previous step's views. */ __( '%1$s drop-off (%2$s%%)', 'checkflow' ), number_format_i18n( $row['dropoff'] ), number_format_i18n( (float) $row['dropoff_rate'], 1 ) ) ); ?></span>
+							<?php if ( ! empty( $row['next_steps'] ) && (int) $row['views'] > 0 && isset( $row['dropoff'] ) ) : ?>
+								<span class="checkflow-stat" title="<?php echo esc_attr__( 'Sessions that viewed this step and did not view any next step on its real route, including branch and skipped-step destinations.', 'checkflow' ); ?>"><?php echo esc_html( sprintf( /* translators: 1: sessions lost after this step, 2: percentage of this step's views. */ __( '%1$s drop-off (%2$s%%)', 'checkflow' ), number_format_i18n( $row['dropoff'] ), number_format_i18n( (float) $row['dropoff_rate'], 1 ) ) ); ?></span>
 							<?php endif; ?>
 							<span class="checkflow-stat"><?php echo wp_kses_post( checkflow_price( $row['revenue'], checkflow_base_currency() ) ); ?></span>
 							<?php if ( '' !== $step_revenue_note ) : ?>
@@ -4111,6 +4143,7 @@ class Checkflow_Admin {
 									<th><?php esc_html_e( 'Variant', 'checkflow' ); ?></th>
 									<th><?php esc_html_e( 'Traffic', 'checkflow' ); ?></th>
 									<th><?php esc_html_e( 'Views', 'checkflow' ); ?></th>
+									<th><?php esc_html_e( 'Drop-off', 'checkflow' ); ?></th>
 									<th><?php esc_html_e( 'Orders', 'checkflow' ); ?></th>
 									<th><?php esc_html_e( 'CVR', 'checkflow' ); ?></th>
 									<th><?php esc_html_e( 'Uplift', 'checkflow' ); ?></th>
@@ -4142,6 +4175,17 @@ class Checkflow_Admin {
 										<?php echo esc_html( (string) $variant->weight ); ?>%
 									</td>
 									<td><?php echo esc_html( number_format_i18n( $views ) ); ?></td>
+									<td>
+										<?php
+										if ( empty( $row['next_steps'] ) ) {
+											echo '—';
+										} else {
+											$v_dropoff = isset( $v['dropoff'] ) ? (int) $v['dropoff'] : 0;
+											$v_rate    = isset( $v['dropoff_rate'] ) ? (float) $v['dropoff_rate'] : 0.0;
+											echo esc_html( number_format_i18n( $v_dropoff ) . ' (' . number_format_i18n( $v_rate, 1 ) . '%)' );
+										}
+										?>
+									</td>
 									<td><?php echo esc_html( number_format_i18n( $orders ) ); ?></td>
 									<td><?php echo esc_html( number_format_i18n( $cvr, 2 ) ); ?>%</td>
 									<td><?php echo null === $uplift ? '—' : esc_html( ( $uplift > 0 ? '+' : '' ) . number_format_i18n( $uplift, 1 ) . '%' ); ?></td>
@@ -4859,6 +4903,70 @@ class Checkflow_Admin {
 					'page'             => 'checkflow-stats',
 					'funnel_id'        => $funnel_id,
 					'checkflow_msg'    => 'repaired',
+					'checkflow_detail' => rawurlencode( $detail ),
+				),
+				admin_url( 'admin.php' )
+			)
+		);
+		exit;
+	}
+
+	/**
+	 * Mark old manager and preview events as excluded from reports.
+	 *
+	 * @return void
+	 */
+	public static function ignore_test_events() {
+		if ( ! current_user_can( 'manage_woocommerce' ) ) {
+			wp_die( esc_html__( 'Not allowed.', 'checkflow' ) );
+		}
+		check_admin_referer( 'checkflow_ignore_test_events' );
+		$funnel_id = isset( $_POST['funnel_id'] ) ? (int) $_POST['funnel_id'] : 0;
+		$count     = Checkflow_Events::ignore_legacy_test_events( $funnel_id );
+		Checkflow_Stats::flush();
+		$detail = sprintf(
+			/* translators: %d number of events marked as excluded */
+			_n( '%d test event was marked as excluded.', '%d test events were marked as excluded.', $count, 'checkflow' ),
+			$count
+		);
+		wp_safe_redirect(
+			add_query_arg(
+				array(
+					'page'             => 'checkflow-stats',
+					'funnel_id'        => $funnel_id,
+					'checkflow_msg'    => 'ignored',
+					'checkflow_detail' => rawurlencode( $detail ),
+				),
+				admin_url( 'admin.php' )
+			)
+		);
+		exit;
+	}
+
+	/**
+	 * Delete events already marked as excluded for a funnel.
+	 *
+	 * @return void
+	 */
+	public static function delete_test_events() {
+		if ( ! current_user_can( 'manage_woocommerce' ) ) {
+			wp_die( esc_html__( 'Not allowed.', 'checkflow' ) );
+		}
+		check_admin_referer( 'checkflow_delete_test_events' );
+		$funnel_id = isset( $_POST['funnel_id'] ) ? (int) $_POST['funnel_id'] : 0;
+		$count     = Checkflow_Events::delete_internal_events( $funnel_id );
+		Checkflow_Stats::flush();
+		$detail = sprintf(
+			/* translators: %d number of excluded events removed */
+			_n( '%d excluded test event was removed.', '%d excluded test events were removed.', $count, 'checkflow' ),
+			$count
+		);
+		wp_safe_redirect(
+			add_query_arg(
+				array(
+					'page'             => 'checkflow-stats',
+					'funnel_id'        => $funnel_id,
+					'checkflow_msg'    => 'cleared',
 					'checkflow_detail' => rawurlencode( $detail ),
 				),
 				admin_url( 'admin.php' )
@@ -6085,6 +6193,8 @@ class Checkflow_Admin {
 			'deleted'   => __( 'Deleted.', 'checkflow' ),
 			'error'     => __( 'Something needs attention.', 'checkflow' ),
 			'repaired'  => __( 'Revenue repaired.', 'checkflow' ),
+			'ignored'   => __( 'Test rows ignored.', 'checkflow' ),
+			'cleared'   => __( 'Excluded test rows removed.', 'checkflow' ),
 			'imported'  => __( 'Imported. Review it, then activate when ready.', 'checkflow' ),
 			'removed'   => __( 'Stored failure removed.', 'checkflow' ),
 			'resent'    => __( 'Lead email resent.', 'checkflow' ),

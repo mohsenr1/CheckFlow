@@ -335,13 +335,7 @@ class Checkflow_Steps {
 	public static function track_view() {
 		// Preview, administrator and bot traffic must not shape A/B
 		// reporting or auto-stop decisions.
-		if ( checkflow_is_previewing() || checkflow_is_preview_request() || checkflow_is_preview_response() ) {
-			return;
-		}
-		if ( is_user_logged_in() && ( current_user_can( 'manage_woocommerce' ) || current_user_can( 'manage_options' ) ) ) {
-			return;
-		}
-		if ( function_exists( 'checkflow_is_bot' ) && checkflow_is_bot() ) {
+		if ( checkflow_is_internal_traffic() ) {
 			return;
 		}
 		$step = Checkflow_Resolver::step();

@@ -84,6 +84,48 @@ class Checkflow_Stats {
 	}
 
 	/**
+	 * SQL condition that leaves internal/test events out of a report.
+	 *
+	 * Flags events recorded as internal and legacy events whose visitor row
+	 * belongs to a store manager (admin or preview traffic) before the flag is
+	 * applied by the maintenance action.
+	 *
+	 * @param array  $params Query parameters, appended for the placeholders.
+	 * @param string $alias  Optional table alias prefix.
+	 * @return string
+	 */
+	protected static function visible_sql( &$params, $alias = '' ) {
+		$prefix   = $alias ? $alias . '.' : '';
+		$sql      = $prefix . 'internal = 0';
+		$sessions = Checkflow_Events::manager_session_ids();
+		if ( $sessions ) {
+			$sql .= ' AND ' . $prefix . 'session_id NOT IN (' . implode( ',', array_fill( 0, count( $sessions ), '%s' ) ) . ')';
+			foreach ( $sessions as $session_id ) {
+				$params[] = $session_id;
+			}
+		}
+		return $sql;
+	}
+
+	/**
+	 * SQL condition selecting excluded internal/test events.
+	 *
+	 * @param array $params Query parameters, appended for the placeholders.
+	 * @return string
+	 */
+	protected static function excluded_sql( &$params ) {
+		$sessions = Checkflow_Events::manager_session_ids();
+		if ( ! $sessions ) {
+			return 'internal = 1';
+		}
+		$placeholders = implode( ',', array_fill( 0, count( $sessions ), '%s' ) );
+		foreach ( $sessions as $session_id ) {
+			$params[] = $session_id;
+		}
+		return '(internal = 1 OR session_id IN (' . $placeholders . '))';
+	}
+
+	/**
 	 * Totals for a funnel.
 	 *
 	 * @param int $funnel_id Funnel id.
@@ -95,21 +137,31 @@ class Checkflow_Stats {
 		$table = Checkflow_Schema::table( 'events' );
 		$since = self::since( $days );
 
-		$rows = $wpdb->get_results(
+		$params  = array( (int) $funnel_id, $since );
+		$visible = self::visible_sql( $params );
+		$rows    = $wpdb->get_results(
 			$wpdb->prepare(
 				"SELECT event, currency, COUNT(*) AS hits, SUM(value) AS revenue
-				 FROM {$table} WHERE funnel_id = %d AND created_at >= %s GROUP BY event, currency", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-				(int) $funnel_id,
-				$since
+				 FROM {$table} WHERE funnel_id = %d AND created_at >= %s AND {$visible} GROUP BY event, currency", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$params
 			)
 		);
-		$counts = $wpdb->get_row(
+		$params  = array( (int) $funnel_id, $since );
+		$visible = self::visible_sql( $params );
+		$counts  = $wpdb->get_row(
 			$wpdb->prepare(
 				"SELECT COUNT(DISTINCT CASE WHEN event IN ('visited','view') THEN session_id END) AS visitors,
 					COUNT(DISTINCT CASE WHEN event = 'order_created' THEN session_id END) AS buyers
-				 FROM {$table} WHERE funnel_id = %d AND created_at >= %s", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-				(int) $funnel_id,
-				$since
+				 FROM {$table} WHERE funnel_id = %d AND created_at >= %s AND {$visible}", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$params
+			)
+		);
+		$params   = array( (int) $funnel_id, $since );
+		$excluded = self::excluded_sql( $params );
+		$excluded = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM {$table} WHERE funnel_id = %d AND created_at >= %s AND {$excluded}", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$params
 			)
 		);
 
@@ -121,6 +173,7 @@ class Checkflow_Stats {
 			'revenue_by_currency' => array(),
 			'revenue_unconverted' => array(),
 			'offers'              => 0,
+			'excluded'            => $excluded,
 		);
 		$by_currency       = array();
 		$orders_by_currency = array();
@@ -160,12 +213,13 @@ class Checkflow_Stats {
 		$table = Checkflow_Schema::table( 'events' );
 		$since = self::since( $days );
 
-		$rows = $wpdb->get_results(
+		$params  = array( (int) $funnel_id, $since );
+		$visible = self::visible_sql( $params );
+		$rows    = $wpdb->get_results(
 			$wpdb->prepare(
 				"SELECT step_id, variant_id, event, currency, COUNT(DISTINCT session_id) AS visitors, COUNT(*) AS hits, SUM(value) AS revenue
-				 FROM {$table} WHERE funnel_id = %d AND created_at >= %s GROUP BY step_id, variant_id, event, currency", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-				(int) $funnel_id,
-				$since
+				 FROM {$table} WHERE funnel_id = %d AND created_at >= %s AND {$visible} GROUP BY step_id, variant_id, event, currency", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$params
 			)
 		);
 
@@ -181,6 +235,7 @@ class Checkflow_Stats {
 					'conversion'          => 0.0,
 					'dropoff'             => 0,
 					'dropoff_rate'        => 0.0,
+					'next_steps'          => array(),
 					'revenue'             => 0.0,
 					'revenue_by_currency' => array(),
 					'revenue_unconverted' => array(),
@@ -201,6 +256,8 @@ class Checkflow_Stats {
 					'views'               => 0,
 					'orders'              => 0,
 					'buyers'              => 0,
+					'dropoff'             => 0,
+					'dropoff_rate'        => 0.0,
 					'revenue'             => 0.0,
 					'revenue_by_currency' => array(),
 					'revenue_unconverted' => array(),
@@ -230,29 +287,92 @@ class Checkflow_Stats {
 			$row['revenue_by_currency']    = $revenue['revenue_by_currency'];
 			$row['revenue_unconverted']    = $revenue['revenue_unconverted'];
 			$row['conversion']             = $row['views'] > 0 ? min( 100, ( $row['buyers'] / $row['views'] ) * 100 ) : 0.0;
+			$next_steps                    = array();
+			if ( $funnel && $row['step'] ) {
+				foreach ( $funnel->route_next_steps( $row['step'] ) as $next_step ) {
+					$next_steps[] = (int) $next_step->id;
+				}
+			}
+			$row['next_steps']   = $next_steps;
+			$row['dropoff']      = 0;
+			$row['dropoff_rate'] = 0.0;
 			foreach ( $row['variants'] as &$variant_row ) {
-				$variant_revenue                 = self::revenue_result( $variant_row['revenue_by_currency'] );
-				$variant_row['revenue']          = $variant_revenue['revenue'];
+				$variant_revenue                    = self::revenue_result( $variant_row['revenue_by_currency'] );
+				$variant_row['revenue']             = $variant_revenue['revenue'];
 				$variant_row['revenue_by_currency'] = $variant_revenue['revenue_by_currency'];
 				$variant_row['revenue_unconverted'] = $variant_revenue['revenue_unconverted'];
+				$variant_row['dropoff']             = 0;
+				$variant_row['dropoff_rate']        = 0.0;
 			}
 			unset( $variant_row );
 		}
 		unset( $row );
 
-		// Drop-off compares each step with the step before it in funnel order.
-		$previous_views = null;
-		foreach ( $report as &$row ) {
-			if ( null !== $previous_views ) {
-				$dropoff            = max( 0, $previous_views - (int) $row['views'] );
-				$row['dropoff']     = $dropoff;
-				$row['dropoff_rate'] = $previous_views > 0 ? min( 100, ( $dropoff / $previous_views ) * 100 ) : 0.0;
+		// Drop-off follows the real route: sessions that viewed a step and then
+		// did not view any step reachable next through its route or branches.
+		foreach ( $report as $step_id => &$row ) {
+			if ( empty( $row['next_steps'] ) || (int) $row['views'] < 1 ) {
+				continue;
 			}
-			$previous_views = (int) $row['views'];
+			$lost               = self::step_dropoff( $funnel_id, $step_id, $days, $row['next_steps'] );
+			$row['dropoff']      = (int) $lost['total'];
+			$row['dropoff_rate'] = min( 100, ( (int) $lost['total'] / (int) $row['views'] ) * 100 );
+			foreach ( $lost['variants'] as $variant_id => $variant_lost ) {
+				$variant_id = (int) $variant_id;
+				if ( ! isset( $row['variants'][ $variant_id ] ) ) {
+					continue;
+				}
+				$variant_views = (int) $row['variants'][ $variant_id ]['views'];
+				$row['variants'][ $variant_id ]['dropoff']      = (int) $variant_lost;
+				$row['variants'][ $variant_id ]['dropoff_rate'] = $variant_views > 0 ? min( 100, ( (int) $variant_lost / $variant_views ) * 100 ) : 0.0;
+			}
 		}
 		unset( $row );
 
 		return $report;
+	}
+
+	/**
+	 * Sessions that viewed a step and did not view any next step on its route.
+	 *
+	 * @param int   $funnel_id Funnel id.
+	 * @param int   $step_id   Step id.
+	 * @param int   $days      Window in days.
+	 * @param int[] $next_ids  Step ids reachable next from this step.
+	 * @return array{total:int,variants:array<int,int>}
+	 */
+	protected static function step_dropoff( $funnel_id, $step_id, $days, $next_ids ) {
+		global $wpdb;
+		$table    = Checkflow_Schema::table( 'events' );
+		$since    = self::since( $days );
+		$next_ids = array_values( array_filter( array_map( 'intval', (array) $next_ids ) ) );
+		if ( ! $next_ids ) {
+			return array(
+				'total'    => 0,
+				'variants' => array(),
+			);
+		}
+		$next_placeholders = implode( ',', array_fill( 0, count( $next_ids ), '%d' ) );
+		$params            = array( (int) $funnel_id, (int) $step_id, $since );
+		$visible_e         = self::visible_sql( $params, 'e' );
+		$params[]          = (int) $funnel_id;
+		$params[]          = $since;
+		$visible_n         = self::visible_sql( $params, 'n' );
+		foreach ( $next_ids as $next_id ) {
+			$params[] = (int) $next_id;
+		}
+		$from = "FROM {$table} e WHERE e.funnel_id = %d AND e.step_id = %d AND e.event = 'view' AND e.created_at >= %s AND {$visible_e}"
+			. " AND NOT EXISTS ( SELECT 1 FROM {$table} n WHERE n.funnel_id = %d AND n.session_id = e.session_id AND n.event = 'view' AND n.created_at >= %s AND {$visible_n} AND n.step_id IN ({$next_placeholders}) )";
+		$total      = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(DISTINCT e.session_id) AS lost {$from}", $params ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$variant_rows = $wpdb->get_results( $wpdb->prepare( "SELECT e.variant_id, COUNT(DISTINCT e.session_id) AS lost {$from} GROUP BY e.variant_id", $params ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$variants     = array();
+		foreach ( (array) $variant_rows as $variant_row ) {
+			$variants[ (int) $variant_row->variant_id ] = (int) $variant_row->lost;
+		}
+		return array(
+			'total'    => $total,
+			'variants' => $variants,
+		);
 	}
 
 	/**
@@ -270,23 +390,25 @@ class Checkflow_Stats {
 		$table = Checkflow_Schema::table( 'events' );
 		$since = self::since( $days );
 
-		$rows = $wpdb->get_results(
+		$params  = array( (int) $funnel_id, $since );
+		$visible = self::visible_sql( $params );
+		$rows    = $wpdb->get_results(
 			$wpdb->prepare(
 				"SELECT source,
 					COUNT(DISTINCT CASE WHEN event IN ('view','visited') THEN session_id END) AS visitors,
 					COUNT(DISTINCT CASE WHEN event = 'order_created' THEN session_id END) AS buyers,
 					SUM(CASE WHEN event = 'order_created' THEN 1 ELSE 0 END) AS orders
-				 FROM {$table} WHERE funnel_id = %d AND created_at >= %s GROUP BY source", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-				(int) $funnel_id,
-				$since
+				 FROM {$table} WHERE funnel_id = %d AND created_at >= %s AND {$visible} GROUP BY source", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$params
 			)
 		);
-		$revenue_rows = $wpdb->get_results(
+		$params        = array( (int) $funnel_id, $since );
+		$visible       = self::visible_sql( $params );
+		$revenue_rows  = $wpdb->get_results(
 			$wpdb->prepare(
 				"SELECT source, currency, SUM(value) AS revenue
-				 FROM {$table} WHERE funnel_id = %d AND created_at >= %s AND event = 'order_created' GROUP BY source, currency", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-				(int) $funnel_id,
-				$since
+				 FROM {$table} WHERE funnel_id = %d AND created_at >= %s AND {$visible} AND event = 'order_created' GROUP BY source, currency", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$params
 			)
 		);
 
@@ -520,17 +642,17 @@ class Checkflow_Stats {
 		}
 
 		if ( $step->id && ! empty( $counts ) ) {
-			$table = Checkflow_Schema::table( 'events' );
-			$rows  = $wpdb->get_results(
+			$table   = Checkflow_Schema::table( 'events' );
+			$params  = array( (int) $step->funnel_id, (int) $step->id, self::since( $days ) );
+			$visible = self::visible_sql( $params );
+			$rows    = $wpdb->get_results(
 				$wpdb->prepare(
 					"SELECT variant_id,
 						COUNT(DISTINCT CASE WHEN event = 'view' THEN session_id END) AS views,
 						COUNT(DISTINCT CASE WHEN event IN ('order_created', 'variant_order') THEN session_id END) AS buyers,
 						SUM(CASE WHEN event IN ('order_created', 'variant_order') THEN 1 ELSE 0 END) AS orders
-					 FROM {$table} WHERE funnel_id = %d AND step_id = %d AND created_at >= %s GROUP BY variant_id", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-					(int) $step->funnel_id,
-					(int) $step->id,
-					self::since( $days )
+					 FROM {$table} WHERE funnel_id = %d AND step_id = %d AND created_at >= %s AND {$visible} GROUP BY variant_id", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+					$params
 				)
 			);
 			foreach ( (array) $rows as $row ) {
@@ -921,13 +1043,13 @@ class Checkflow_Stats {
 		if ( ! $step || ! $step->id ) {
 			return '';
 		}
-		$table = Checkflow_Schema::table( 'events' );
-		$value = $wpdb->get_var(
+		$table   = Checkflow_Schema::table( 'events' );
+		$params  = array( (int) $step->funnel_id, (int) $step->id, self::since( $days ) );
+		$visible = self::visible_sql( $params );
+		$value   = $wpdb->get_var(
 			$wpdb->prepare(
-				"SELECT MIN(created_at) FROM {$table} WHERE funnel_id = %d AND step_id = %d AND created_at >= %s", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-				(int) $step->funnel_id,
-				(int) $step->id,
-				self::since( $days )
+				"SELECT MIN(created_at) FROM {$table} WHERE funnel_id = %d AND step_id = %d AND created_at >= %s AND {$visible}", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$params
 			)
 		);
 		return is_string( $value ) ? $value : '';

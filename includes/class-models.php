@@ -188,6 +188,92 @@ class Checkflow_Funnel {
 	}
 
 	/**
+	 * Steps a shopper can reach next from the given step along the real route.
+	 *
+	 * Follows the configured next step (or the list fallback), the steps the
+	 * runtime can skip past when their visibility rules do not match, and every
+	 * branch redirect target, including variant overrides. An explicit end-here
+	 * step has no natural next step, but a branch redirect still counts.
+	 *
+	 * @param Checkflow_Step $step Step.
+	 * @return Checkflow_Step[] Target steps keyed by step key.
+	 */
+	public function route_next_steps( $step ) {
+		$targets = array();
+		if ( ! $step ) {
+			return $targets;
+		}
+
+		// Walk the natural chain the way next_step() does. A step with no
+		// visibility rules always catches the shopper, so the chain stops
+		// there; a conditional step may be skipped, so the chain continues.
+		$seen    = array( $step->key => true );
+		$current = $step;
+		for ( $i = 0; $i < 20; $i++ ) {
+			$next = $this->configured_next_step( $current );
+			if ( ! $next || isset( $seen[ $next->key ] ) ) {
+				break;
+			}
+			$seen[ $next->key ]    = true;
+			$targets[ $next->key ] = $next;
+			if ( ! $this->step_has_visibility_rules( $next ) ) {
+				break;
+			}
+			$current = $next;
+		}
+
+		// Branch redirects, including variant-specific branches.
+		foreach ( $this->step_setting_sets( $step ) as $settings ) {
+			$branches = isset( $settings['branches'] ) && is_array( $settings['branches'] ) ? $settings['branches'] : array();
+			foreach ( $branches as $branch ) {
+				if ( ! is_array( $branch ) || empty( $branch['redirect_step'] ) || ! is_scalar( $branch['redirect_step'] ) ) {
+					continue;
+				}
+				$target = $this->step( sanitize_key( (string) $branch['redirect_step'] ) );
+				if ( $target ) {
+					$targets[ $target->key ] = $target;
+				}
+			}
+		}
+
+		return $targets;
+	}
+
+	/**
+	 * Base settings plus every variant override of a step.
+	 *
+	 * @param Checkflow_Step $step Step.
+	 * @return array[]
+	 */
+	protected function step_setting_sets( $step ) {
+		$sets = array( is_array( $step->settings ) ? $step->settings : array() );
+		foreach ( $step->variants() as $variant ) {
+			if ( ! empty( $variant->settings ) && is_array( $variant->settings ) ) {
+				$sets[] = $step->settings_for( $variant );
+			}
+		}
+		return $sets;
+	}
+
+	/**
+	 * Whether a step can be hidden by show or skip rules in any variant.
+	 *
+	 * @param Checkflow_Step $step Step.
+	 * @return bool
+	 */
+	protected function step_has_visibility_rules( $step ) {
+		foreach ( $this->step_setting_sets( $step ) as $settings ) {
+			if ( ! empty( $settings['conditions'] ) && is_array( $settings['conditions'] ) ) {
+				return true;
+			}
+			if ( ! empty( $settings['skip_conditions'] ) && is_array( $settings['skip_conditions'] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * URL of the funnel entry (or a specific step), including query context.
 	 *
 	 * @param string $step_key Step key.

@@ -9904,8 +9904,8 @@ if ( $cf_mc_funnel && $cf_mc_landing && $cf_mc_checkout ) {
 	$cf_mc_checkout_row = isset( $cf_mc_steps[ $cf_mc_checkout->id ] ) ? $cf_mc_steps[ $cf_mc_checkout->id ] : array();
 	cf_test_assert( 'the landing step reports its conversion rate', isset( $cf_mc_landing_row['conversion'] ) && abs( (float) $cf_mc_landing_row['conversion'] - 50.0 ) < 0.001, wp_json_encode( $cf_mc_landing_row ) );
 	cf_test_assert( 'the checkout step reports its conversion rate', isset( $cf_mc_checkout_row['conversion'] ) && abs( (float) $cf_mc_checkout_row['conversion'] - 100.0 ) < 0.001, wp_json_encode( $cf_mc_checkout_row ) );
-	cf_test_assert( 'drop-off counts sessions lost from the previous step', isset( $cf_mc_checkout_row['dropoff'], $cf_mc_checkout_row['dropoff_rate'] ) && 2 === (int) $cf_mc_checkout_row['dropoff'] && abs( (float) $cf_mc_checkout_row['dropoff_rate'] - 50.0 ) < 0.001, wp_json_encode( $cf_mc_checkout_row ) );
-	cf_test_assert( 'the first step has no drop-off', 0 === (int) $cf_mc_landing_row['dropoff'] && abs( (float) $cf_mc_landing_row['dropoff_rate'] ) < 0.001 );
+	cf_test_assert( 'drop-off counts sessions that did not reach the next step on the route', isset( $cf_mc_landing_row['dropoff'], $cf_mc_landing_row['dropoff_rate'] ) && 2 === (int) $cf_mc_landing_row['dropoff'] && abs( (float) $cf_mc_landing_row['dropoff_rate'] - 50.0 ) < 0.001, wp_json_encode( $cf_mc_landing_row ) );
+	cf_test_assert( 'the last step of the route has no drop-off', 0 === (int) $cf_mc_checkout_row['dropoff'] && abs( (float) $cf_mc_checkout_row['dropoff_rate'] ) < 0.001, wp_json_encode( $cf_mc_checkout_row ) );
 	cf_test_assert( 'step revenue is converted and grouped by currency', isset( $cf_mc_checkout_row['revenue'], $cf_mc_checkout_row['revenue_by_currency'][ $cf_mc_other ] ) && abs( (float) $cf_mc_checkout_row['revenue'] - 500.0 ) < 0.001, wp_json_encode( $cf_mc_checkout_row ) );
 	$cf_mc_source_row = $cf_mc_sources ? $cf_mc_sources[0] : array();
 	cf_test_assert( 'source revenue is converted to the base currency', isset( $cf_mc_source_row['revenue'] ) && abs( (float) $cf_mc_source_row['revenue'] - 500.0 ) < 0.001, wp_json_encode( $cf_mc_sources ) );
@@ -10071,6 +10071,374 @@ $_GET     = $cf_conv_get_before;
 $_POST    = $cf_conv_post_before;
 $_REQUEST = $cf_conv_request_before;
 wp_set_current_user( $cf_conv_user_before );
+
+// ---------------------------------------------------------------------------
+// 103. Internal traffic is excluded at report time too, with a visible
+//      excluded count and maintenance actions for old test rows.
+// ---------------------------------------------------------------------------
+$cf_int_get_before     = $_GET;
+$cf_int_post_before    = $_POST;
+$cf_int_request_before = $_REQUEST;
+$cf_int_user_before    = get_current_user_id();
+$cf_int_ua_before      = isset( $_SERVER['HTTP_USER_AGENT'] ) ? $_SERVER['HTTP_USER_AGENT'] : null;
+$cf_int_guard_before   = get_option( 'checkflow_events_internal_backfilled', null );
+$cf_int_table          = Checkflow_Schema::table( 'events' );
+$cf_int_visitors_table = Checkflow_Schema::table( 'visitors' );
+$cf_int_slug           = 'harness-internal-' . wp_rand( 10000, 99999 );
+$cf_int_id             = Checkflow_Repository::save(
+	array(
+		'name'     => 'Harness internal traffic',
+		'slug'     => $cf_int_slug,
+		'status'   => 'active',
+		'priority' => 94,
+		'settings' => array( 'auth' => array( 'mode' => 'guest' ) ),
+	)
+);
+Checkflow_Repository::save_steps(
+	$cf_int_id,
+	array(
+		array(
+			'key'      => 'landing',
+			'type'     => 'landing',
+			'title'    => 'Harness internal landing',
+			'settings' => array( 'body' => 'Landing', 'variant_autostop' => 1 ),
+			'variants' => array(
+				array( 'label' => 'Control', 'weight' => 50, 'settings' => array() ),
+				array( 'label' => 'Alt', 'weight' => 50, 'settings' => array() ),
+			),
+		),
+	)
+);
+Checkflow_Repository::flush_cache();
+$cf_int_funnel  = Checkflow_Repository::get( $cf_int_id );
+$cf_int_step    = $cf_int_funnel ? $cf_int_funnel->step( 'landing' ) : null;
+$cf_int_control = null;
+$cf_int_alt     = null;
+if ( $cf_int_step ) {
+	foreach ( $cf_int_step->variants() as $cf_int_variant ) {
+		if ( 'Control' === $cf_int_variant->label ) {
+			$cf_int_control = $cf_int_variant;
+		} else {
+			$cf_int_alt = $cf_int_variant;
+		}
+	}
+}
+cf_test_assert( 'the internal traffic test funnel is saved', $cf_int_funnel && $cf_int_step && $cf_int_control && $cf_int_alt );
+
+if ( $cf_int_funnel && $cf_int_step && $cf_int_control && $cf_int_alt ) {
+	$cf_int_args = array( 'funnel_id' => $cf_int_id, 'step_id' => $cf_int_step->id );
+
+	wp_set_current_user( 0 );
+	unset( $_GET['cf_preview'] );
+	$_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36';
+	Checkflow_Events::record( 'view', $cf_int_args + array( 'variant_id' => $cf_int_control->id, 'session_id' => 'cf-int-real-control' ) );
+	Checkflow_Events::record( 'view', $cf_int_args + array( 'variant_id' => $cf_int_alt->id, 'session_id' => 'cf-int-real-alt' ) );
+	$cf_int_real_flag = $wpdb->get_var( $wpdb->prepare( "SELECT internal FROM {$cf_int_table} WHERE funnel_id = %d AND session_id = %s LIMIT 1", $cf_int_id, 'cf-int-real-control' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	cf_test_assert( 'a normal shopper view is stored as countable', '0' === (string) $cf_int_real_flag, (string) $cf_int_real_flag );
+
+	wp_set_current_user( 1 );
+	Checkflow_Events::record( 'view', $cf_int_args + array( 'variant_id' => $cf_int_alt->id, 'session_id' => 'cf-int-admin' ) );
+	for ( $cf_int_i = 0; $cf_int_i < 200; $cf_int_i++ ) {
+		Checkflow_Events::record( 'view', $cf_int_args + array( 'variant_id' => $cf_int_control->id, 'session_id' => 'cf-int-bulk-c-' . $cf_int_i ) );
+		Checkflow_Events::record( 'view', $cf_int_args + array( 'variant_id' => $cf_int_alt->id, 'session_id' => 'cf-int-bulk-a-' . $cf_int_i ) );
+	}
+	wp_set_current_user( 0 );
+	$cf_int_admin_flag = $wpdb->get_var( $wpdb->prepare( "SELECT internal FROM {$cf_int_table} WHERE funnel_id = %d AND session_id = %s LIMIT 1", $cf_int_id, 'cf-int-admin' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	cf_test_assert( 'an administrator event is flagged internal at write time', '1' === (string) $cf_int_admin_flag, (string) $cf_int_admin_flag );
+
+	$_SERVER['HTTP_USER_AGENT'] = 'Googlebot/2.1 (+http://www.google.com/bot.html)';
+	Checkflow_Events::record( 'view', $cf_int_args + array( 'variant_id' => $cf_int_alt->id, 'session_id' => 'cf-int-bot' ) );
+	$cf_int_bot_flag = $wpdb->get_var( $wpdb->prepare( "SELECT internal FROM {$cf_int_table} WHERE funnel_id = %d AND session_id = %s LIMIT 1", $cf_int_id, 'cf-int-bot' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	cf_test_assert( 'a bot event is flagged internal at write time', '1' === (string) $cf_int_bot_flag, (string) $cf_int_bot_flag );
+
+	$_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36';
+	$_GET = array( 'cf_preview' => '1' );
+	Checkflow_Events::record( 'view', $cf_int_args + array( 'variant_id' => $cf_int_alt->id, 'session_id' => 'cf-int-preview' ) );
+	$_GET = $cf_int_get_before;
+	$cf_int_preview_flag = $wpdb->get_var( $wpdb->prepare( "SELECT internal FROM {$cf_int_table} WHERE funnel_id = %d AND session_id = %s LIMIT 1", $cf_int_id, 'cf-int-preview' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	cf_test_assert( 'a preview event is flagged internal at write time', '1' === (string) $cf_int_preview_flag, (string) $cf_int_preview_flag );
+
+	// A legacy admin event stored before the flag existed: internal 0, but the
+	// visitor row points at a manager account.
+	$wpdb->insert(
+		$cf_int_visitors_table,
+		array(
+			'session_id'  => 'cf-int-legacy-admin',
+			'user_id'     => 1,
+			'funnel_id'   => $cf_int_id,
+			'assignments' => wp_json_encode( array( $cf_int_step->id => $cf_int_alt->id ) ),
+			'first_seen'  => current_time( 'mysql' ),
+			'last_seen'   => current_time( 'mysql' ),
+		),
+		array( '%s', '%d', '%d', '%s', '%s', '%s' )
+	);
+	$wpdb->insert(
+		$cf_int_table,
+		array(
+			'funnel_id'  => $cf_int_id,
+			'step_id'    => $cf_int_step->id,
+			'variant_id' => $cf_int_alt->id,
+			'session_id' => 'cf-int-legacy-admin',
+			'event'      => 'view',
+			'value'      => 0,
+			'currency'   => '',
+			'order_id'   => 0,
+			'ref'        => '',
+			'source'     => '',
+			'created_at' => gmdate( 'Y-m-d H:i:s' ),
+		),
+		array( '%d', '%d', '%d', '%s', '%s', '%f', '%s', '%d', '%s', '%s', '%s' )
+	);
+	// Make the test old enough for auto-stop to act if internal rows counted.
+	$wpdb->query( $wpdb->prepare( "UPDATE {$cf_int_table} SET created_at = %s WHERE funnel_id = %d", gmdate( 'Y-m-d H:i:s', time() - ( 8 * DAY_IN_SECONDS ) ), (int) $cf_int_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	Checkflow_Stats::flush();
+
+	$cf_int_totals = Checkflow_Stats::totals( $cf_int_id, 30 );
+	cf_test_eq( 'internal events do not count as visitors', (int) $cf_int_totals['visitors'], 2 );
+	cf_test_assert( 'the excluded event count is reported, including the legacy admin row', isset( $cf_int_totals['excluded'] ) && (int) $cf_int_totals['excluded'] >= 404, wp_json_encode( $cf_int_totals ) );
+	$cf_int_variants = Checkflow_Stats::variants( $cf_int_step, 30 );
+	$cf_int_views    = array();
+	foreach ( $cf_int_variants as $cf_int_row ) {
+		$cf_int_views[ $cf_int_row['variant']->label ] = (int) $cf_int_row['views'];
+	}
+	cf_test_eq( 'variant rates count only real shopper views', $cf_int_views, array( 'Control' => 1, 'Alt' => 1 ) );
+	cf_test_assert( 'auto-stop ignores internal traffic', null === Checkflow_Stats::auto_stop( $cf_int_step, 30 ) );
+
+	$cf_int_ignored = Checkflow_Events::ignore_legacy_test_events( $cf_int_id );
+	$cf_int_legacy_flag = $wpdb->get_var( $wpdb->prepare( "SELECT internal FROM {$cf_int_table} WHERE funnel_id = %d AND session_id = %s LIMIT 1", $cf_int_id, 'cf-int-legacy-admin' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	cf_test_assert( 'the ignore action marks old manager rows as internal', $cf_int_ignored >= 1 && '1' === (string) $cf_int_legacy_flag, wp_json_encode( array( $cf_int_ignored, $cf_int_legacy_flag ) ) );
+
+	wp_set_current_user( 1 );
+	$_GET = array( 'page' => 'checkflow-stats', 'funnel_id' => (string) $cf_int_id, 'days' => '30', 'cf_refresh' => '1' );
+	ob_start();
+	Checkflow_Admin::screen_stats();
+	$cf_int_html = ob_get_clean();
+	wp_set_current_user( 0 );
+	cf_test_assert(
+		'the Statistics screen shows the excluded count and the test-row actions',
+		false !== strpos( $cf_int_html, 'Excluded:' )
+			&& false !== strpos( $cf_int_html, 'Ignore old test rows' )
+			&& false !== strpos( $cf_int_html, 'Delete excluded test rows' )
+			&& false !== strpos( $cf_int_html, 'checkflow_ignore_test_events' )
+			&& false !== strpos( $cf_int_html, 'checkflow_delete_test_events' ),
+		substr( $cf_int_html, 0, 800 )
+	);
+
+	$cf_int_deleted      = Checkflow_Events::delete_internal_events( $cf_int_id );
+	$cf_int_left_internal = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$cf_int_table} WHERE funnel_id = %d AND internal = 1", $cf_int_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	$cf_int_left_real     = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$cf_int_table} WHERE funnel_id = %d AND session_id LIKE %s", $cf_int_id, 'cf-int-real-%' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	cf_test_assert( 'the delete action removes excluded rows and keeps shopper rows', $cf_int_deleted >= 400 && 0 === $cf_int_left_internal && 2 === $cf_int_left_real, wp_json_encode( array( $cf_int_deleted, $cf_int_left_internal, $cf_int_left_real ) ) );
+
+	$wpdb->delete( $cf_int_visitors_table, array( 'session_id' => 'cf-int-legacy-admin' ), array( '%s' ) );
+}
+
+$wpdb->delete( $cf_int_table, array( 'funnel_id' => (int) $cf_int_id ), array( '%d' ) );
+$wpdb->delete( $cf_int_visitors_table, array( 'funnel_id' => (int) $cf_int_id ), array( '%d' ) );
+Checkflow_Repository::delete( $cf_int_id );
+Checkflow_Repository::flush_cache();
+$_GET     = $cf_int_get_before;
+$_POST    = $cf_int_post_before;
+$_REQUEST = $cf_int_request_before;
+if ( null === $cf_int_ua_before ) {
+	unset( $_SERVER['HTTP_USER_AGENT'] );
+} else {
+	$_SERVER['HTTP_USER_AGENT'] = $cf_int_ua_before;
+}
+if ( null === $cf_int_guard_before ) {
+	delete_option( 'checkflow_events_internal_backfilled' );
+} else {
+	update_option( 'checkflow_events_internal_backfilled', $cf_int_guard_before, false );
+}
+wp_set_current_user( $cf_int_user_before );
+
+// ---------------------------------------------------------------------------
+// 104. Drop-off follows the real route, including branches and skipped steps,
+//      and is reported per variant.
+// ---------------------------------------------------------------------------
+$cf_drop_get_before     = $_GET;
+$cf_drop_post_before    = $_POST;
+$cf_drop_request_before = $_REQUEST;
+$cf_drop_user_before    = get_current_user_id();
+$cf_drop_table          = Checkflow_Schema::table( 'events' );
+$cf_drop_slug           = 'harness-dropoff-' . wp_rand( 10000, 99999 );
+$cf_drop_id             = Checkflow_Repository::save(
+	array(
+		'name'     => 'Harness route drop-off',
+		'slug'     => $cf_drop_slug,
+		'status'   => 'active',
+		'priority' => 95,
+		'settings' => array( 'auth' => array( 'mode' => 'guest' ) ),
+	)
+);
+Checkflow_Repository::save_steps(
+	$cf_drop_id,
+	array(
+		array(
+			'key'      => 'landing',
+			'type'     => 'landing',
+			'title'    => 'Drop landing',
+			'settings' => array(
+				'body'      => 'Landing',
+				'next_step' => 'checkout',
+				'branches'  => array(
+					array( 'label' => 'Skip to receipt', 'rules' => array(), 'redirect_step' => 'thankyou' ),
+				),
+			),
+			'variants' => array(
+				array( 'label' => 'Control', 'weight' => 50, 'settings' => array() ),
+				array( 'label' => 'Alt', 'weight' => 50, 'settings' => array() ),
+			),
+		),
+		array( 'key' => 'hidden_offer', 'type' => 'offer', 'title' => 'Drop bypassed offer', 'settings' => array(), 'variants' => array() ),
+		array( 'key' => 'checkout', 'type' => 'checkout', 'title' => 'Drop checkout', 'settings' => array( 'next_step' => 'upsell' ), 'variants' => array() ),
+		array(
+			'key'      => 'upsell',
+			'type'     => 'offer',
+			'title'    => 'Drop upsell',
+			'settings' => array(
+				'next_step'       => 'thankyou',
+				'skip_conditions' => array( array( 'source' => 'cart.total', 'operator' => 'lt', 'value' => '1' ) ),
+			),
+			'variants' => array(),
+		),
+		array( 'key' => 'thankyou', 'type' => 'thankyou', 'title' => 'Drop thank you', 'settings' => array( 'next_step' => 'end-here' ), 'variants' => array() ),
+		array( 'key' => 'orphan', 'type' => 'landing', 'title' => 'Drop orphan', 'settings' => array( 'body' => 'Orphan' ), 'variants' => array() ),
+	)
+);
+Checkflow_Repository::flush_cache();
+$cf_drop_funnel   = Checkflow_Repository::get( $cf_drop_id );
+$cf_drop_landing  = $cf_drop_funnel ? $cf_drop_funnel->step( 'landing' ) : null;
+$cf_drop_checkout = $cf_drop_funnel ? $cf_drop_funnel->step( 'checkout' ) : null;
+$cf_drop_upsell   = $cf_drop_funnel ? $cf_drop_funnel->step( 'upsell' ) : null;
+$cf_drop_thankyou = $cf_drop_funnel ? $cf_drop_funnel->step( 'thankyou' ) : null;
+$cf_drop_bypassed = $cf_drop_funnel ? $cf_drop_funnel->step( 'hidden_offer' ) : null;
+$cf_drop_control  = null;
+$cf_drop_alt      = null;
+if ( $cf_drop_landing ) {
+	foreach ( $cf_drop_landing->variants() as $cf_drop_variant ) {
+		if ( 'Control' === $cf_drop_variant->label ) {
+			$cf_drop_control = $cf_drop_variant;
+		} else {
+			$cf_drop_alt = $cf_drop_variant;
+		}
+	}
+}
+cf_test_assert( 'the route drop-off test funnel is saved', $cf_drop_funnel && $cf_drop_landing && $cf_drop_checkout && $cf_drop_upsell && $cf_drop_thankyou && $cf_drop_bypassed && $cf_drop_control && $cf_drop_alt );
+
+if ( $cf_drop_funnel && $cf_drop_landing && $cf_drop_checkout && $cf_drop_upsell && $cf_drop_thankyou && $cf_drop_bypassed && $cf_drop_control && $cf_drop_alt ) {
+	$cf_drop_view = function ( $step, $variant_id, $session ) use ( $cf_drop_id ) {
+		Checkflow_Events::record(
+			'view',
+			array(
+				'funnel_id'  => $cf_drop_id,
+				'step_id'    => (int) $step->id,
+				'variant_id' => (int) $variant_id,
+				'session_id' => $session,
+				'internal'   => 0,
+			)
+		);
+	};
+
+	// Landing control: c1 → checkout → thankyou, c2 → checkout → upsell →
+	// thankyou, c3 → thankyou through the branch, c4 stops after landing.
+	$cf_drop_view( $cf_drop_landing, $cf_drop_control->id, 'drop-c1' );
+	$cf_drop_view( $cf_drop_landing, $cf_drop_control->id, 'drop-c2' );
+	$cf_drop_view( $cf_drop_landing, $cf_drop_control->id, 'drop-c3' );
+	$cf_drop_view( $cf_drop_landing, $cf_drop_control->id, 'drop-c4' );
+	// Landing alt: a1 → checkout → thankyou, a2 stops after landing.
+	$cf_drop_view( $cf_drop_landing, $cf_drop_alt->id, 'drop-a1' );
+	$cf_drop_view( $cf_drop_landing, $cf_drop_alt->id, 'drop-a2' );
+
+	$cf_drop_view( $cf_drop_checkout, 0, 'drop-c1' );
+	$cf_drop_view( $cf_drop_checkout, 0, 'drop-c2' );
+	$cf_drop_view( $cf_drop_checkout, 0, 'drop-a1' );
+	$cf_drop_view( $cf_drop_checkout, 0, 'drop-c5' );
+	$cf_drop_view( $cf_drop_upsell, 0, 'drop-c2' );
+	$cf_drop_view( $cf_drop_thankyou, 0, 'drop-c1' );
+	$cf_drop_view( $cf_drop_thankyou, 0, 'drop-c2' );
+	$cf_drop_view( $cf_drop_thankyou, 0, 'drop-c3' );
+	$cf_drop_view( $cf_drop_thankyou, 0, 'drop-a1' );
+	$cf_drop_view( $cf_drop_funnel->step( 'orphan' ), 0, 'drop-o1' );
+	Checkflow_Stats::flush();
+
+	$cf_drop_steps  = Checkflow_Stats::steps( $cf_drop_id, 30 );
+	$cf_drop_lrow   = isset( $cf_drop_steps[ $cf_drop_landing->id ] ) ? $cf_drop_steps[ $cf_drop_landing->id ] : array();
+	$cf_drop_crow   = isset( $cf_drop_steps[ $cf_drop_checkout->id ] ) ? $cf_drop_steps[ $cf_drop_checkout->id ] : array();
+	$cf_drop_urow   = isset( $cf_drop_steps[ $cf_drop_upsell->id ] ) ? $cf_drop_steps[ $cf_drop_upsell->id ] : array();
+	$cf_drop_trow   = isset( $cf_drop_steps[ $cf_drop_thankyou->id ] ) ? $cf_drop_steps[ $cf_drop_thankyou->id ] : array();
+	$cf_drop_next   = isset( $cf_drop_lrow['next_steps'] ) ? $cf_drop_lrow['next_steps'] : array();
+	cf_test_assert(
+		'route drop-off uses the branch and bypassed next steps, not list order',
+		isset( $cf_drop_lrow['dropoff'], $cf_drop_lrow['dropoff_rate'] )
+			&& 2 === (int) $cf_drop_lrow['dropoff']
+			&& abs( (float) $cf_drop_lrow['dropoff_rate'] - ( 200 / 6 ) ) < 0.01
+			&& in_array( (int) $cf_drop_checkout->id, $cf_drop_next, true )
+			&& in_array( (int) $cf_drop_thankyou->id, $cf_drop_next, true )
+			&& ! in_array( (int) $cf_drop_bypassed->id, $cf_drop_next, true ),
+		wp_json_encode( $cf_drop_lrow )
+	);
+	$cf_drop_lv = isset( $cf_drop_lrow['variants'] ) ? $cf_drop_lrow['variants'] : array();
+	cf_test_assert(
+		'per-variant drop-off uses the same real route',
+		isset( $cf_drop_lv[ $cf_drop_control->id ], $cf_drop_lv[ $cf_drop_alt->id ] )
+			&& 1 === (int) $cf_drop_lv[ $cf_drop_control->id ]['dropoff']
+			&& abs( (float) $cf_drop_lv[ $cf_drop_control->id ]['dropoff_rate'] - 25.0 ) < 0.01
+			&& 1 === (int) $cf_drop_lv[ $cf_drop_alt->id ]['dropoff']
+			&& abs( (float) $cf_drop_lv[ $cf_drop_alt->id ]['dropoff_rate'] - 50.0 ) < 0.01,
+		wp_json_encode( $cf_drop_lv )
+	);
+	cf_test_assert(
+		'a conditional skipped step counts as a possible next step on the route',
+		isset( $cf_drop_crow['dropoff'], $cf_drop_crow['next_steps'] )
+			&& 1 === (int) $cf_drop_crow['dropoff']
+			&& 4 === (int) $cf_drop_crow['views']
+			&& in_array( (int) $cf_drop_upsell->id, $cf_drop_crow['next_steps'], true )
+			&& in_array( (int) $cf_drop_thankyou->id, $cf_drop_crow['next_steps'], true )
+			&& isset( $cf_drop_crow['variants'][0] )
+			&& 1 === (int) $cf_drop_crow['variants'][0]['dropoff']
+			&& abs( (float) $cf_drop_crow['variants'][0]['dropoff_rate'] - 25.0 ) < 0.01,
+		wp_json_encode( $cf_drop_crow )
+	);
+	cf_test_assert(
+		'upsell drop-off counts only thankyou as its next step',
+		isset( $cf_drop_urow['dropoff'] )
+			&& empty( $cf_drop_urow['dropoff'] )
+			&& array( (int) $cf_drop_thankyou->id ) === array_values( $cf_drop_urow['next_steps'] ),
+		wp_json_encode( $cf_drop_urow )
+	);
+	cf_test_assert(
+		'an explicit end-here step has no list-order drop-off',
+		isset( $cf_drop_trow['dropoff'], $cf_drop_trow['next_steps'] )
+			&& empty( $cf_drop_trow['next_steps'] )
+			&& 0 === (int) $cf_drop_trow['dropoff']
+			&& abs( (float) $cf_drop_trow['dropoff_rate'] ) < 0.001,
+		wp_json_encode( $cf_drop_trow )
+	);
+
+	wp_set_current_user( 1 );
+	$_GET = array( 'page' => 'checkflow-stats', 'funnel_id' => (string) $cf_drop_id, 'days' => '30', 'cf_refresh' => '1' );
+	ob_start();
+	Checkflow_Admin::screen_stats();
+	$cf_drop_html = ob_get_clean();
+	wp_set_current_user( 0 );
+	$cf_drop_control_cell = number_format_i18n( 1 ) . ' (' . number_format_i18n( 25.0, 1 ) . '%)';
+	$cf_drop_header_text  = sprintf( __( '%1$s drop-off (%2$s%%)', 'checkflow' ), number_format_i18n( 2 ), number_format_i18n( (float) $cf_drop_lrow['dropoff_rate'], 1 ) );
+	cf_test_assert(
+		'the Statistics screen shows route drop-off and per-variant drop-off',
+		false !== strpos( $cf_drop_html, 'Drop-off' )
+			&& false !== strpos( $cf_drop_html, $cf_drop_control_cell )
+			&& false !== strpos( $cf_drop_html, $cf_drop_header_text ),
+		substr( $cf_drop_html, 0, 800 )
+	);
+}
+
+$wpdb->delete( $cf_drop_table, array( 'funnel_id' => (int) $cf_drop_id ), array( '%d' ) );
+Checkflow_Repository::delete( $cf_drop_id );
+Checkflow_Repository::flush_cache();
+$_GET     = $cf_drop_get_before;
+$_POST    = $cf_drop_post_before;
+$_REQUEST = $cf_drop_request_before;
+wp_set_current_user( $cf_drop_user_before );
 
 // ---------------------------------------------------------------------------
 // Output.
