@@ -442,7 +442,7 @@ class Checkflow_Forms {
 		$names      = wp_list_pluck( $fields, 'name' );
 
 		ob_start();
-		echo '<form class="checkflow-form" method="' . esc_attr( $method ) . '" action="' . esc_url( $next ? $next : home_url( '/' ) ) . '" data-checkflow-form>';
+		echo '<form id="checkflow-form" class="checkflow-form" method="' . esc_attr( $method ) . '" action="' . esc_url( $next ? $next : home_url( '/' ) ) . '" data-checkflow-form>';
 		echo '<input type="hidden" name="cf_from" value="' . esc_attr( $step->key ) . '">';
 		echo '<input type="hidden" name="_cf_token" value="' . esc_attr( $token ) . '">';
 		echo '<input type="hidden" name="_cf_nonce" value="' . esc_attr( $nonce ) . '">';

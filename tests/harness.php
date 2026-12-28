@@ -348,6 +348,17 @@ cf_test_assert( 'source filtering keeps only catalogue templates', isset( $brows
 $browser_combined = Checkflow_Portability::filter_templates( $catalogue, 'survey', 'lead-capture' );
 cf_test_assert( 'search and category filters combine', isset( $browser_combined['waitlist'] ) && 1 === count( $browser_combined ) );
 cf_test_assert( 'a filter with no match returns an empty list', array() === Checkflow_Portability::filter_templates( $catalogue, 'no-such-template-xyz' ) );
+$builder_all = Checkflow_Portability::filter_templates( $catalogue, '', '', '', 'elementor' );
+cf_test_assert( 'page builder filtering keeps templates that work with that builder', isset( $builder_all['remote-lead'], $builder_all['single-product'] ) );
+$builder_subset = array( 'one' => array( 'label' => 'One', 'builders' => array( 'elementor' ) ), 'two' => array( 'label' => 'Two', 'builders' => 'divi, gutenberg' ) );
+cf_test_assert(
+	'page builder filtering drops templates that do not list the builder',
+	isset( Checkflow_Portability::filter_templates( $builder_subset, '', '', '', 'elementor' )['one'] )
+		&& ! isset( Checkflow_Portability::filter_templates( $builder_subset, '', '', '', 'elementor' )['two'] )
+		&& isset( Checkflow_Portability::filter_templates( $builder_subset, '', '', '', 'divi' )['two'] )
+		&& isset( Checkflow_Portability::filter_templates( $builder_subset, '', '', '', 'block-editor' )['two'] )
+);
+cf_test_eq( 'page builder keys have readable labels', Checkflow_Portability::builder_label( 'elementor' ), 'Elementor' );
 cf_test_assert(
 	'a catalogue template with a nested branch rule is kept',
 	isset( $catalogue['nested-rules']['steps'][0]['settings']['branches'][0]['rules']['all'][0]['any'] )
@@ -373,7 +384,15 @@ Checkflow_Admin::screen_templates();
 $templates_screen = ob_get_clean();
 wp_set_current_user( 0 );
 $_GET = $templates_get_before;
-cf_test_assert( 'the Templates screen renders search, category and source filters', false !== strpos( $templates_screen, 'checkflow-template-filters' ) && false !== strpos( $templates_screen, 'name="templates_search"' ) && false !== strpos( $templates_screen, 'name="templates_category"' ) && false !== strpos( $templates_screen, 'name="templates_source"' ) );
+cf_test_assert( 'the Templates screen renders search, category, source and builder filters', false !== strpos( $templates_screen, 'checkflow-template-filters' ) && false !== strpos( $templates_screen, 'name="templates_search"' ) && false !== strpos( $templates_screen, 'name="templates_category"' ) && false !== strpos( $templates_screen, 'name="templates_source"' ) && false !== strpos( $templates_screen, 'name="templates_builder"' ) );
+cf_test_assert(
+	'the Templates screen shows page builder badges with icons',
+	false !== strpos( $templates_screen, 'checkflow-template-builders' )
+		&& false !== strpos( $templates_screen, 'checkflow-builder-badge--elementor' )
+		&& false !== strpos( $templates_screen, 'checkflow-builder-badge--divi' )
+		&& false !== strpos( $templates_screen, 'title="Elementor"' )
+		&& false !== strpos( $templates_screen, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"' )
+);
 cf_test_assert( 'the Templates screen shows the matching catalogue template', false !== strpos( $templates_screen, 'Remote lead' ) && false !== strpos( $templates_screen, 'Use this template' ) );
 cf_test_assert( 'the Templates screen hides templates outside the filters', false === strpos( $templates_screen, 'Single-product checkout' ) );
 cf_test_assert( 'the Templates screen reports the filtered count', false !== strpos( $templates_screen, 'Showing 1 of' ) );
@@ -400,6 +419,20 @@ $wire_svg_method = new ReflectionMethod( 'Checkflow_Admin', 'wireframe_svg' );
 $wire_svg_method->setAccessible( true );
 $wire_cart_svg = $wire_svg_method->invoke( null, 'cart' );
 cf_test_assert( 'a wireframe icon is one-colour inline SVG that scales from a viewBox', false !== strpos( $wire_cart_svg, 'viewBox="0 0 80 104"' ) && false !== strpos( $wire_cart_svg, 'stroke="currentColor"' ) && false !== strpos( $wire_cart_svg, 'stroke-width="1.5"' ) && false !== strpos( $wire_cart_svg, 'fill="none"' ) && false !== strpos( $wire_cart_svg, '#checkflow-wire-cart' ) && false === strpos( $wire_cart_svg, 'style=' ) );
+$builder_icons_method = new ReflectionMethod( 'Checkflow_Admin', 'builder_icons' );
+$builder_icons_method->setAccessible( true );
+$builder_icons = $builder_icons_method->invoke( null );
+cf_test_eq( 'every supported page builder has an icon', array_keys( Checkflow_Portability::builders() ), array_keys( $builder_icons ) );
+$builder_icon_method = new ReflectionMethod( 'Checkflow_Admin', 'builder_icon' );
+$builder_icon_method->setAccessible( true );
+$builder_icon_svg = $builder_icon_method->invoke( null, 'elementor' );
+cf_test_assert(
+	'a page builder badge icon is inline SVG drawn with currentColor',
+	false !== strpos( $builder_icon_svg, 'viewBox="0 0 24 24"' )
+		&& false !== strpos( $builder_icon_svg, 'fill="currentColor"' )
+		&& false !== strpos( $builder_icon_svg, 'aria-hidden="true"' )
+		&& false === strpos( $builder_icon_svg, 'style=' )
+);
 $editor_icons_method = new ReflectionMethod( 'Checkflow_Admin', 'step_icon_map' );
 $editor_icons_method->setAccessible( true );
 $editor_icons = $editor_icons_method->invoke( null );
@@ -10439,6 +10472,290 @@ $_GET     = $cf_drop_get_before;
 $_POST    = $cf_drop_post_before;
 $_REQUEST = $cf_drop_request_before;
 wp_set_current_user( $cf_drop_user_before );
+
+// ---------------------------------------------------------------------------
+// 105. Old bot rows with no stored user agent can be excluded by date or
+//      deleted, from reports and from the Statistics maintenance tools.
+// ---------------------------------------------------------------------------
+$cf_old_get_before     = $_GET;
+$cf_old_user_before    = get_current_user_id();
+$cf_old_cutoff_before  = get_option( 'checkflow_exclude_before', null );
+$cf_old_table          = Checkflow_Schema::table( 'events' );
+$cf_old_slug           = 'harness-old-rows-' . wp_rand( 10000, 99999 );
+$cf_old_id             = Checkflow_Repository::save(
+	array(
+		'name'     => 'Harness old bot rows',
+		'slug'     => $cf_old_slug,
+		'status'   => 'active',
+		'priority' => 96,
+		'settings' => array( 'auth' => array( 'mode' => 'guest' ) ),
+	)
+);
+Checkflow_Repository::save_steps(
+	$cf_old_id,
+	array(
+		array( 'key' => 'landing', 'type' => 'landing', 'title' => 'Old rows landing', 'settings' => array( 'body' => 'Landing' ), 'variants' => array() ),
+	)
+);
+Checkflow_Repository::flush_cache();
+$cf_old_funnel = Checkflow_Repository::get( $cf_old_id );
+$cf_old_step   = $cf_old_funnel ? $cf_old_funnel->step( 'landing' ) : null;
+cf_test_assert( 'the old bot rows test funnel is saved', $cf_old_funnel && $cf_old_step );
+
+if ( $cf_old_funnel && $cf_old_step ) {
+	$cf_old_insert = function ( $session, $created_at ) use ( $cf_old_table, $cf_old_id, $cf_old_step ) {
+		global $wpdb;
+		$wpdb->insert(
+			$cf_old_table,
+			array(
+				'funnel_id'  => $cf_old_id,
+				'step_id'    => $cf_old_step->id,
+				'variant_id' => 0,
+				'session_id' => $session,
+				'event'      => 'view',
+				'value'      => 0,
+				'currency'   => '',
+				'order_id'   => 0,
+				'ref'        => '',
+				'source'     => '',
+				'internal'   => 0,
+				'created_at' => $created_at,
+			),
+			array( '%d', '%d', '%d', '%s', '%s', '%f', '%s', '%d', '%s', '%s', '%d', '%s' )
+		);
+	};
+	// Two old bot rows with no user agent and internal 0, inside the 30-day
+	// window but before the cutoff, plus one recent real shopper row.
+	$cf_old_time   = gmdate( 'Y-m-d H:i:s', time() - ( 20 * DAY_IN_SECONDS ) );
+	$cf_old_cutoff = gmdate( 'Y-m-d', time() - ( 10 * DAY_IN_SECONDS ) ) . ' 00:00:00';
+	$cf_old_insert( 'cf-old-bot-1', $cf_old_time );
+	$cf_old_insert( 'cf-old-bot-2', $cf_old_time );
+	$cf_old_insert( 'cf-old-real', gmdate( 'Y-m-d H:i:s' ) );
+	Checkflow_Stats::flush();
+
+	$cf_old_totals_before = Checkflow_Stats::totals( $cf_old_id, 30 );
+	cf_test_eq( 'old bot rows count before a cutoff is set', (int) $cf_old_totals_before['visitors'], 3 );
+
+	update_option( 'checkflow_exclude_before', $cf_old_cutoff, false );
+	Checkflow_Stats::flush();
+	$cf_old_totals = Checkflow_Stats::totals( $cf_old_id, 30 );
+	$cf_old_steps  = Checkflow_Stats::steps( $cf_old_id, 30 );
+	$cf_old_row    = isset( $cf_old_steps[ $cf_old_step->id ] ) ? $cf_old_steps[ $cf_old_step->id ] : array();
+	cf_test_assert(
+		'the date cutoff removes old bot rows from totals, steps and the excluded count',
+		1 === (int) $cf_old_totals['visitors']
+			&& 2 === (int) $cf_old_totals['excluded']
+			&& isset( $cf_old_row['views'] ) && 1 === (int) $cf_old_row['views'],
+		wp_json_encode( array( $cf_old_totals, $cf_old_row ) )
+	);
+	update_option( 'checkflow_exclude_before', '2026-02-30 00:00:00', false );
+	$cf_old_bad_cutoff = checkflow_exclude_before();
+	update_option( 'checkflow_exclude_before', $cf_old_cutoff, false );
+	cf_test_assert( 'an invalid stored cutoff is ignored', '' === $cf_old_bad_cutoff, $cf_old_bad_cutoff );
+
+	wp_set_current_user( 1 );
+	$_GET = array( 'page' => 'checkflow-stats', 'funnel_id' => (string) $cf_old_id, 'days' => '30', 'cf_refresh' => '1' );
+	ob_start();
+	Checkflow_Admin::screen_stats();
+	$cf_old_html = ob_get_clean();
+	wp_set_current_user( 0 );
+	cf_test_assert(
+		'the Statistics screen shows the old-row cutoff tools',
+		false !== strpos( $cf_old_html, 'checkflow_old_test_rows' )
+			&& false !== strpos( $cf_old_html, 'name="before"' )
+			&& false !== strpos( $cf_old_html, 'Older than (UTC date)' )
+			&& false !== strpos( $cf_old_html, 'Stop excluding old rows' ),
+		substr( $cf_old_html, 0, 800 )
+	);
+
+	$cf_old_invalid_deleted = Checkflow_Events::delete_events_before( 'not-a-date' );
+	$cf_old_deleted         = Checkflow_Events::delete_events_before( $cf_old_cutoff );
+	$cf_old_left_old        = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$cf_old_table} WHERE funnel_id = %d AND session_id LIKE %s", $cf_old_id, 'cf-old-bot-%' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	$cf_old_left_real       = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$cf_old_table} WHERE funnel_id = %d AND session_id = %s", $cf_old_id, 'cf-old-real' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	cf_test_assert(
+		'the delete-before action removes old rows and keeps recent shopper rows',
+		0 === (int) $cf_old_invalid_deleted && (int) $cf_old_deleted >= 2 && 0 === $cf_old_left_old && 1 === $cf_old_left_real,
+		wp_json_encode( array( $cf_old_invalid_deleted, $cf_old_deleted, $cf_old_left_old, $cf_old_left_real ) )
+	);
+
+	delete_option( 'checkflow_exclude_before' );
+	Checkflow_Stats::flush();
+	$cf_old_totals_after = Checkflow_Stats::totals( $cf_old_id, 30 );
+	cf_test_assert(
+		'clearing the cutoff counts the remaining recent row again',
+		1 === (int) $cf_old_totals_after['visitors'] && 0 === (int) $cf_old_totals_after['excluded'],
+		wp_json_encode( $cf_old_totals_after )
+	);
+}
+
+$wpdb->delete( $cf_old_table, array( 'funnel_id' => (int) $cf_old_id ), array( '%d' ) );
+Checkflow_Repository::delete( $cf_old_id );
+Checkflow_Repository::flush_cache();
+$_GET = $cf_old_get_before;
+if ( null === $cf_old_cutoff_before ) {
+	delete_option( 'checkflow_exclude_before' );
+} else {
+	update_option( 'checkflow_exclude_before', $cf_old_cutoff_before, false );
+}
+wp_set_current_user( $cf_old_user_before );
+
+// ---------------------------------------------------------------------------
+// 106. Designed block-builder templates import with their markup, styles,
+//      forms, actions, branches and confirmation intact.
+// ---------------------------------------------------------------------------
+$cf_des_get_before  = $_GET;
+$cf_des_user_before = get_current_user_id();
+$cf_des_library     = Checkflow_Portability::templates();
+$cf_des_ids         = array( 'aurora-lead-magnet', 'atelier-booking', 'summit-waitlist' );
+$cf_des_ok          = true;
+$cf_des_delims      = function ( $html ) {
+	preg_match_all( '/<!--\s*\/?wp:.*?-->/s', (string) $html, $matches );
+	return $matches[0];
+};
+foreach ( $cf_des_ids as $cf_des_tid ) {
+	$cf_des_tpl = isset( $cf_des_library[ $cf_des_tid ] ) ? $cf_des_library[ $cf_des_tid ] : null;
+	if ( ! $cf_des_tpl || empty( $cf_des_tpl['steps'][0]['settings']['custom_css'] ) || empty( $cf_des_tpl['steps'][0]['settings']['form_fields'] ) || empty( $cf_des_tpl['steps'][0]['settings']['body'] ) || false === strpos( $cf_des_tpl['steps'][0]['settings']['body'], 'wp-block' ) || empty( $cf_des_tpl['steps'][0]['settings']['button']['label'] ) || empty( $cf_des_tpl['steps'][0]['settings']['branches'][0]['notify_email'] ) ) {
+		$cf_des_ok = false;
+		break;
+	}
+}
+cf_test_assert( 'the library has three designed block templates with styles, forms, buttons and lead email', $cf_des_ok );
+
+wp_set_current_user( 0 );
+$cf_des_aurora_id   = Checkflow_Portability::create_from_template( 'aurora-lead-magnet' );
+$cf_des_aurora      = is_int( $cf_des_aurora_id ) ? Checkflow_Repository::get( $cf_des_aurora_id ) : null;
+$cf_des_aurora_step = $cf_des_aurora && isset( $cf_des_aurora->steps['landing'] ) ? $cf_des_aurora->steps['landing'] : null;
+$cf_des_aurora_body = $cf_des_aurora_step ? (string) $cf_des_aurora_step->settings['body'] : '';
+$cf_des_aurora_css  = $cf_des_aurora_step ? (string) $cf_des_aurora_step->settings['custom_css'] : '';
+$cf_des_tpl_body   = (string) $cf_des_library['aurora-lead-magnet']['steps'][0]['settings']['body'];
+$cf_des_tpl_delims = $cf_des_delims( $cf_des_tpl_body );
+cf_test_assert(
+	'the Aurora template import keeps every block delimiter comment',
+	$cf_des_tpl_delims && $cf_des_tpl_delims === $cf_des_delims( $cf_des_aurora_body )
+		&& false !== strpos( $cf_des_aurora_body, '<!-- wp:group' )
+		&& false !== strpos( $cf_des_aurora_body, '<!-- /wp:group -->' ),
+	$cf_des_aurora_body
+);
+$cf_des_sanitized = checkflow_kses_blocks( '<!-- wp:paragraph {"x":"a > b"} --><p>Safe</p><!-- /wp:paragraph --><script>alert(1)</script>' );
+cf_test_assert(
+	'block sanitizing keeps block delimiters and drops scripts',
+	false !== strpos( $cf_des_sanitized, '<!-- wp:paragraph {"x":"a > b"} -->' )
+		&& false !== strpos( $cf_des_sanitized, '<!-- /wp:paragraph -->' )
+		&& false === strpos( $cf_des_sanitized, '<script' ),
+	$cf_des_sanitized
+);
+cf_test_assert(
+	'the Aurora template imports its block hero, CSS, form and action',
+	$cf_des_aurora && 'draft' === $cf_des_aurora->status
+		&& false !== strpos( $cf_des_aurora_body, 'cf-aurora__title' )
+		&& false !== strpos( $cf_des_aurora_body, 'href="#checkflow-form"' )
+		&& false !== strpos( $cf_des_aurora_css, '.cf-aurora--hero' )
+		&& false !== strpos( $cf_des_aurora_css, 'linear-gradient' )
+		&& isset( $cf_des_aurora_step->settings['form_fields'][1]['name'] ) && 'email' === $cf_des_aurora_step->settings['form_fields'][1]['name']
+		&& 'Send my free playbook' === $cf_des_aurora_step->settings['button']['label'],
+	$cf_des_aurora_body
+);
+if ( $cf_des_aurora && $cf_des_aurora_step ) {
+	$cf_des_rendered = Checkflow_Steps::render_content( $cf_des_aurora_body );
+	$cf_des_form     = Checkflow_Forms::render( $cf_des_aurora_step );
+	cf_test_assert(
+		'the imported hero and form render as a designed landing page with a form anchor',
+		false !== strpos( $cf_des_rendered, 'cf-aurora--hero' )
+			&& false !== strpos( $cf_des_rendered, 'href="#checkflow-form"' )
+			&& false !== strpos( $cf_des_form, 'id="checkflow-form"' )
+			&& false !== strpos( $cf_des_form, 'Send my free playbook' ),
+		substr( $cf_des_form, 0, 400 )
+	);
+	cf_test_assert(
+		'the Aurora confirmation step keeps its designed body and CSS',
+		isset( $cf_des_aurora->steps['thankyou'] )
+			&& false !== strpos( (string) $cf_des_aurora->steps['thankyou']->settings['body'], 'cf-aurora--thanks' )
+			&& false !== strpos( (string) $cf_des_aurora->steps['thankyou']->settings['custom_css'], '.cf-aurora__title' )
+	);
+
+	$cf_des_export  = Checkflow_Portability::export_funnel( $cf_des_aurora_id );
+	$cf_des_copy_id = $cf_des_export ? Checkflow_Portability::import_funnel( wp_json_encode( $cf_des_export ) ) : 0;
+	$cf_des_copy    = is_int( $cf_des_copy_id ) ? Checkflow_Repository::get( $cf_des_copy_id ) : null;
+	$cf_des_copy_st = $cf_des_copy && isset( $cf_des_copy->steps['landing'] ) ? $cf_des_copy->steps['landing'] : null;
+	cf_test_assert(
+		'an exported designed funnel imports again with its block markup and CSS',
+		$cf_des_copy_st
+			&& false !== strpos( (string) $cf_des_copy_st->settings['body'], 'cf-aurora__title' )
+			&& false !== strpos( (string) $cf_des_copy_st->settings['custom_css'], '.cf-aurora--hero' )
+			&& false !== strpos( (string) $cf_des_copy_st->settings['custom_css'], 'radial-gradient' ),
+		$cf_des_copy_st ? (string) $cf_des_copy_st->settings['custom_css'] : ''
+	);
+	cf_test_assert(
+		'the exported designed funnel keeps its block comments and imports them again',
+		$cf_des_export
+			&& $cf_des_tpl_delims === $cf_des_delims( (string) $cf_des_export['steps'][0]['settings']['body'] )
+			&& $cf_des_copy_st
+			&& $cf_des_tpl_delims === $cf_des_delims( (string) $cf_des_copy_st->settings['body'] )
+			&& false !== strpos( (string) $cf_des_copy_st->settings['body'], '<!-- wp:buttons' ),
+		$cf_des_copy_st ? (string) $cf_des_copy_st->settings['body'] : ''
+	);
+	if ( $cf_des_copy ) {
+		Checkflow_Repository::delete( $cf_des_copy_id );
+	}
+}
+Checkflow_Repository::delete( $cf_des_aurora_id );
+Checkflow_Repository::flush_cache();
+
+$cf_des_atelier_id   = Checkflow_Portability::create_from_template( 'atelier-booking' );
+$cf_des_atelier      = is_int( $cf_des_atelier_id ) ? Checkflow_Repository::get( $cf_des_atelier_id ) : null;
+$cf_des_atelier_step = $cf_des_atelier && isset( $cf_des_atelier->steps['landing'] ) ? $cf_des_atelier->steps['landing'] : null;
+$cf_des_summit_id    = Checkflow_Portability::create_from_template( 'summit-waitlist' );
+$cf_des_summit       = is_int( $cf_des_summit_id ) ? Checkflow_Repository::get( $cf_des_summit_id ) : null;
+$cf_des_summit_step  = $cf_des_summit && isset( $cf_des_summit->steps['landing'] ) ? $cf_des_summit->steps['landing'] : null;
+cf_test_assert(
+	'the Atelier and Summit templates import with their own design and forms',
+	$cf_des_atelier_step && $cf_des_summit_step
+		&& false !== strpos( (string) $cf_des_atelier_step->settings['body'], 'cf-atelier__title' )
+		&& false !== strpos( (string) $cf_des_atelier_step->settings['body'], '<!-- wp:group' )
+		&& false !== strpos( (string) $cf_des_atelier_step->settings['body'], '<!-- /wp:group -->' )
+		&& false !== strpos( (string) $cf_des_atelier_step->settings['custom_css'], '#2f6f4e' )
+		&& isset( $cf_des_atelier_step->settings['form_fields'][2]['name'] ) && 'service' === $cf_des_atelier_step->settings['form_fields'][2]['name']
+		&& false !== strpos( (string) $cf_des_summit_step->settings['body'], 'cf-summit__title' )
+		&& false !== strpos( (string) $cf_des_summit_step->settings['body'], '<!-- wp:buttons' )
+		&& false !== strpos( (string) $cf_des_summit_step->settings['custom_css'], '#a3e635' )
+		&& isset( $cf_des_summit_step->settings['form_fields'][1]['name'] ) && 'interest' === $cf_des_summit_step->settings['form_fields'][1]['name']
+);
+cf_test_assert(
+	'designed template form styles fix placeholder and dark-theme contrast',
+	false !== strpos( (string) $cf_des_aurora_css, '::placeholder' )
+		&& false !== strpos( (string) $cf_des_atelier_step->settings['custom_css'], '.checkflow-form__req' )
+		&& false !== strpos( (string) $cf_des_summit_step->settings['custom_css'], '::placeholder' )
+		&& false !== strpos( (string) $cf_des_summit_step->settings['custom_css'], '.checkflow-form__error-text' )
+		&& false !== strpos( (string) $cf_des_summit_step->settings['custom_css'], 'aria-invalid="true"' )
+);
+Checkflow_Repository::delete( $cf_des_atelier_id );
+Checkflow_Repository::delete( $cf_des_summit_id );
+Checkflow_Repository::flush_cache();
+
+cf_test_assert(
+	'every designed template lists all supported page builders',
+	array_keys( Checkflow_Portability::builders() ) === Checkflow_Portability::template_builders( $cf_des_library['aurora-lead-magnet'] )
+		&& array_keys( Checkflow_Portability::builders() ) === Checkflow_Portability::template_builders( $cf_des_library['atelier-booking'] )
+		&& array_keys( Checkflow_Portability::builders() ) === Checkflow_Portability::template_builders( $cf_des_library['summit-waitlist'] )
+);
+wp_set_current_user( 1 );
+$_GET = array( 'page' => 'checkflow-templates', 'templates_search' => 'aurora', 'templates_builder' => 'elementor' );
+ob_start();
+Checkflow_Admin::screen_templates();
+$cf_des_html = ob_get_clean();
+wp_set_current_user( 0 );
+cf_test_assert(
+	'the Templates screen lists a designed template with builder badges and its import button',
+	false !== strpos( $cf_des_html, 'Aurora lead magnet' )
+		&& false !== strpos( $cf_des_html, 'name="checkflow_template" value="aurora-lead-magnet"' )
+		&& false !== strpos( $cf_des_html, 'Use this template' )
+		&& false !== strpos( $cf_des_html, 'name="templates_builder"' )
+		&& false !== strpos( $cf_des_html, 'checkflow-builder-badge--elementor' )
+		&& false !== strpos( $cf_des_html, 'checkflow-builder-badge--block-editor' ),
+	substr( $cf_des_html, 0, 800 )
+);
+$_GET = $cf_des_get_before;
+wp_set_current_user( $cf_des_user_before );
 
 // ---------------------------------------------------------------------------
 // Output.

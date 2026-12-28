@@ -41,6 +41,7 @@ class Checkflow_Admin {
 		add_action( 'admin_post_checkflow_repair_revenue', array( __CLASS__, 'repair_revenue' ) );
 		add_action( 'admin_post_checkflow_ignore_test_events', array( __CLASS__, 'ignore_test_events' ) );
 		add_action( 'admin_post_checkflow_delete_test_events', array( __CLASS__, 'delete_test_events' ) );
+		add_action( 'admin_post_checkflow_old_test_rows', array( __CLASS__, 'old_test_rows' ) );
 		add_action( 'admin_post_checkflow_export_funnel', array( __CLASS__, 'export_funnel' ) );
 		add_action( 'admin_post_checkflow_import_funnel', array( __CLASS__, 'import_funnel' ) );
 		add_action( 'wp_ajax_checkflow_test_rule', array( __CLASS__, 'test_rule' ) );
@@ -854,20 +855,25 @@ class Checkflow_Admin {
 		$search   = isset( $_GET['templates_search'] ) ? sanitize_text_field( wp_unslash( $_GET['templates_search'] ) ) : '';
 		$category = isset( $_GET['templates_category'] ) ? sanitize_text_field( wp_unslash( $_GET['templates_category'] ) ) : '';
 		$source   = isset( $_GET['templates_source'] ) ? sanitize_key( wp_unslash( $_GET['templates_source'] ) ) : '';
+		$builder  = isset( $_GET['templates_builder'] ) ? sanitize_key( wp_unslash( $_GET['templates_builder'] ) ) : '';
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
-		$sources = array(
+		$sources  = array(
 			'bundled'   => Checkflow_Portability::source_label( 'bundled' ),
 			'pack'      => Checkflow_Portability::source_label( 'pack' ),
 			'catalogue' => Checkflow_Portability::source_label( 'catalogue' ),
 		);
+		$builders = Checkflow_Portability::builders();
 		if ( ! isset( $sources[ $source ] ) ) {
 			$source = '';
+		}
+		if ( ! isset( $builders[ $builder ] ) ) {
+			$builder = '';
 		}
 		if ( ! isset( $categories[ $category ] ) ) {
 			$category = '';
 		}
-		$filtered        = Checkflow_Portability::filter_templates( $templates, $search, $category, $source );
-		$filters_active  = '' !== $search || '' !== $category || '' !== $source;
+		$filtered        = Checkflow_Portability::filter_templates( $templates, $search, $category, $source, $builder );
+		$filters_active  = '' !== $search || '' !== $category || '' !== $source || '' !== $builder;
 		$clear_url       = checkflow_admin_url( array( 'page' => 'checkflow-templates' ) );
 		$settings_url    = checkflow_admin_url( array( 'page' => 'checkflow-settings' ) ) . '#checkflow-set-content';
 		$catalogue_url   = trim( (string) checkflow_setting( 'template_catalogue_url', '' ) );
@@ -945,6 +951,14 @@ class Checkflow_Admin {
 						<?php endforeach; ?>
 					</select>
 				</label>
+				<label><?php esc_html_e( 'Page builder', 'checkflow' ); ?>
+					<select name="templates_builder">
+						<option value=""><?php esc_html_e( 'All page builders', 'checkflow' ); ?></option>
+						<?php foreach ( $builders as $builder_key => $builder_label ) : ?>
+							<option value="<?php echo esc_attr( $builder_key ); ?>" <?php selected( $builder, $builder_key ); ?>><?php echo esc_html( $builder_label ); ?></option>
+						<?php endforeach; ?>
+					</select>
+				</label>
 				<p class="checkflow-template-filters__actions">
 					<button class="button" type="submit"><?php esc_html_e( 'Filter', 'checkflow' ); ?></button>
 					<?php if ( $filters_active ) : ?>
@@ -987,6 +1001,16 @@ class Checkflow_Admin {
 								<?php if ( ! empty( $template['tags'] ) && is_array( $template['tags'] ) ) : ?>
 									<p class="checkflow-template-tags"><?php echo esc_html( implode( ', ', array_map( 'strval', $template['tags'] ) ) ); ?></p>
 								<?php endif; ?>
+								<?php $template_builders = Checkflow_Portability::template_builders( $template ); ?>
+								<p class="checkflow-template-builders">
+									<span class="checkflow-template-builders__label"><?php esc_html_e( 'Works with', 'checkflow' ); ?></span>
+									<?php foreach ( $template_builders as $builder_key ) : ?>
+										<span class="checkflow-builder-badge checkflow-builder-badge--<?php echo esc_attr( $builder_key ); ?>" title="<?php echo esc_attr( Checkflow_Portability::builder_label( $builder_key ) ); ?>">
+											<?php echo self::builder_icon( $builder_key ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+											<span class="screen-reader-text"><?php echo esc_html( Checkflow_Portability::builder_label( $builder_key ) ); ?></span>
+										</span>
+									<?php endforeach; ?>
+								</p>
 								<button class="button" type="submit" name="checkflow_template" value="<?php echo esc_attr( $template_id ); ?>"><?php esc_html_e( 'Use this template', 'checkflow' ); ?></button>
 							</div>
 						<?php endforeach; ?>
@@ -1113,6 +1137,38 @@ class Checkflow_Admin {
 			return $labels[ $key ];
 		}
 		return ucwords( str_replace( array( '_', '-' ), ' ', (string) $type ) );
+	}
+
+	/**
+	 * Page builder badge icons, keyed by builder.
+	 *
+	 * Each icon is a 24×24 inline mark drawn with currentColor, so the badge
+	 * CSS decides the colour and the mark stays sharp at any size.
+	 *
+	 * @return array<string,string> Inner SVG markup keyed by builder key.
+	 */
+	protected static function builder_icons() {
+		return array(
+			'block-editor'   => '<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>',
+			'elementor'      => '<rect x="4" y="4" width="3" height="16" rx="1"/><rect x="9" y="4" width="11" height="3" rx="1"/><rect x="9" y="10.5" width="8" height="3" rx="1"/><rect x="9" y="17" width="11" height="3" rx="1"/>',
+			'divi'           => '<path d="M5 4h6.5a8 8 0 0 1 0 16H5V4Zm4 4v8h2.5a4 4 0 0 0 0-8H9Z"/>',
+			'bricks'         => '<path d="M3 3h8v5H3zM13 3h8v5h-8zM1 10h5v5H1zM8 10h8v5H8zM18 10h5v5h-5zM3 17h8v4H3zM13 17h8v4h-8z"/>',
+			'beaver-builder' => '<path d="M5 3h8a4 4 0 0 1 2 7.5A4.5 4.5 0 0 1 13 19H5V3Zm4 4v3h4a1.5 1.5 0 0 0 0-3h-4Zm0 6v3h4.5a1.5 1.5 0 0 0 0-3H9Z"/>',
+		);
+	}
+
+	/**
+	 * Inline SVG icon for one page builder badge.
+	 *
+	 * @param string $key Builder key.
+	 * @return string
+	 */
+	protected static function builder_icon( $key ) {
+		$icons = self::builder_icons();
+		if ( ! isset( $icons[ $key ] ) ) {
+			return '';
+		}
+		return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true" focusable="false">' . $icons[ $key ] . '</svg>';
 	}
 
 	/**
@@ -3996,6 +4052,18 @@ class Checkflow_Admin {
 					<button class="button" onclick="return confirm('<?php echo esc_js( __( 'Permanently delete every excluded test event in this funnel? This cannot be undone.', 'checkflow' ) ); ?>');"><span class="dashicons dashicons-trash" aria-hidden="true"></span> <?php esc_html_e( 'Delete excluded test rows', 'checkflow' ); ?></button>
 					<span class="description"><?php esc_html_e( 'Removes events already marked as excluded in this funnel. Normal shopper events are kept.', 'checkflow' ); ?></span>
 				</form>
+				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="checkflow-maintenance__form">
+					<?php wp_nonce_field( 'checkflow_old_test_rows' ); ?>
+					<input type="hidden" name="action" value="checkflow_old_test_rows">
+					<input type="hidden" name="funnel_id" value="<?php echo esc_attr( (string) $funnel_id ); ?>">
+					<label><?php esc_html_e( 'Older than (UTC date)', 'checkflow' ); ?> <input type="date" name="before" value="<?php echo esc_attr( substr( checkflow_exclude_before(), 0, 10 ) ); ?>" required></label>
+					<button class="button" name="operation" value="exclude" onclick="return confirm('<?php echo esc_js( __( 'Hide every event before this UTC date from all reports? The rows stay in the database.', 'checkflow' ) ); ?>');"><span class="dashicons dashicons-hidden" aria-hidden="true"></span> <?php esc_html_e( 'Exclude rows before this date', 'checkflow' ); ?></button>
+					<button class="button" name="operation" value="delete" onclick="return confirm('<?php echo esc_js( __( 'Permanently delete every event before this UTC date in all funnels? This cannot be undone.', 'checkflow' ) ); ?>');"><span class="dashicons dashicons-trash" aria-hidden="true"></span> <?php esc_html_e( 'Delete rows before this date', 'checkflow' ); ?></button>
+					<?php if ( '' !== checkflow_exclude_before() ) : ?>
+						<button class="button" name="operation" value="clear" formnovalidate><?php esc_html_e( 'Stop excluding old rows', 'checkflow' ); ?></button>
+					<?php endif; ?>
+					<span class="description"><?php esc_html_e( 'Old bot, preview and test events saved before 0.10.169 have no stored user agent, so Checkflow cannot tell them apart. Exclude hides every event before this date from all reports; Delete removes every event before this date. Dates use UTC.', 'checkflow' ); ?></span>
+				</form>
 			</details>
 
 			<?php if ( ! $funnel ) : ?>
@@ -4741,7 +4809,7 @@ class Checkflow_Admin {
 			$step_key      = sanitize_key( $row['key'] );
 			$stored_step   = isset( $stored_step_settings[ $step_key ] ) ? $stored_step_settings[ $step_key ] : array();
 			$step_settings = array(
-				'body'            => isset( $row['body'] ) ? wp_kses_post( $row['body'] ) : '',
+				'body'            => isset( $row['body'] ) ? checkflow_kses_blocks( $row['body'] ) : '',
 				'hide_default'    => ! empty( $row['hide_default'] ) ? 1 : 0,
 				'variant_autostop' => ! empty( $row['variant_autostop'] ) ? 1 : 0,
 				'next_step'       => isset( $row['next_step'] ) ? sanitize_key( $row['next_step'] ) : '',
@@ -4782,7 +4850,7 @@ class Checkflow_Admin {
 					if ( ! is_array( $variant ) ) {
 						continue;
 					}
-					$variant_body = isset( $variant['body'] ) ? wp_kses_post( $variant['body'] ) : '';
+					$variant_body = isset( $variant['body'] ) ? checkflow_kses_blocks( $variant['body'] ) : '';
 					$has_body     = '' !== trim( $variant_body );
 					$variant_page = isset( $variant['page_id'] ) ? (int) $variant['page_id'] : 0;
 					if ( empty( $variant['label'] ) && empty( $variant['id'] ) && ! $has_body && ! $variant_page ) {
@@ -4967,6 +5035,62 @@ class Checkflow_Admin {
 					'page'             => 'checkflow-stats',
 					'funnel_id'        => $funnel_id,
 					'checkflow_msg'    => 'cleared',
+					'checkflow_detail' => rawurlencode( $detail ),
+				),
+				admin_url( 'admin.php' )
+			)
+		);
+		exit;
+	}
+
+	/**
+	 * Exclude or delete every old event before a UTC date.
+	 *
+	 * @return void
+	 */
+	public static function old_test_rows() {
+		if ( ! current_user_can( 'manage_woocommerce' ) ) {
+			wp_die( esc_html__( 'Not allowed.', 'checkflow' ) );
+		}
+		check_admin_referer( 'checkflow_old_test_rows' );
+		$operation = isset( $_POST['operation'] ) ? sanitize_key( wp_unslash( $_POST['operation'] ) ) : '';
+		$date      = isset( $_POST['before'] ) ? sanitize_text_field( wp_unslash( $_POST['before'] ) ) : '';
+		$funnel_id = isset( $_POST['funnel_id'] ) ? (int) $_POST['funnel_id'] : 0;
+		$before    = checkflow_utc_cutoff( $date );
+		$day       = substr( $before, 0, 10 );
+		$msg       = 'error';
+		$detail    = __( 'Choose an action and a valid date.', 'checkflow' );
+		if ( 'clear' === $operation ) {
+			delete_option( 'checkflow_exclude_before' );
+			Checkflow_Stats::flush();
+			$msg    = 'cleared_old';
+			$detail = __( 'Old rows are no longer excluded by date.', 'checkflow' );
+		} elseif ( '' !== $before && 'exclude' === $operation ) {
+			update_option( 'checkflow_exclude_before', $before, false );
+			Checkflow_Stats::flush();
+			$msg    = 'excluded_old';
+			$detail = sprintf(
+				/* translators: %s UTC date */
+				__( 'Events before %s UTC are excluded from reports.', 'checkflow' ),
+				$day
+			);
+		} elseif ( '' !== $before && 'delete' === $operation ) {
+			$count = Checkflow_Events::delete_events_before( $before );
+			Checkflow_Stats::flush();
+			$msg    = 'purged_old';
+			$detail = sprintf(
+				/* translators: 1: number of events deleted, 2: UTC date */
+				_n( '%1$s event before %2$s UTC was deleted.', '%1$s events before %2$s UTC were deleted.', $count, 'checkflow' ),
+				number_format_i18n( $count ),
+				$day
+			);
+		}
+		wp_safe_redirect(
+			add_query_arg(
+				array(
+					'page'             => 'checkflow-stats',
+					'funnel_id'        => $funnel_id,
+					'checkflow_msg'    => $msg,
 					'checkflow_detail' => rawurlencode( $detail ),
 				),
 				admin_url( 'admin.php' )
@@ -6195,6 +6319,9 @@ class Checkflow_Admin {
 			'repaired'  => __( 'Revenue repaired.', 'checkflow' ),
 			'ignored'   => __( 'Test rows ignored.', 'checkflow' ),
 			'cleared'   => __( 'Excluded test rows removed.', 'checkflow' ),
+			'excluded_old' => __( 'Old rows excluded.', 'checkflow' ),
+			'purged_old' => __( 'Old rows deleted.', 'checkflow' ),
+			'cleared_old' => __( 'Old rows included again.', 'checkflow' ),
 			'imported'  => __( 'Imported. Review it, then activate when ready.', 'checkflow' ),
 			'removed'   => __( 'Stored failure removed.', 'checkflow' ),
 			'resent'    => __( 'Lead email resent.', 'checkflow' ),

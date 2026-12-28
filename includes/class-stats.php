@@ -86,9 +86,9 @@ class Checkflow_Stats {
 	/**
 	 * SQL condition that leaves internal/test events out of a report.
 	 *
-	 * Flags events recorded as internal and legacy events whose visitor row
+	 * Flags events recorded as internal, legacy events whose visitor row
 	 * belongs to a store manager (admin or preview traffic) before the flag is
-	 * applied by the maintenance action.
+	 * applied by the maintenance action, and events before the old-row cutoff.
 	 *
 	 * @param array  $params Query parameters, appended for the placeholders.
 	 * @param string $alias  Optional table alias prefix.
@@ -104,25 +104,36 @@ class Checkflow_Stats {
 				$params[] = $session_id;
 			}
 		}
+		$before = checkflow_exclude_before();
+		if ( '' !== $before ) {
+			$sql     .= ' AND ' . $prefix . 'created_at >= %s';
+			$params[] = $before;
+		}
 		return $sql;
 	}
 
 	/**
-	 * SQL condition selecting excluded internal/test events.
+	 * SQL condition selecting excluded internal, test and old-cutoff events.
 	 *
 	 * @param array $params Query parameters, appended for the placeholders.
 	 * @return string
 	 */
 	protected static function excluded_sql( &$params ) {
+		$parts    = array( 'internal = 1' );
 		$sessions = Checkflow_Events::manager_session_ids();
-		if ( ! $sessions ) {
-			return 'internal = 1';
+		if ( $sessions ) {
+			$placeholders = implode( ',', array_fill( 0, count( $sessions ), '%s' ) );
+			foreach ( $sessions as $session_id ) {
+				$params[] = $session_id;
+			}
+			$parts[] = 'session_id IN (' . $placeholders . ')';
 		}
-		$placeholders = implode( ',', array_fill( 0, count( $sessions ), '%s' ) );
-		foreach ( $sessions as $session_id ) {
-			$params[] = $session_id;
+		$before = checkflow_exclude_before();
+		if ( '' !== $before ) {
+			$parts[]  = 'created_at < %s';
+			$params[] = $before;
 		}
-		return '(internal = 1 OR session_id IN (' . $placeholders . '))';
+		return 1 === count( $parts ) ? $parts[0] : '(' . implode( ' OR ', $parts ) . ')';
 	}
 
 	/**

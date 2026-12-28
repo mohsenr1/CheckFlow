@@ -221,6 +221,34 @@ function checkflow_is_bot() {
 }
 
 /**
+ * Normalise a UTC date or date start to Y-m-d 00:00:00.
+ *
+ * @param mixed $value Date (Y-m-d) or UTC datetime start (Y-m-d 00:00:00).
+ * @return string Normalised cutoff, or an empty string when invalid.
+ */
+function checkflow_utc_cutoff( $value ) {
+	$value = trim( (string) $value );
+	if ( ! preg_match( '/^(\d{4}-\d{2}-\d{2})(?: 00:00:00)?$/', $value, $matches ) ) {
+		return '';
+	}
+	$parts = explode( '-', $matches[1] );
+	return checkdate( (int) $parts[1], (int) $parts[2], (int) $parts[0] ) ? $matches[1] . ' 00:00:00' : '';
+}
+
+/**
+ * UTC cutoff before which events are left out of every report.
+ *
+ * Old bot, preview and test rows stored before the internal flag existed
+ * have no saved user agent. The merchant can set a date cutoff to exclude
+ * them, or use the maintenance action to delete them.
+ *
+ * @return string UTC datetime (Y-m-d 00:00:00), or an empty string when off.
+ */
+function checkflow_exclude_before() {
+	return checkflow_utc_cutoff( get_option( 'checkflow_exclude_before', '' ) );
+}
+
+/**
  * URL that turns the remembered preview off.
  *
  * @return string
@@ -325,6 +353,39 @@ function checkflow_sanitize_selector( $selector ) {
 	$selector = preg_replace( '/[;{}<>]/', '', (string) $selector );
 	$selector = preg_replace( '/\s+/', ' ', (string) $selector );
 	return substr( trim( (string) $selector ), 0, 200 );
+}
+
+/**
+ * Sanitize HTML and keep WordPress block delimiter comments.
+ *
+ * wp_kses_post() can drop an HTML comment whose text holds characters such as
+ * < or >, including a <!-- wp:... --> marker that makes block content editable.
+ * Block delimiters are protected before the HTML filter runs, then put back.
+ *
+ * @param string $html Raw HTML.
+ * @return string
+ */
+function checkflow_kses_blocks( $html ) {
+	$html = (string) $html;
+	if ( '' === $html || false === strpos( $html, '<!--' ) ) {
+		return wp_kses_post( $html );
+	}
+	$tokens    = array();
+	$prefix    = 'CFBLOCK' . substr( md5( $html ), 0, 8 ) . 'X';
+	$protected = preg_replace_callback(
+		'/<!--\s*\/?wp:.*?-->/s',
+		function ( $match ) use ( &$tokens, $prefix ) {
+			$token            = $prefix . count( $tokens ) . 'X';
+			$tokens[ $token ] = $match[0];
+			return $token;
+		},
+		$html
+	);
+	if ( null === $protected ) {
+		return wp_kses_post( $html );
+	}
+	$clean = wp_kses_post( $protected );
+	return strtr( $clean, $tokens );
 }
 
 /**

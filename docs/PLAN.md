@@ -4647,3 +4647,195 @@ stopped.
 steps on the route, conditional steps, `end-here`, per-variant drop-off, a
 variant-less step, and the Statistics screen column and header. Flow text,
 layout, link and touch checks pass.
+
+## 136. Exclude or delete old rows that have no saved user agent (0.10.171)
+
+Old bot, preview and test events saved before 0.10.169 were never flagged
+internal, and their user agent was never stored. Checkflow cannot tell those
+rows apart from real shopper rows. The new date cutoff gives the merchant a
+direct control instead of guessing.
+
+### What changed
+
+* `checkflow_exclude_before()` reads the `checkflow_exclude_before` option,
+  a UTC date stored as `Y-m-d 00:00:00` and validated with `checkdate()`.
+  Bad values are ignored.
+* `Checkflow_Stats::visible_sql()` adds `created_at >= cutoff` when the
+  cutoff is set, and `excluded_sql()` adds `created_at < cutoff`. Every
+  report query, the excluded count and auto-stop use those helpers, so old
+  rows leave the totals, step/variant reports, drop-off and sources without
+  the cutoff deleting data.
+* `Checkflow_Events::delete_events_before( $before )` removes every row older
+  than the cutoff. `checkflow_utc_cutoff()` validates the date for the option,
+  the delete call and the maintenance handler.
+* The Statistics maintenance block has an **Older than (UTC date)** form with
+  three actions: **Exclude rows before this date**, **Delete rows before this
+  date**, and, when a cutoff is set, **Stop excluding old rows**. The delete
+  action asks for confirmation and removes rows in every funnel, matching the
+  global cutoff. Notices explain the result.
+
+### Checked
+
+`php -l`, the POT generator and the full harness pass on
+`http://test-84.local`: 1462 passed, 0 failed. New harness section 105 covers
+old rows with `internal = 0` and no user agent, the cutoff excluding them
+from totals, steps and the excluded count, invalid cutoff values ignored, the
+maintenance form and buttons, delete-before keeping recent shopper rows, and
+clearing the cutoff. Flow text, layout, link and touch checks pass.
+
+## 137. Designed block-builder templates (0.10.172)
+
+The bundled starters were plain funnel skeletons: headers, copy, form styling
+and confirmation pages were left to the merchant. Three designed starters now
+ship in the library, built from core block markup plus per-step CSS so they
+render the same in any theme without Elementor.
+
+### What changed
+
+* `Checkflow_Portability::designer_templates()` adds three bundled templates:
+  **Aurora lead magnet** (gradient hero, proof strip, email form, matching
+  confirmation), **Atelier booking request** (warm editorial hero, benefit
+  list, service select and textarea form) and **Summit waitlist** (dark launch
+  hero, stat strip, quote, interest select). Each has a conversion-focused
+  headline, subhead, call-to-action button that jumps to the form, styled
+  form button, lead-notification branch to the store admin and a designed
+  thank-you step.
+* Template bodies are core block markup (group, heading, paragraph, buttons,
+  list, quote) rendered through `do_blocks()`. Each landing and thank-you step
+  carries matching `custom_css` with its palette, spacing, inputs, focus
+  states, buttons and mobile rules. The three palette helpers are
+  `aurora_css()`, `atelier_css()` and `summit_css()`.
+* `Checkflow_Forms::render()` gives the form `id="checkflow-form"`, so the
+  hero button in every template scrolls to the form. The CSS styles that form
+  and the primary button directly.
+* New bundled categories **Booking** and **Waitlist** are labelled in the
+  category filter and cards. All three templates import through the existing
+  Templates screen **Use this template** action and through funnel export
+  import, keeping their block markup, CSS, fields, button labels and branch.
+
+### Checked
+
+`php -l`, the POT generator and the full harness pass on
+`http://test-84.local`: 1469 passed, 0 failed. New harness section 106 covers
+the three templates in the library, importing Aurora with its body, CSS,
+fields, button and branch, rendering the hero and form anchor, the designed
+confirmation, an export/import round trip keeping markup and gradients, the
+Atelier and Summit templates, and the Templates screen search card and import
+button. Flow text, layout, link and touch checks pass. The pages were rendered
+and asserted in the harness, not viewed in a browser.
+
+## 138. Keep block comments through import, export and save (0.10.173)
+
+### Problem
+
+Block content must keep its `<!-- wp:... -->` delimiter comments so the designed
+template steps stay editable blocks. `wp_kses_post()` can drop a comment when
+its attributes contain characters such as `>`, so block delimiters need
+explicit protection in import, save and export.
+
+### Change
+
+* `checkflow_kses_blocks()` in `includes/helpers.php` protects block delimiter
+  comments (`<!-- wp:... -->` and `<!-- /wp:... -->`) with tokens, runs
+  `wp_kses_post()`, then restores the delimiters unchanged. Scripts and unsafe
+  tags are still removed.
+* `Checkflow_Portability::sanitize_settings()` uses the helper for strings, so
+  template creation and funnel import keep block markup.
+* The editor step save and variant body save in `Checkflow_Admin` use the same
+  helper.
+* `export_funnel()` already returns stored settings unchanged, so exports keep
+  the block comments and an import keeps them again.
+
+### Checked
+
+Harness section 106 now asserts that the Aurora template import keeps every
+block delimiter comment, that export and import keep the same delimiters, that
+Atelier and Summit keep block markup, and that the sanitizer keeps block
+delimiters (including attributes with `>` characters) while dropping
+scripts. `php -l`, the POT generator and the full harness pass on
+`http://test-84.local`.
+
+## 139. Template browser review: form contrast fixes (0.10.174)
+
+### Problem
+
+Viewed the three designed templates at 1280 px and 390 px. Layout, spacing and
+the desktop and phone columns held up. Two contrast problems showed up in the
+forms:
+
+* The Summit dark form used the browser default placeholder grey and red
+  required markers and error text, which were dim on the dark inputs.
+* Atelier and Aurora required markers used the default light red, and Aurora's
+  small print could sit on the bright end of the purple gradient.
+
+### Change
+
+* Aurora: small print is white, placeholder text is `#675a82`, and required
+  markers are `#b42318`.
+* Atelier: placeholder text is `#6b6557` and required markers are `#b42318`.
+* Summit: placeholder text is `#94a3b8`; required markers, invalid borders and
+  error text use light reds (`#fca5a5`, `#fecaca`); select options use the dark
+  input colours.
+* Harness section 106 checks the new placeholder, required-marker and error
+  styles in the template CSS.
+
+### Checked
+
+`php -l`, the POT generator and the full harness pass on `http://test-84.local`.
+Re-opened the templates in the browser after the change. Layout and spacing did
+not change.
+
+## 140. Page builder badges and filter for templates (0.10.175)
+
+### Change
+
+* `Checkflow_Portability::builders()` lists the supported page builders:
+  block editor, Elementor, Divi, Bricks and Beaver Builder, each with a human
+  label. `builder_label()` reads the label for one key.
+* Templates can list their own `builders` keys. `template_builders()` keeps
+  only known keys, maps the `gutenberg`, `block` and `beaver` aliases, and
+  defaults to every supported builder because Checkflow renders template
+  steps itself. Catalogue packs can set a smaller list.
+* `filter_templates()` takes a fifth `builder` argument, drops templates that
+  do not list that builder, and includes builder labels in search text.
+* The Templates screen has a **Page builder** filter with **All page builders**
+  and each builder. Each card shows a **Works with** row of builder badge icons
+  with `title` and screen reader labels. `Checkflow_Admin::builder_icons()` and
+  `builder_icon()` hold the inline SVG marks, drawn with `currentColor`; badge
+  colours live in `assets/css/admin.css`.
+* The three designed templates list all five builders in their metadata.
+* Harness covers the builder icons, the screen filter, badge markup, the three
+designed templates' builder metadata, and filtering with a template that lists
+a subset.
+
+### Checked
+
+`php -l`, the POT generator and the full harness pass on `http://test-84.local`.
+
+## 141. Review cleanup for 0.10.171 and 0.10.172 changes (0.10.176)
+
+### Change
+
+* `checkflow_utc_cutoff()` validates a UTC date or date start once, and
+  `checkflow_exclude_before()`, `delete_events_before()` and the maintenance
+  handler use it. The three copied regex and `checkdate()` checks are gone.
+* `delete_events_before()` no longer takes an unused funnel id. Old-row
+  deletion is global, matching the maintenance form.
+* The old-row delete notice uses `%1$s` for the formatted count, so numbers
+  such as 1,200 are not cut to 1. The invalid action notice names both the
+  action and the date.
+* `Checkflow_Stats` calls `checkflow_exclude_before()` directly. The stats SQL
+  comments name the old-row cutoff.
+* The page builder badge row lost an unsupported `aria-label` on a paragraph;
+  the visible label, badge titles and screen reader text stay. Alias mapping
+  uses one array, and the Summit hero and confirmation share one background
+  rule. A stray copied docblock in `Checkflow_Admin` is removed.
+* `checkflow_kses_blocks()` has a correct docblock and returns `strtr()`
+  directly. The 0.10.173 changelog no longer claims that safe HTML comments
+  are removed.
+
+### Checked
+
+`php -l`, the POT generator and the full harness pass on `http://test-84.local`.
+The harness delete check now accepts the global event count while confirming
+that its own old rows are gone and its recent shopper row stays.

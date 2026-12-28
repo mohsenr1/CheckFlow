@@ -205,6 +205,22 @@ class Checkflow_Events {
 	}
 
 	/**
+	 * Delete every event older than a UTC cutoff.
+	 *
+	 * @param string $before UTC date or datetime start.
+	 * @return int Rows deleted.
+	 */
+	public static function delete_events_before( $before ) {
+		global $wpdb;
+		$before = checkflow_utc_cutoff( $before );
+		if ( '' === $before ) {
+			return 0;
+		}
+		$table = Checkflow_Schema::table( 'events' );
+		return (int) $wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE created_at < %s", $before ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	}
+
+	/**
 	 * Normalise a currency code stored on an event.
 	 *
 	 * @param string $currency Currency code.

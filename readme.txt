@@ -3,7 +3,7 @@ Contributors: virtualwave
 Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.2
-Stable tag: 0.10.170
+Stable tag: 0.10.176
 Requires PHP: 7.4
 License: GPLv2 or later
 
@@ -73,6 +73,24 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.176 =
+* Fix: old-row deletion counts show the full number, invalid old-row actions explain that both an action and a date are needed, and the old-row date check is shared. Template badge markup is simpler.
+
+= 0.10.175 =
+* Add: template cards show page builder badges with icons, and the Templates screen has a Page builder filter. Templates work with the block editor, Elementor, Divi, Bricks and Beaver Builder unless a catalogue pack lists a smaller set.
+
+= 0.10.174 =
+* Fix: template form contrast is improved. Placeholders, required markers, dark-theme error text and select options on the waitlist template are easier to read, and the lead-magnet small print is white on the gradient.
+
+= 0.10.173 =
+* Fix: template import and step saves keep WordPress block comment delimiters, so the designed template pages stay editable blocks and keep their markup through export and import. Scripts and unsafe tags are still removed.
+
+= 0.10.172 =
+* New: three designed block-builder templates (Aurora lead magnet, Atelier booking request, Summit waitlist) with hero headers, calls to action, plan lists, quotes, styled forms, matching confirmation pages and custom colours. Each imports as a draft funnel from the Templates screen.
+
+= 0.10.171 =
+* Fix: old bot, preview and test events saved before 0.10.169 have no stored user agent. The Statistics maintenance tools can now exclude every event before a UTC date, stop that exclusion, or delete the old rows. Excluded old rows are left out of every report.
 
 = 0.10.170 =
 * Fix: step drop-off now follows the real route instead of list order, so branches, skipped or conditional steps and “End of journey here” no longer distort it. Per-variant drop-off is shown in each step’s variant table.
