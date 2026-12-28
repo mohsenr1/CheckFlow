@@ -100,7 +100,7 @@ class Checkflow_Capture {
 	public static function request_data() {
 		$method = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : 'GET';
 		$raw    = 'POST' === $method ? (array) $_POST : (array) $_GET; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.NonceVerification.Recommended
-		foreach ( array( '_wpnonce', '_wp_http_referer', 'action', 'cf_funnel', 'cf_step', 'cf_from', 'cf_method', 'cf_preview', 'cf_debug', 'cf_skip', 'cf_variant', 'cf_notice', 'cf_offer', 'cf_do', 'cf_order', 'cf_resume', 'cf_refresh', '_cf_token', '_cf_nonce', '_cf_hp' ) as $skip ) {
+		foreach ( array( '_wpnonce', '_wp_http_referer', 'action', 'cf_funnel', 'cf_step', 'cf_from', 'cf_method', 'cf_preview', 'cf_debug', 'cf_skip', 'cf_variant', 'cf_notice', 'cf_offer', 'cf_do', 'cf_order', 'cf_resume', 'cf_unsub', 'cf_refresh', '_cf_token', '_cf_nonce', '_cf_hp' ) as $skip ) {
 			unset( $raw[ $skip ] );
 		}
 		return self::sanitize( $raw );

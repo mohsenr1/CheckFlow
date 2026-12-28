@@ -27,9 +27,12 @@ class Checkflow_Recovery {
 	 */
 	public static function boot() {
 		add_action( 'checkflow_recovery_scan', array( __CLASS__, 'scan' ) );
-		add_action( 'template_redirect', array( __CLASS__, 'maybe_resume' ), 1 );
+		add_action( 'template_redirect', array( __CLASS__, 'maybe_unsubscribe' ), 1 );
+		add_action( 'template_redirect', array( __CLASS__, 'maybe_resume' ), 2 );
 		add_action( 'wp', array( __CLASS__, 'capture_view' ), 30 );
 		add_action( 'woocommerce_checkout_update_order_review', array( __CLASS__, 'capture_from_review' ), 6 );
+		add_action( 'woocommerce_store_api_checkout_update_order_from_request', array( __CLASS__, 'capture_from_store_api' ), 20, 2 );
+		add_action( 'woocommerce_store_api_checkout_update_customer_from_request', array( __CLASS__, 'capture_from_store_api_customer' ), 20, 2 );
 		add_action( 'woocommerce_checkout_order_processed', array( __CLASS__, 'mark_converted' ), 20, 1 );
 		add_action( 'woocommerce_store_api_checkout_order_processed', array( __CLASS__, 'mark_converted' ), 20, 1 );
 		add_action( 'init', array( __CLASS__, 'ensure_schedule' ) );
@@ -65,17 +68,23 @@ class Checkflow_Recovery {
 		if ( ! self::enabled() || is_admin() ) {
 			return;
 		}
-		$step = Checkflow_Resolver::step();
-		if ( ! $step || 'checkout' !== $step->type ) {
+		$step        = Checkflow_Bumps::checkout_step();
+		$is_checkout = $step && 'checkout' === $step->type;
+		if ( ! $is_checkout && function_exists( 'is_checkout' ) && is_checkout() ) {
+			$is_checkout = ! ( function_exists( 'is_wc_endpoint_url' ) && ( is_wc_endpoint_url( 'order-received' ) || is_wc_endpoint_url( 'order-pay' ) ) );
+		}
+		if ( ! $is_checkout ) {
 			return;
 		}
 		$funnel = Checkflow_Resolver::funnel();
-		self::capture(
-			array(
-				'funnel_id' => $funnel ? $funnel->id : 0,
-				'step_id'   => $step->id,
-			)
+		$args   = array(
+			'funnel_id' => $funnel ? (int) $funnel->id : 0,
+			'step_id'   => $step ? (int) $step->id : 0,
 		);
+		if ( ! $args['funnel_id'] && function_exists( 'WC' ) && WC()->session ) {
+			$args['funnel_id'] = (int) WC()->session->get( 'checkflow_funnel_id', 0 );
+		}
+		self::capture( $args );
 	}
 
 	/**
@@ -103,6 +112,87 @@ class Checkflow_Recovery {
 	}
 
 	/**
+	 * Store the contact details a Checkout Block guest enters through the
+	 * Store API. Classic checkout sends them in the order-review AJAX call;
+	 * the block never calls that, so the draft order is the source.
+	 *
+	 * @param WC_Order        $order   Checkout order.
+	 * @param WP_REST_Request $request Store API request.
+	 * @return void
+	 */
+	public static function capture_from_store_api( $order, $request = null ) {
+		if ( ! self::enabled() || ! is_object( $order ) || ! method_exists( $order, 'get_billing_email' ) ) {
+			return;
+		}
+		$email = (string) $order->get_billing_email();
+		$phone = method_exists( $order, 'get_billing_phone' ) ? (string) $order->get_billing_phone() : '';
+		$name  = method_exists( $order, 'get_billing_first_name' ) ? (string) $order->get_billing_first_name() : '';
+		if ( $request && method_exists( $request, 'get_param' ) ) {
+			$billing = $request->get_param( 'billing_address' );
+			if ( is_array( $billing ) ) {
+				$email = '' !== $email ? $email : ( isset( $billing['email'] ) ? (string) $billing['email'] : '' );
+				$phone = '' !== $phone ? $phone : ( isset( $billing['phone'] ) ? (string) $billing['phone'] : '' );
+				$name  = '' !== $name ? $name : ( isset( $billing['first_name'] ) ? (string) $billing['first_name'] : '' );
+			}
+		}
+		$funnel_id = method_exists( $order, 'get_meta' ) ? (int) $order->get_meta( '_checkflow_funnel_id' ) : 0;
+		$step_id   = method_exists( $order, 'get_meta' ) ? (int) $order->get_meta( '_checkflow_step_id' ) : 0;
+		$step      = Checkflow_Bumps::checkout_step();
+		if ( ! $step_id && $step ) {
+			$step_id = (int) $step->id;
+		}
+		if ( ! $funnel_id && $step && isset( $step->funnel_id ) ) {
+			$funnel_id = (int) $step->funnel_id;
+		}
+		if ( ! $funnel_id ) {
+			$funnel = Checkflow_Resolver::funnel();
+			if ( $funnel ) {
+				$funnel_id = (int) $funnel->id;
+			}
+		}
+		if ( ! $funnel_id && function_exists( 'WC' ) && WC()->session ) {
+			$funnel_id = (int) WC()->session->get( 'checkflow_funnel_id', 0 );
+		}
+		self::capture(
+			array(
+				'funnel_id' => $funnel_id,
+				'step_id'   => $step_id,
+				'email'     => $email,
+				'phone'     => $phone,
+				'name'      => $name,
+			)
+		);
+	}
+
+	/**
+	 * Store contact details from the Store API customer update.
+	 *
+	 * @param WC_Customer     $customer Customer object.
+	 * @param WP_REST_Request $request  Store API request.
+	 * @return void
+	 */
+	public static function capture_from_store_api_customer( $customer, $request = null ) {
+		if ( ! self::enabled() || ! is_object( $customer ) || ! method_exists( $customer, 'get_billing_email' ) ) {
+			return;
+		}
+		$step      = Checkflow_Bumps::checkout_step();
+		$funnel    = Checkflow_Resolver::funnel();
+		$funnel_id = $funnel ? (int) $funnel->id : 0;
+		if ( ! $funnel_id && function_exists( 'WC' ) && WC()->session ) {
+			$funnel_id = (int) WC()->session->get( 'checkflow_funnel_id', 0 );
+		}
+		self::capture(
+			array(
+				'funnel_id' => $funnel_id,
+				'step_id'   => $step ? (int) $step->id : 0,
+				'email'     => (string) $customer->get_billing_email(),
+				'phone'     => method_exists( $customer, 'get_billing_phone' ) ? (string) $customer->get_billing_phone() : '',
+				'name'      => method_exists( $customer, 'get_billing_first_name' ) ? (string) $customer->get_billing_first_name() : '',
+			)
+		);
+	}
+
+	/**
 	 * Upsert the recovery row for this visitor session.
 	 *
 	 * @param array $args Optional funnel_id, step_id, email, phone, name.
@@ -116,16 +206,27 @@ class Checkflow_Recovery {
 
 		$session = checkflow_sid();
 		$table   = Checkflow_Schema::table( 'recoveries' );
-		$items   = array();
+		$items        = array();
+		$offer_prices = array();
+		if ( function_exists( 'WC' ) && WC()->session ) {
+			$offer_prices = (array) WC()->session->get( 'checkflow_offer_prices', array() );
+		}
 		foreach ( WC()->cart->get_cart() as $item ) {
+			$product_id  = isset( $item['product_id'] ) ? (int) $item['product_id'] : 0;
+			$offer_price = isset( $item['checkflow_offer_price'] ) ? $item['checkflow_offer_price'] : '';
+			if ( '' === $offer_price && isset( $offer_prices[ $product_id ] ) ) {
+				$offer_price = $offer_prices[ $product_id ];
+			}
 			$items[] = array(
-				'product_id'   => isset( $item['product_id'] ) ? (int) $item['product_id'] : 0,
+				'product_id'   => $product_id,
 				'variation_id' => isset( $item['variation_id'] ) ? (int) $item['variation_id'] : 0,
 				'quantity'     => isset( $item['quantity'] ) ? (float) $item['quantity'] : 1,
 				'variation'    => isset( $item['variation'] ) ? (array) $item['variation'] : array(),
 				'meta'         => array(
-					'checkflow_bump'       => isset( $item['checkflow_bump'] ) ? $item['checkflow_bump'] : '',
-					'checkflow_bump_price' => isset( $item['checkflow_bump_price'] ) ? $item['checkflow_bump_price'] : '',
+					'checkflow_bump'        => isset( $item['checkflow_bump'] ) ? $item['checkflow_bump'] : '',
+					'checkflow_bump_price'  => isset( $item['checkflow_bump_price'] ) ? $item['checkflow_bump_price'] : '',
+					'checkflow_offer'       => isset( $item['checkflow_offer'] ) ? $item['checkflow_offer'] : '',
+					'checkflow_offer_price' => $offer_price,
 				),
 			);
 		}
@@ -205,6 +306,32 @@ class Checkflow_Recovery {
 	}
 
 	/**
+	 * Per-session token used to authorise an unsubscribe link.
+	 *
+	 * @param string $session Session id.
+	 * @return string
+	 */
+	protected static function unsubscribe_token( $session ) {
+		return substr( hash_hmac( 'sha256', 'unsubscribe|' . $session, wp_salt( 'auth' ) ), 0, 40 );
+	}
+
+	/**
+	 * Signed link that stops reminders for one recovery row.
+	 *
+	 * @param object $row Recovery row with id and session_id.
+	 * @return string
+	 */
+	public static function unsubscribe_url( $row ) {
+		return add_query_arg(
+			array(
+				'cf_unsub' => (int) $row->id,
+				't'        => self::unsubscribe_token( (string) $row->session_id ),
+			),
+			home_url( '/' )
+		);
+	}
+
+	/**
 	 * Whether the reminder carrying a link was sent inside the validity window.
 	 *
 	 * `reminded_at` is the UTC timestamp written when the reminder goes out, so
@@ -221,6 +348,51 @@ class Checkflow_Recovery {
 		}
 		// UTC datetimes sort lexically, so no date parsing is needed.
 		return (string) $reminded_at >= gmdate( 'Y-m-d H:i:s', time() - $ttl );
+	}
+
+	/**
+	 * Whether a resume link can be used right now.
+	 *
+	 * The same link can be opened again inside its window (for example after a
+	 * closed tab or a cleared cart), but never after the cart converted or the
+	 * shopper unsubscribed. Expiry is measured from the reminder, so reuse
+	 * does not extend it.
+	 *
+	 * @param object|null $row   Recovery row.
+	 * @param string      $token Submitted token.
+	 * @return bool
+	 */
+	public static function resume_link_is_valid( $row, $token ) {
+		$token = (string) $token;
+		if ( ! $row || '' === $token || empty( $row->token ) ) {
+			return false;
+		}
+		if ( ! hash_equals( (string) $row->token, $token ) ) {
+			return false;
+		}
+		if ( ! self::link_is_fresh( isset( $row->reminded_at ) ? $row->reminded_at : null ) ) {
+			return false;
+		}
+		$status = isset( $row->status ) ? (string) $row->status : '';
+		return ! in_array( $status, array( 'converted', 'unsubscribed' ), true );
+	}
+
+	/**
+	 * Whether an unsubscribe link is valid for a recovery row.
+	 *
+	 * Unsubscribe links do not expire with the resume window, so a shopper can
+	 * stop reminders from an older message too.
+	 *
+	 * @param object|null $row   Recovery row.
+	 * @param string      $token Submitted token.
+	 * @return bool
+	 */
+	public static function unsubscribe_link_is_valid( $row, $token ) {
+		$token = (string) $token;
+		if ( ! $row || '' === $token || empty( $row->session_id ) ) {
+			return false;
+		}
+		return hash_equals( self::unsubscribe_token( (string) $row->session_id ), $token );
 	}
 
 	/**
@@ -335,12 +507,14 @@ class Checkflow_Recovery {
 			}
 		}
 
-		$tokens = array(
-			'{{name}}'  => $row->name ? $row->name : __( 'there', 'checkflow' ),
-			'{{cart}}'  => implode( ', ', $names ),
-			'{{total}}' => wp_strip_all_tags( checkflow_price( (float) $row->total ) ),
-			'{{link}}'  => $resume,
-			'{{site}}'  => wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ),
+		$unsubscribe = self::unsubscribe_url( $row );
+		$tokens      = array(
+			'{{name}}'        => $row->name ? $row->name : __( 'there', 'checkflow' ),
+			'{{cart}}'        => implode( ', ', $names ),
+			'{{total}}'       => wp_strip_all_tags( checkflow_price( (float) $row->total ) ),
+			'{{link}}'        => $resume,
+			'{{unsubscribe}}' => $unsubscribe,
+			'{{site}}'        => wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ),
 		);
 
 		$used    = '';
@@ -351,6 +525,10 @@ class Checkflow_Recovery {
 			$subject = str_replace( '{site}', $tokens['{{site}}'], $subject );
 			$body    = strtr( (string) checkflow_setting( 'recovery_message', __( "Hi {{name}},\n\nYou left {{cart}} ({{total}}) in your cart at {{site}}.\n\nPick up where you left off: {{link}}", 'checkflow' ) ), $tokens );
 			$body    = str_replace( array( '{site}', '{cart}', '{total}', '{link}' ), array( $tokens['{{site}}'], $tokens['{{cart}}'], $tokens['{{total}}'], $tokens['{{link}}'] ), $body );
+			if ( false === strpos( $body, $unsubscribe ) ) {
+				/* translators: %s: unsubscribe link. */
+				$body .= "\n\n" . sprintf( __( 'Unsubscribe from cart reminders: %s', 'checkflow' ), $unsubscribe );
+			}
 
 			$sent = wp_mail( $row->email, $subject, $body );
 			if ( $sent ) {
@@ -364,6 +542,10 @@ class Checkflow_Recovery {
 		if ( in_array( 'sms', $want, true ) && $row->phone && 'log' !== checkflow_setting( 'sms_gateway', 'log' ) ) {
 			$message = strtr( (string) checkflow_setting( 'recovery_sms', __( '{{site}}: your cart ({{total}}) is saved. Continue here: {{link}}', 'checkflow' ) ), $tokens );
 			$message = str_replace( array( '{site}', '{cart}', '{total}', '{link}' ), array( $tokens['{{site}}'], $tokens['{{cart}}'], $tokens['{{total}}'], $tokens['{{link}}'] ), $message );
+			if ( false === strpos( $message, $unsubscribe ) ) {
+				/* translators: %s: unsubscribe link. */
+				$message .= ' ' . sprintf( __( 'Stop: %s', 'checkflow' ), $unsubscribe );
+			}
 			$result  = Checkflow_Sms::send( $row->phone, $message, array( 'recovery' => $row->id ) );
 			if ( ! is_wp_error( $result ) ) {
 				$used = $used ? 'both' : 'sms';
@@ -373,6 +555,125 @@ class Checkflow_Recovery {
 		}
 
 		return $used;
+	}
+
+	/**
+	 * Stop reminders when a shopper follows an unsubscribe link.
+	 *
+	 * @return void
+	 */
+	public static function maybe_unsubscribe() {
+		if ( ! self::enabled() || empty( $_GET['cf_unsub'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Unsubscribe links carry a signed token checked below.
+			return;
+		}
+		$id    = (int) $_GET['cf_unsub']; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Unsubscribe links carry a signed token checked below.
+		$token = isset( $_GET['t'] ) ? sanitize_text_field( wp_unslash( $_GET['t'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Unsubscribe links carry a signed token checked below.
+		if ( self::process_unsubscribe( $id, $token ) ) {
+			wp_safe_redirect( home_url( '/' ) );
+			exit;
+		}
+	}
+
+	/**
+	 * Mark a recovery row as unsubscribed.
+	 *
+	 * @param int    $id    Recovery row id.
+	 * @param string $token Unsubscribe token.
+	 * @return bool True when the token matched the row.
+	 */
+	public static function process_unsubscribe( $id, $token ) {
+		global $wpdb;
+		$table = Checkflow_Schema::table( 'recoveries' );
+		$row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d", (int) $id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		if ( ! self::unsubscribe_link_is_valid( $row, $token ) ) {
+			return false;
+		}
+		if ( 'unsubscribed' === (string) $row->status ) {
+			return true;
+		}
+		$wpdb->update(
+			$table,
+			array( 'status' => 'unsubscribed' ),
+			array( 'id' => (int) $row->id ),
+			array( '%s' ),
+			array( '%d' )
+		);
+		do_action( 'checkflow_recovery_unsubscribed', (int) $row->id, $row );
+		return true;
+	}
+
+	/**
+	 * Restore the cart snapshot from a recovery row.
+	 *
+	 * Keep the offer and bump metadata so the cart line still carries its
+	 * Checkflow identity, and rebuild the session price map so pre-purchase
+	 * offer prices survive the restore.
+	 *
+	 * @param object $row Recovery row.
+	 * @return bool True when at least one line was restored.
+	 */
+	public static function restore_cart( $row ) {
+		if ( ! function_exists( 'WC' ) || ! WC()->cart || empty( $row->cart ) ) {
+			return false;
+		}
+		$cart = checkflow_json_decode( $row->cart );
+		if ( empty( $cart['items'] ) || ! is_array( $cart['items'] ) ) {
+			return false;
+		}
+
+		$restore = array();
+		$prices  = array();
+		foreach ( $cart['items'] as $item ) {
+			$product_id   = isset( $item['product_id'] ) ? (int) $item['product_id'] : 0;
+			$variation_id = isset( $item['variation_id'] ) ? (int) $item['variation_id'] : 0;
+			if ( ! $product_id || ! wc_get_product( $variation_id ? $variation_id : $product_id ) ) {
+				continue;
+			}
+			$saved = isset( $item['meta'] ) && is_array( $item['meta'] ) ? $item['meta'] : array();
+			$meta  = array();
+			if ( ! empty( $saved['checkflow_bump'] ) ) {
+				$meta['checkflow_bump']       = sanitize_key( $saved['checkflow_bump'] );
+				$meta['checkflow_bump_price'] = isset( $saved['checkflow_bump_price'] ) ? $saved['checkflow_bump_price'] : '';
+			}
+			if ( ! empty( $saved['checkflow_offer'] ) ) {
+				$meta['checkflow_offer'] = sanitize_key( $saved['checkflow_offer'] );
+				if ( isset( $saved['checkflow_offer_price'] ) && '' !== $saved['checkflow_offer_price'] && is_numeric( $saved['checkflow_offer_price'] ) ) {
+					$price                         = (float) $saved['checkflow_offer_price'];
+					$meta['checkflow_offer_price'] = $price;
+					$prices[ $product_id ]        = $price;
+				}
+			}
+			$restore[] = array(
+				'product_id'   => $product_id,
+				'variation_id' => $variation_id,
+				'quantity'     => isset( $item['quantity'] ) ? $item['quantity'] : 1,
+				'variation'    => isset( $item['variation'] ) ? (array) $item['variation'] : array(),
+				'meta'         => $meta,
+			);
+		}
+		if ( ! $restore ) {
+			return false;
+		}
+
+		WC()->cart->empty_cart();
+		$added = false;
+		foreach ( $restore as $line ) {
+			$key = WC()->cart->add_to_cart(
+				$line['product_id'],
+				$line['quantity'],
+				$line['variation_id'],
+				$line['variation'],
+				$line['meta']
+			);
+			if ( $key ) {
+				$added = true;
+			}
+		}
+		if ( function_exists( 'WC' ) && WC()->session ) {
+			WC()->session->set( 'checkflow_offer_prices', $prices );
+		}
+		WC()->cart->calculate_totals();
+		return $added;
 	}
 
 	/**
@@ -390,44 +691,25 @@ class Checkflow_Recovery {
 		$table = Checkflow_Schema::table( 'recoveries' );
 		$row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d", $id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 
-		if ( '' === $token || ! $row || ! hash_equals( (string) $row->token, $token ) || ! self::link_is_fresh( $row->reminded_at ) ) {
+		if ( ! self::resume_link_is_valid( $row, $token ) ) {
 			return;
 		}
 		if ( ! function_exists( 'WC' ) || ! WC()->cart ) {
 			return;
 		}
 
-		// Keep the visitor on the same A/B variant they saw before.
-		checkflow_set_cookie( 'checkflow_sid', $row->session_id, 30 );
-
-		$cart = checkflow_json_decode( $row->cart );
-		if ( empty( $cart['items'] ) ) {
+		$already_resumed = 'resumed' === (string) $row->status;
+		if ( ! self::restore_cart( $row ) ) {
 			return;
 		}
 
-		WC()->cart->empty_cart();
-		foreach ( $cart['items'] as $item ) {
-			$product_id = isset( $item['product_id'] ) ? (int) $item['product_id'] : 0;
-			if ( ! $product_id || ! wc_get_product( $product_id ) ) {
-				continue;
-			}
-			$meta = array();
-			if ( ! empty( $item['meta']['checkflow_bump'] ) ) {
-				$meta['checkflow_bump']       = $item['meta']['checkflow_bump'];
-				$meta['checkflow_bump_price'] = isset( $item['meta']['checkflow_bump_price'] ) ? $item['meta']['checkflow_bump_price'] : '';
-			}
-			WC()->cart->add_to_cart(
-				$product_id,
-				isset( $item['quantity'] ) ? $item['quantity'] : 1,
-				isset( $item['variation_id'] ) ? (int) $item['variation_id'] : 0,
-				isset( $item['variation'] ) ? (array) $item['variation'] : array(),
-				$meta
-			);
-		}
-		WC()->cart->calculate_totals();
+		// Keep the visitor on the same A/B variant they saw before.
+		checkflow_set_cookie( 'checkflow_sid', $row->session_id, 30 );
 
 		$wpdb->update( $table, array( 'status' => 'resumed' ), array( 'id' => (int) $row->id ), array( '%s' ), array( '%d' ) );
-		Checkflow_Events::record( 'recovery_opened', array( 'funnel_id' => (int) $row->funnel_id, 'step_id' => (int) $row->step_id ) );
+		if ( ! $already_resumed ) {
+			Checkflow_Events::record( 'recovery_opened', array( 'funnel_id' => (int) $row->funnel_id, 'step_id' => (int) $row->step_id ) );
+		}
 
 		$target = '';
 		$funnel = (int) $row->funnel_id ? Checkflow_Repository::get( (int) $row->funnel_id ) : null;

@@ -14,8 +14,8 @@ defined( 'ABSPATH' ) || exit;
  * The bundled Stripe, WooPayments, PayPal, Square and Mollie listeners all
  * run at priority 10 on `checkflow_charge_upsell`. This class runs last
  * (priority 99): if the order is still waiting for a charge, no listener took
- * it, so the offer keeps its line item and the order note tells the store why
- * the charge must be done by hand.
+ * it, so the unpaid offer is removed and the order note tells the store why
+ * the charge was not made.
  */
 class Checkflow_Charging {
 
@@ -117,9 +117,6 @@ class Checkflow_Charging {
 		$offer_id = (string) $offer['id'];
 		$records  = $order->get_meta( Checkflow_Stripe_Charging::RECORDS );
 		$records  = is_array( $records ) ? $records : array();
-		if ( isset( $records[ $offer_id ] ) ) {
-			return;
-		}
 
 		$method = (string) $order->get_payment_method();
 		if ( '' === $method ) {
@@ -154,7 +151,7 @@ class Checkflow_Charging {
 		$order->add_order_note(
 			sprintf(
 				/* translators: 1: offer title, 2: reason */
-				__( 'Offer "%1$s" was not charged automatically: %2$s The offer stays on the order; charge the extra amount by hand.', 'checkflow' ),
+				__( 'Offer "%1$s" was not charged automatically: %2$s The offer was removed from the order and nothing was charged for it.', 'checkflow' ),
 				isset( $offer['title'] ) && '' !== (string) $offer['title'] ? $offer['title'] : $offer_id,
 				$reason
 			)

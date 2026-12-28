@@ -3913,6 +3913,24 @@ class Checkflow_Admin {
 	}
 
 	/**
+	 * Note listing revenue amounts in currencies without a conversion rate.
+	 *
+	 * @param array $unconverted Currency code => original amount.
+	 * @return string Plain text, empty when every currency converted.
+	 */
+	protected static function unconverted_revenue_note( $unconverted ) {
+		if ( ! is_array( $unconverted ) || ! $unconverted ) {
+			return '';
+		}
+		$parts = array();
+		foreach ( $unconverted as $currency => $amount ) {
+			$parts[] = html_entity_decode( wp_strip_all_tags( checkflow_price( (float) $amount, (string) $currency ) ), ENT_QUOTES, 'UTF-8' );
+		}
+		/* translators: %s: comma-separated amounts in currencies that had no conversion rate. */
+		return sprintf( __( 'Not converted: %s', 'checkflow' ), implode( ', ', $parts ) );
+	}
+
+	/**
 	 * Statistics screen.
 	 *
 	 * @return void
@@ -3927,8 +3945,9 @@ class Checkflow_Admin {
 		$days      = isset( $_GET['days'] ) ? max( 1, (int) $_GET['days'] ) : 30; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$funnel    = $funnel_id ? Checkflow_Repository::get( $funnel_id ) : null;
 		$fresh     = isset( $_GET['cf_refresh'] ) && '1' === sanitize_text_field( wp_unslash( $_GET['cf_refresh'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$totals    = $funnel ? Checkflow_Stats::cached_totals( $funnel_id, $days, $fresh ) : array();
-		$steps     = $funnel ? Checkflow_Stats::cached_steps( $funnel_id, $days, $fresh ) : array();
+		$totals       = $funnel ? Checkflow_Stats::cached_totals( $funnel_id, $days, $fresh ) : array();
+		$steps        = $funnel ? Checkflow_Stats::cached_steps( $funnel_id, $days, $fresh ) : array();
+		$revenue_note = self::unconverted_revenue_note( isset( $totals['revenue_unconverted'] ) ? $totals['revenue_unconverted'] : array() );
 		?>
 		<div class="wrap checkflow-admin">
 			<h1 class="checkflow-title"><span class="dashicons dashicons-chart-area" aria-hidden="true"></span> <?php esc_html_e( 'Funnel statistics', 'checkflow' ); ?></h1>
@@ -3958,7 +3977,7 @@ class Checkflow_Admin {
 					<?php wp_nonce_field( 'checkflow_repair_revenue' ); ?>
 					<input type="hidden" name="action" value="checkflow_repair_revenue">
 					<input type="hidden" name="funnel_id" value="<?php echo esc_attr( (string) $funnel_id ); ?>">
-					<button class="button" onclick="return confirm('<?php echo esc_js( __( 'Re-sync recorded revenue for every tracked order? This can take a moment on a large store.', 'checkflow' ) ); ?>');"><span class="dashicons dashicons-update" aria-hidden="true"></span> <?php esc_html_e( 'Repair revenue', 'checkflow' ); ?></button>
+					<button class="button" onclick="return confirm('<?php echo esc_js( __( 'Re-sync recorded revenue and currency for every tracked order? This can take a moment on a large store.', 'checkflow' ) ); ?>');"><span class="dashicons dashicons-update" aria-hidden="true"></span> <?php esc_html_e( 'Repair revenue', 'checkflow' ); ?></button>
 					<span class="description"><?php esc_html_e( 'Re-syncs recorded revenue with refunds, cancellations and current order totals for every tracked order. Use it only when the numbers below look wrong.', 'checkflow' ); ?></span>
 				</form>
 			</details>
@@ -3982,7 +4001,7 @@ class Checkflow_Admin {
 					<div class="checkflow-kpi"><span class="dashicons dashicons-visibility" aria-hidden="true"></span><strong><?php echo esc_html( number_format_i18n( $totals['visitors'] ) ); ?></strong><small><?php esc_html_e( 'Visitors', 'checkflow' ); ?></small></div>
 					<div class="checkflow-kpi"><span class="dashicons dashicons-cart" aria-hidden="true"></span><strong><?php echo esc_html( number_format_i18n( $totals['orders'] ) ); ?></strong><small><?php esc_html_e( 'Orders', 'checkflow' ); ?></small></div>
 					<div class="checkflow-kpi"><span class="dashicons dashicons-chart-line" aria-hidden="true"></span><strong><?php echo esc_html( number_format_i18n( $totals['conversion'], 2 ) ); ?>%</strong><small><?php esc_html_e( 'Conversion', 'checkflow' ); ?></small></div>
-					<div class="checkflow-kpi"><span class="dashicons dashicons-money-alt" aria-hidden="true"></span><strong><?php echo wp_kses_post( checkflow_price( $totals['revenue'] ) ); ?></strong><small><?php esc_html_e( 'Revenue', 'checkflow' ); ?></small></div>
+					<div class="checkflow-kpi"><span class="dashicons dashicons-money-alt" aria-hidden="true"></span><strong><?php echo wp_kses_post( checkflow_price( $totals['revenue'], checkflow_base_currency() ) ); ?></strong><small><?php esc_html_e( 'Revenue', 'checkflow' ); ?></small><?php if ( '' !== $revenue_note ) : ?><small class="description"><?php echo esc_html( $revenue_note ); ?></small><?php endif; ?></div>
 					<div class="checkflow-kpi"><span class="dashicons dashicons-plus-alt" aria-hidden="true"></span><strong><?php echo esc_html( number_format_i18n( $totals['offers'] ) ); ?></strong><small><?php esc_html_e( 'Offers accepted', 'checkflow' ); ?></small></div>
 				</div>
 
@@ -4006,9 +4025,14 @@ class Checkflow_Admin {
 				<?php endif; ?>
 
 				<?php if ( $has_events ) : ?>
-				<?php foreach ( $steps as $row ) : ?>
+				<?php
+				$step_position = 0;
+				foreach ( $steps as $row ) :
+					$step_position++;
+					?>
 					<?php
 					$step      = $row['step'];
+					$step_revenue_note = self::unconverted_revenue_note( isset( $row['revenue_unconverted'] ) ? $row['revenue_unconverted'] : array() );
 					$variants  = $step->variants();
 					$control   = null;
 					foreach ( $variants as $variant ) {
@@ -4071,7 +4095,14 @@ class Checkflow_Admin {
 							<?php endif; ?>
 							<span class="checkflow-stat"><?php echo esc_html( number_format_i18n( $row['views'] ) ); ?> <?php esc_html_e( 'views', 'checkflow' ); ?></span>
 							<span class="checkflow-stat"><?php echo esc_html( number_format_i18n( $row['orders'] ) ); ?> <?php esc_html_e( 'orders', 'checkflow' ); ?></span>
-							<span class="checkflow-stat"><?php echo wp_kses_post( checkflow_price( $row['revenue'] ) ); ?></span>
+							<span class="checkflow-stat"><?php echo esc_html( number_format_i18n( isset( $row['conversion'] ) ? (float) $row['conversion'] : 0, 2 ) ); ?>% <?php esc_html_e( 'conversion', 'checkflow' ); ?></span>
+							<?php if ( $step_position > 1 && isset( $row['dropoff'] ) ) : ?>
+								<span class="checkflow-stat"><?php echo esc_html( sprintf( /* translators: 1: sessions lost, 2: percentage of the previous step's views. */ __( '%1$s drop-off (%2$s%%)', 'checkflow' ), number_format_i18n( $row['dropoff'] ), number_format_i18n( (float) $row['dropoff_rate'], 1 ) ) ); ?></span>
+							<?php endif; ?>
+							<span class="checkflow-stat"><?php echo wp_kses_post( checkflow_price( $row['revenue'], checkflow_base_currency() ) ); ?></span>
+							<?php if ( '' !== $step_revenue_note ) : ?>
+								<span class="description"><?php echo esc_html( $step_revenue_note ); ?></span>
+							<?php endif; ?>
 						</div>
 						<div class="checkflow-table-wrap">
 						<table class="widefat checkflow-table">
@@ -4127,7 +4158,13 @@ class Checkflow_Admin {
 											<span class="description"><?php esc_html_e( 'not enough data', 'checkflow' ); ?></span>
 										<?php endif; ?>
 									</td>
-									<td><?php echo wp_kses_post( checkflow_price( (float) $v['revenue'] ) ); ?></td>
+									<td>
+										<?php echo wp_kses_post( checkflow_price( (float) $v['revenue'], checkflow_base_currency() ) ); ?>
+										<?php $variant_revenue_note = self::unconverted_revenue_note( isset( $v['revenue_unconverted'] ) ? $v['revenue_unconverted'] : array() ); ?>
+										<?php if ( '' !== $variant_revenue_note ) : ?>
+											<br><span class="description"><?php echo esc_html( $variant_revenue_note ); ?></span>
+										<?php endif; ?>
+									</td>
 								</tr>
 							<?php endforeach; ?>
 							</tbody>
@@ -4162,7 +4199,13 @@ class Checkflow_Admin {
 									<td><?php echo esc_html( number_format_i18n( $source_row['visitors'] ) ); ?></td>
 									<td><?php echo esc_html( number_format_i18n( $source_row['orders'] ) ); ?></td>
 									<td><?php echo esc_html( number_format_i18n( $source_row['cvr'], 2 ) ); ?>%</td>
-									<td><?php echo wp_kses_post( checkflow_price( $source_row['revenue'] ) ); ?></td>
+									<td>
+										<?php echo wp_kses_post( checkflow_price( $source_row['revenue'], checkflow_base_currency() ) ); ?>
+										<?php $source_revenue_note = self::unconverted_revenue_note( isset( $source_row['revenue_unconverted'] ) ? $source_row['revenue_unconverted'] : array() ); ?>
+										<?php if ( '' !== $source_revenue_note ) : ?>
+											<br><span class="description"><?php echo esc_html( $source_revenue_note ); ?></span>
+										<?php endif; ?>
+									</td>
 								</tr>
 							<?php endforeach; ?>
 							</tbody>
@@ -4201,6 +4244,7 @@ class Checkflow_Admin {
 				<a href="#checkflow-set-signin"><?php esc_html_e( 'Sign-in & SMS', 'checkflow' ); ?></a>
 				<a href="#checkflow-set-recovery"><?php esc_html_e( 'Cart recovery', 'checkflow' ); ?></a>
 				<a href="#checkflow-set-content"><?php esc_html_e( 'Invoices, segments & templates', 'checkflow' ); ?></a>
+				<a href="#checkflow-set-currency"><?php esc_html_e( 'Currency conversion', 'checkflow' ); ?></a>
 				<a href="#checkflow-set-data"><?php esc_html_e( 'Data', 'checkflow' ); ?></a>
 			</nav>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="checkflow-editor">
@@ -4437,6 +4481,29 @@ class Checkflow_Admin {
 						<?php endif; ?>
 					</div>
 					<p class="description"><?php esc_html_e( 'Leave the endpoint or the key empty to turn the feature off; the button in the editor stays disabled until both are set.', 'checkflow' ); ?></p>
+				</div>
+
+				<div class="checkflow-card">
+					<h2 id="checkflow-set-currency"><span class="dashicons dashicons-money-alt" aria-hidden="true"></span> <?php esc_html_e( 'Currency conversion', 'checkflow' ); ?></h2>
+					<label class="checkflow-textarea"><?php esc_html_e( 'Manual exchange rates (one per line)', 'checkflow' ); ?>
+						<textarea name="settings[exchange_rates]" rows="3" class="checkflow-mono" placeholder="EUR = 1.10"><?php echo esc_textarea( (string) $settings['exchange_rates'] ); ?></textarea>
+					</label>
+					<p class="checkflow-hint">
+						<?php
+						echo esc_html(
+							sprintf(
+								/* translators: %s base currency code */
+								__( 'Enter one rate per line: EUR = 1.10 means one euro is worth 1.10 %s.', 'checkflow' ),
+								checkflow_base_currency()
+							)
+						);
+						?>
+					</p>
+					<details class="checkflow-more">
+						<summary><?php esc_html_e( 'How Checkflow uses these rates', 'checkflow' ); ?></summary>
+						<p><?php esc_html_e( 'Reports convert foreign order totals into the base currency with a manual rate first. When a currency has no manual rate, Checkflow asks WooCommerce Multilingual or Aelia for its rate. Leave empty to use only the currency plugin.', 'checkflow' ); ?></p>
+						<p><?php esc_html_e( 'Fixed offer and bump prices use the same rate to convert from the base currency into the shopper currency.', 'checkflow' ); ?></p>
+					</details>
 				</div>
 
 				<div class="checkflow-card">
@@ -4977,6 +5044,15 @@ class Checkflow_Admin {
 			$ai_endpoint = '';
 		}
 
+		$rates_parsed = checkflow_parse_exchange_rates( isset( $input['exchange_rates'] ) && is_string( $input['exchange_rates'] ) ? sanitize_textarea_field( $input['exchange_rates'] ) : '' );
+		if ( ! empty( $rates_parsed['errors'] ) ) {
+			$errors[] = sprintf(
+				/* translators: %s exchange rate lines that could not be read */
+				__( 'These exchange rate lines could not be read: %s. Use one CODE = RATE line per currency, for example EUR = 1.10.', 'checkflow' ),
+				implode( ', ', $rates_parsed['errors'] )
+			);
+		}
+
 		$values = array(
 			'segments'             => self::parse_segments( isset( $_POST['segments'] ) ? (array) wp_unslash( $_POST['segments'] ) : array(), $errors ), // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Parsed and sanitized by parse_segments().
 			'sms_gateway'          => isset( $input['sms_gateway'] ) ? sanitize_key( $input['sms_gateway'] ) : 'log',
@@ -4991,6 +5067,7 @@ class Checkflow_Admin {
 			'jwt_claim'            => isset( $input['jwt_claim'] ) ? sanitize_text_field( $input['jwt_claim'] ) : 'sub',
 			'jwt_provision_users'  => ! empty( $input['jwt_provision_users'] ) ? 1 : 0,
 			'jwt_require_exp'      => ! empty( $input['jwt_require_exp'] ) ? 1 : 0,
+			'exchange_rates'       => $rates_parsed['normalized'],
 			'guest_email_domain'   => isset( $input['guest_email_domain'] ) ? sanitize_text_field( $input['guest_email_domain'] ) : 'no-email.invalid',
 			'sms_preset'           => isset( $input['sms_preset'] ) ? sanitize_key( $input['sms_preset'] ) : '',
 			'sms_from'             => isset( $input['sms_from'] ) ? sanitize_text_field( $input['sms_from'] ) : '',

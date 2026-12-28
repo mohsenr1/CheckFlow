@@ -189,6 +189,20 @@ function checkflow_is_preview_request() {
 }
 
 /**
+ * Whether the current request comes from a crawler or other automated
+ * client that should not count as a shopper.
+ *
+ * @return bool
+ */
+function checkflow_is_bot() {
+	$ua = isset( $_SERVER['HTTP_USER_AGENT'] ) ? (string) $_SERVER['HTTP_USER_AGENT'] : '';
+	if ( '' === trim( $ua ) ) {
+		return false;
+	}
+	return (bool) preg_match( '/bot|crawl|spider|slurp|headless|lighthouse|phantom|selenium/i', $ua );
+}
+
+/**
  * URL that turns the remembered preview off.
  *
  * @return string
@@ -266,14 +280,17 @@ function checkflow_log( $message, $level = 'info' ) {
 /**
  * Format money with WooCommerce when available.
  *
- * @param float $amount Amount.
+ * @param float  $amount   Amount.
+ * @param string $currency Optional currency code.
  * @return string
  */
-function checkflow_price( $amount ) {
+function checkflow_price( $amount, $currency = '' ) {
 	if ( function_exists( 'wc_price' ) ) {
-		return wc_price( $amount );
+		$args = '' !== (string) $currency ? array( 'currency' => strtoupper( (string) $currency ) ) : array();
+		return wc_price( $amount, $args );
 	}
-	return number_format_i18n( (float) $amount, 2 );
+	$text = number_format_i18n( (float) $amount, 2 );
+	return '' !== (string) $currency ? $text . ' ' . strtoupper( (string) $currency ) : $text;
 }
 
 /**
@@ -383,6 +400,129 @@ function checkflow_is_multi_currency() {
 }
 
 /**
+ * Parse manual exchange rates from the settings textarea.
+ *
+ * Each non-empty line is `CODE = RATE` (a colon or space also separates the
+ * two). RATE is how many base-currency units one unit of CODE is worth, so
+ * `EUR = 1.10` on a USD store means one euro is worth 1.10 US dollars.
+ *
+ * @param string $raw Raw textarea value.
+ * @return array{rates:array<string,float>,errors:string[],normalized:string}
+ */
+function checkflow_parse_exchange_rates( $raw ) {
+	$rates  = array();
+	$errors = array();
+	$lines  = array();
+	$base   = checkflow_base_currency();
+	$rows   = preg_split( '/\r\n|\r|\n/', (string) $raw );
+	foreach ( (array) $rows as $row ) {
+		$row = trim( (string) $row );
+		if ( '' === $row || '#' === $row[0] ) {
+			continue;
+		}
+		if ( ! preg_match( '/^([A-Za-z]{3})\s*(?:=|:)?\s*([0-9]+(?:\.[0-9]+)?)$/', $row, $match ) ) {
+			$errors[] = $row;
+			continue;
+		}
+		$code = strtoupper( $match[1] );
+		$rate = (float) $match[2];
+		if ( $code === $base ) {
+			continue;
+		}
+		if ( $rate <= 0 ) {
+			$errors[] = $row;
+			continue;
+		}
+		$rates[ $code ] = $rate;
+		$lines[ $code ] = $code . ' = ' . rtrim( rtrim( number_format( $rate, 8, '.', '' ), '0' ), '.' );
+	}
+	return array(
+		'rates'      => $rates,
+		'errors'     => $errors,
+		'normalized' => implode( "\n", array_values( $lines ) ),
+	);
+}
+
+/**
+ * Manual exchange rates saved under Checkflow → Settings → Currency conversion.
+ *
+ * @return array<string,float> Currency code => base-currency units per unit.
+ */
+function checkflow_manual_exchange_rates() {
+	$parsed = checkflow_parse_exchange_rates( (string) checkflow_setting( 'exchange_rates', '' ) );
+
+	/**
+	 * Filter the manual exchange rates used for reports and fixed prices.
+	 *
+	 * @param array $rates Currency code => base-currency value of one unit.
+	 */
+	$rates = apply_filters( 'checkflow_manual_exchange_rates', $parsed['rates'] );
+	return is_array( $rates ) ? $rates : array();
+}
+
+/**
+ * Convert between two currencies with a rate table.
+ *
+ * @param float  $amount Amount in `$from`.
+ * @param string $from   Source currency.
+ * @param string $to     Target currency.
+ * @param array  $rates  Currency code => base-currency units per unit.
+ * @return float|null Converted amount, or null when a rate is missing.
+ */
+function checkflow_convert_with_rates( $amount, $from, $to, $rates ) {
+	$from  = strtoupper( trim( (string) $from ) );
+	$to    = strtoupper( trim( (string) $to ) );
+	$base  = checkflow_base_currency();
+	$clean = array();
+	foreach ( (array) $rates as $code => $rate ) {
+		$code = strtoupper( trim( (string) $code ) );
+		if ( is_numeric( $rate ) && (float) $rate > 0 ) {
+			$clean[ $code ] = (float) $rate;
+		}
+	}
+	$from_rate = $from === $base ? 1.0 : ( isset( $clean[ $from ] ) ? $clean[ $from ] : null );
+	$to_rate   = $to === $base ? 1.0 : ( isset( $clean[ $to ] ) ? $clean[ $to ] : null );
+	if ( null === $from_rate || null === $to_rate ) {
+		return null;
+	}
+	return (float) $amount * $from_rate / $to_rate;
+}
+
+/**
+ * Exchange rates from WooCommerce Multilingual, when it is active.
+ *
+ * WooCommerce Multilingual keeps every rate against the shop base currency,
+ * so reading its table converts in both directions.
+ *
+ * @return array<string,float>
+ */
+function checkflow_wcml_exchange_rates() {
+	if ( ! isset( $GLOBALS['woocommerce_wpml'] ) || ! is_object( $GLOBALS['woocommerce_wpml'] ) ) {
+		return array();
+	}
+	$wcml = $GLOBALS['woocommerce_wpml'];
+	if ( ! isset( $wcml->multi_currency ) || ! is_object( $wcml->multi_currency ) || ! method_exists( $wcml->multi_currency, 'get_exchange_rates' ) ) {
+		return array();
+	}
+	$raw = $wcml->multi_currency->get_exchange_rates();
+	if ( ! is_array( $raw ) ) {
+		return array();
+	}
+	// WooCommerce Multilingual stores how many foreign units one base unit
+	// buys; the shared converter expects base units per foreign unit.
+	$rates = array();
+	$base  = checkflow_base_currency();
+	foreach ( $raw as $code => $rate ) {
+		$code = strtoupper( trim( (string) $code ) );
+		if ( $code === $base || ! is_numeric( $rate ) || (float) $rate <= 0 ) {
+			continue;
+		}
+		$rates[ $code ] = 1 / (float) $rate;
+	}
+	return $rates;
+}
+
+/**
  * Convert a fixed price override from the base currency to the active one.
  *
  * Fixed bump/offer prices are authored in the store's base currency. On a
@@ -417,6 +557,11 @@ function checkflow_convert_amount( $amount, $context = 'offer' ) {
 		return (float) $converted;
 	}
 
+	$manual = checkflow_convert_with_rates( $amount, $base, $current, checkflow_manual_exchange_rates() );
+	if ( null !== $manual ) {
+		return $manual;
+	}
+
 	if ( has_filter( 'wcml_raw_price_amount' ) ) {
 		$converted = apply_filters( 'wcml_raw_price_amount', $amount, $current ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WCML hook.
 		if ( is_numeric( $converted ) && (float) $converted > 0 ) {
@@ -446,6 +591,84 @@ function checkflow_convert_amount( $amount, $context = 'offer' ) {
 function checkflow_round_price( $amount ) {
 	$decimals = function_exists( 'wc_get_price_decimals' ) ? wc_get_price_decimals() : 2;
 	return round( (float) $amount, (int) $decimals );
+}
+
+/**
+ * Convert an amount between two currencies for reporting.
+ *
+ * Fixed-price conversion uses the active request currency; reports need to
+ * convert historical order totals from their stored order currency into the
+ * store base currency. Supports a generic `checkflow_convert_currency`
+ * filter, a compatible `checkflow_convert_amount` filter, WCML for
+ * base-currency amounts and the Aelia currency switcher.
+ *
+ * @param float  $amount  Amount in `$from`.
+ * @param string $from    Source currency code.
+ * @param string $to      Target currency code.
+ * @param string $context `report` by default.
+ * @return float|null Converted amount, or null when no rate is available.
+ */
+function checkflow_convert_currency( $amount, $from, $to, $context = 'report' ) {
+	$amount = (float) $amount;
+	$from   = strtoupper( trim( (string) $from ) );
+	$to     = strtoupper( trim( (string) $to ) );
+	if ( '' === $from || '' === $to || $from === $to ) {
+		return $amount;
+	}
+
+	/**
+	 * Convert an amount between two currencies for reporting.
+	 *
+	 * @param float|null $converted Converted amount, null when unknown.
+	 * @param float      $amount    Amount in the source currency.
+	 * @param string     $from      Source currency code.
+	 * @param string     $to        Target currency code.
+	 * @param string     $context   Conversion context.
+	 */
+	$converted = apply_filters( 'checkflow_convert_currency', null, $amount, $from, $to, $context );
+	if ( is_numeric( $converted ) ) {
+		return (float) $converted;
+	}
+
+	// A converter registered for fixed bump/offer prices uses the same
+	// signature, so it can also convert historical reports when it handles
+	// the supplied currency pair.
+	$converted = apply_filters( 'checkflow_convert_amount', null, $amount, $from, $to, $context );
+	if ( is_numeric( $converted ) ) {
+		return (float) $converted;
+	}
+
+	$manual = checkflow_convert_with_rates( $amount, $from, $to, checkflow_manual_exchange_rates() );
+	if ( null !== $manual ) {
+		return $manual;
+	}
+
+	// WooCommerce Multilingual keeps its rates against the shop base currency,
+	// so reading its table works from a foreign currency into base too. The
+	// wcml_raw_price_amount filter below only converts base → foreign.
+	$wcml = checkflow_convert_with_rates( $amount, $from, $to, checkflow_wcml_exchange_rates() );
+	if ( null !== $wcml ) {
+		return $wcml;
+	}
+
+	if ( $from === checkflow_base_currency() && has_filter( 'wcml_raw_price_amount' ) ) {
+		$converted = apply_filters( 'wcml_raw_price_amount', $amount, $to ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WCML hook.
+		if ( is_numeric( $converted ) && (float) $converted > 0 ) {
+			return (float) $converted;
+		}
+	}
+
+	if ( class_exists( '\Aelia\WC\CurrencySwitcher\WC_Aelia_CurrencySwitcher' ) ) {
+		$switcher = \Aelia\WC\CurrencySwitcher\WC_Aelia_CurrencySwitcher::instance();
+		if ( $switcher && method_exists( $switcher, 'convert' ) ) {
+			$converted = $switcher->convert( $amount, $from, $to );
+			if ( is_numeric( $converted ) ) {
+				return (float) $converted;
+			}
+		}
+	}
+
+	return null;
 }
 
 /**

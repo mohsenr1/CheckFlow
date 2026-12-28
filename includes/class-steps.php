@@ -69,7 +69,7 @@ class Checkflow_Steps {
 		}
 
 		$content = '';
-		if ( Checkflow_Auth::required( $funnel ) ) {
+		if ( Checkflow_Auth::step_blocked( $funnel, $step ) ) {
 			$content = self::auth_screen( $funnel, $step, __( 'Sign in to continue to checkout.', 'checkflow' ) );
 		} elseif ( 'login' === $step->type ) {
 			$content = self::auth_screen( $funnel, $step, $body );
@@ -333,11 +333,34 @@ class Checkflow_Steps {
 	 * @return void
 	 */
 	public static function track_view() {
+		// Preview, administrator and bot traffic must not shape A/B
+		// reporting or auto-stop decisions.
+		if ( checkflow_is_previewing() || checkflow_is_preview_request() || checkflow_is_preview_response() ) {
+			return;
+		}
+		if ( is_user_logged_in() && ( current_user_can( 'manage_woocommerce' ) || current_user_can( 'manage_options' ) ) ) {
+			return;
+		}
+		if ( function_exists( 'checkflow_is_bot' ) && checkflow_is_bot() ) {
+			return;
+		}
 		$step = Checkflow_Resolver::step();
 		if ( ! $step ) {
 			return;
 		}
-		Checkflow_Events::record( 'view' );
+		$funnel  = Checkflow_Resolver::funnel();
+		if ( ! $funnel && ! empty( $step->funnel ) ) {
+			$funnel = $step->funnel;
+		}
+		$variant = Checkflow_Variants::for_step( $step );
+		Checkflow_Events::record(
+			'view',
+			array(
+				'funnel_id'  => $funnel ? (int) $funnel->id : (int) $step->funnel_id,
+				'step_id'    => (int) $step->id,
+				'variant_id' => $variant ? (int) $variant->id : 0,
+			)
+		);
 	}
 
 	/**

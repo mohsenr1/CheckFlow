@@ -125,6 +125,7 @@ class Checkflow_Schema {
 				session_id varchar(64) NOT NULL DEFAULT '',
 				event varchar(40) NOT NULL DEFAULT '',
 				value decimal(18,4) NOT NULL DEFAULT 0,
+				currency varchar(10) NOT NULL DEFAULT '',
 				order_id bigint(20) unsigned NOT NULL DEFAULT 0,
 				ref varchar(190) NOT NULL DEFAULT '',
 				source varchar(190) NOT NULL DEFAULT '',
@@ -180,6 +181,7 @@ class Checkflow_Schema {
 		);
 
 		self::migrate_events_to_utc();
+		self::backfill_event_currency();
 
 		// Rows written before the resume token column existed need one, or
 		// their reminder links cannot be authorised.
@@ -209,6 +211,25 @@ class Checkflow_Schema {
 			$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET created_at = DATE_SUB(created_at, INTERVAL %d SECOND)", $offset ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		}
 		update_option( 'checkflow_events_utc', '1', false );
+	}
+
+	/**
+	 * Fill the currency on order events written before the column existed.
+	 *
+	 * Runs once; the guard keeps every later request from rescanning the
+	 * table. A missing WooCommerce order cannot supply a currency, so the
+	 * backfill leaves those rows as they are.
+	 *
+	 * @return void
+	 */
+	public static function backfill_event_currency() {
+		if ( '1' === (string) get_option( 'checkflow_events_currency_backfilled' ) ) {
+			return;
+		}
+		if ( class_exists( 'Checkflow_Events' ) ) {
+			Checkflow_Events::backfill_order_currency_all();
+		}
+		update_option( 'checkflow_events_currency_backfilled', '1', false );
 	}
 
 	/**
@@ -253,10 +274,11 @@ class Checkflow_Schema {
 	 */
 	public static function maybe_upgrade() {
 		self::remove_unused_capability();
-		if ( get_option( 'checkflow_db_version' ) === CHECKFLOW_DB_VERSION && ! self::missing_tables() ) {
+		if ( get_option( 'checkflow_db_version' ) !== CHECKFLOW_DB_VERSION || self::missing_tables() ) {
+			self::install();
 			return;
 		}
-		self::install();
+		self::backfill_event_currency();
 	}
 
 	/**

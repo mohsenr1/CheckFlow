@@ -97,38 +97,53 @@ class Checkflow_Stats {
 
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT event, COUNT(DISTINCT session_id) AS visitors, COUNT(*) AS hits, SUM(value) AS revenue
-				 FROM {$table} WHERE funnel_id = %d AND created_at >= %s GROUP BY event", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				"SELECT event, currency, COUNT(*) AS hits, SUM(value) AS revenue
+				 FROM {$table} WHERE funnel_id = %d AND created_at >= %s GROUP BY event, currency", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				(int) $funnel_id,
+				$since
+			)
+		);
+		$counts = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT COUNT(DISTINCT CASE WHEN event IN ('visited','view') THEN session_id END) AS visitors,
+					COUNT(DISTINCT CASE WHEN event = 'order_created' THEN session_id END) AS buyers
+				 FROM {$table} WHERE funnel_id = %d AND created_at >= %s", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 				(int) $funnel_id,
 				$since
 			)
 		);
 
 		$totals = array(
-			'visitors' => 0,
-			'orders'   => 0,
-			'buyers'   => 0,
-			'revenue'  => 0.0,
-			'offers'   => 0,
+			'visitors'            => $counts ? (int) $counts->visitors : 0,
+			'orders'              => 0,
+			'buyers'              => $counts ? (int) $counts->buyers : 0,
+			'revenue'             => 0.0,
+			'revenue_by_currency' => array(),
+			'revenue_unconverted' => array(),
+			'offers'              => 0,
 		);
+		$by_currency       = array();
+		$orders_by_currency = array();
 		foreach ( (array) $rows as $row ) {
-			if ( 'visited' === $row->event || 'view' === $row->event ) {
-				$totals['visitors'] = max( $totals['visitors'], (int) $row->visitors );
-			}
 			if ( 'order_created' === $row->event ) {
-				$totals['orders']  = (int) $row->hits;
-				$totals['buyers']  = (int) $row->visitors;
-				$totals['revenue'] = (float) $row->revenue;
+				$totals['orders'] += (int) $row->hits;
+				$code              = self::currency_code( $row->currency );
+				self::add_currency_amount( $by_currency, $row->revenue, $code );
+				$orders_by_currency[ $code ] = ( isset( $orders_by_currency[ $code ] ) ? (int) $orders_by_currency[ $code ] : 0 ) + (int) $row->hits;
 			}
 			if ( 'offer_accepted' === $row->event ) {
-				$totals['offers'] = (int) $row->hits;
+				$totals['offers'] += (int) $row->hits;
 			}
 		}
+		$revenue                       = self::revenue_result( $by_currency, $orders_by_currency );
+		$totals['revenue']             = $revenue['revenue'];
+		$totals['revenue_by_currency'] = $revenue['revenue_by_currency'];
+		$totals['revenue_unconverted'] = $revenue['revenue_unconverted'];
 		// Conversion is the share of visitors who bought, so count buying
 		// sessions, not orders: one session with two orders must not push it
 		// past 100%.
 		$totals['conversion'] = $totals['visitors'] > 0 ? min( 100, ( $totals['buyers'] / $totals['visitors'] ) * 100 ) : 0;
-		$totals['aov']        = $totals['orders'] > 0 ? $totals['revenue'] / $totals['orders'] : 0;
+		$totals['aov']        = $revenue['converted_orders'] > 0 ? $totals['revenue'] / $revenue['converted_orders'] : 0;
 
 		return $totals;
 	}
@@ -147,8 +162,8 @@ class Checkflow_Stats {
 
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT step_id, variant_id, event, COUNT(DISTINCT session_id) AS visitors, COUNT(*) AS hits, SUM(value) AS revenue
-				 FROM {$table} WHERE funnel_id = %d AND created_at >= %s GROUP BY step_id, variant_id, event", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				"SELECT step_id, variant_id, event, currency, COUNT(DISTINCT session_id) AS visitors, COUNT(*) AS hits, SUM(value) AS revenue
+				 FROM {$table} WHERE funnel_id = %d AND created_at >= %s GROUP BY step_id, variant_id, event, currency", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 				(int) $funnel_id,
 				$since
 			)
@@ -159,13 +174,18 @@ class Checkflow_Stats {
 		if ( $funnel ) {
 			foreach ( $funnel->steps as $step ) {
 				$report[ $step->id ] = array(
-					'step'     => $step,
-					'views'    => 0,
-					'orders'   => 0,
-					'buyers'   => 0,
-					'revenue'  => 0.0,
-					'offers'   => 0,
-					'variants' => array(),
+					'step'                => $step,
+					'views'               => 0,
+					'orders'              => 0,
+					'buyers'              => 0,
+					'conversion'          => 0.0,
+					'dropoff'             => 0,
+					'dropoff_rate'        => 0.0,
+					'revenue'             => 0.0,
+					'revenue_by_currency' => array(),
+					'revenue_unconverted' => array(),
+					'offers'              => 0,
+					'variants'            => array(),
 				);
 			}
 		}
@@ -178,28 +198,59 @@ class Checkflow_Stats {
 			$variant_id = (int) $row->variant_id;
 			if ( ! isset( $report[ $step_id ]['variants'][ $variant_id ] ) ) {
 				$report[ $step_id ]['variants'][ $variant_id ] = array(
-					'views'   => 0,
-					'orders'  => 0,
-					'buyers'  => 0,
-					'revenue' => 0.0,
+					'views'               => 0,
+					'orders'              => 0,
+					'buyers'              => 0,
+					'revenue'             => 0.0,
+					'revenue_by_currency' => array(),
+					'revenue_unconverted' => array(),
 				);
 			}
 			if ( 'view' === $row->event ) {
 				$report[ $step_id ]['views'] += (int) $row->visitors;
 				$report[ $step_id ]['variants'][ $variant_id ]['views'] += (int) $row->visitors;
 			}
-			if ( 'order_created' === $row->event ) {
+			if ( 'order_created' === $row->event || 'variant_order' === $row->event ) {
+				$code = self::currency_code( $row->currency );
 				$report[ $step_id ]['orders'] += (int) $row->hits;
 				$report[ $step_id ]['buyers'] += (int) $row->visitors;
-				$report[ $step_id ]['revenue'] += (float) $row->revenue;
+				self::add_currency_amount( $report[ $step_id ]['revenue_by_currency'], $row->revenue, $code );
 				$report[ $step_id ]['variants'][ $variant_id ]['orders'] += (int) $row->hits;
 				$report[ $step_id ]['variants'][ $variant_id ]['buyers'] += (int) $row->visitors;
-				$report[ $step_id ]['variants'][ $variant_id ]['revenue'] += (float) $row->revenue;
+				self::add_currency_amount( $report[ $step_id ]['variants'][ $variant_id ]['revenue_by_currency'], $row->revenue, $code );
 			}
 			if ( 'offer_accepted' === $row->event ) {
 				$report[ $step_id ]['offers'] += (int) $row->hits;
 			}
 		}
+
+		foreach ( $report as $step_id => &$row ) {
+			$revenue                       = self::revenue_result( $row['revenue_by_currency'] );
+			$row['revenue']                = $revenue['revenue'];
+			$row['revenue_by_currency']    = $revenue['revenue_by_currency'];
+			$row['revenue_unconverted']    = $revenue['revenue_unconverted'];
+			$row['conversion']             = $row['views'] > 0 ? min( 100, ( $row['buyers'] / $row['views'] ) * 100 ) : 0.0;
+			foreach ( $row['variants'] as &$variant_row ) {
+				$variant_revenue                 = self::revenue_result( $variant_row['revenue_by_currency'] );
+				$variant_row['revenue']          = $variant_revenue['revenue'];
+				$variant_row['revenue_by_currency'] = $variant_revenue['revenue_by_currency'];
+				$variant_row['revenue_unconverted'] = $variant_revenue['revenue_unconverted'];
+			}
+			unset( $variant_row );
+		}
+		unset( $row );
+
+		// Drop-off compares each step with the step before it in funnel order.
+		$previous_views = null;
+		foreach ( $report as &$row ) {
+			if ( null !== $previous_views ) {
+				$dropoff            = max( 0, $previous_views - (int) $row['views'] );
+				$row['dropoff']     = $dropoff;
+				$row['dropoff_rate'] = $previous_views > 0 ? min( 100, ( $dropoff / $previous_views ) * 100 ) : 0.0;
+			}
+			$previous_views = (int) $row['views'];
+		}
+		unset( $row );
 
 		return $report;
 	}
@@ -224,29 +275,129 @@ class Checkflow_Stats {
 				"SELECT source,
 					COUNT(DISTINCT CASE WHEN event IN ('view','visited') THEN session_id END) AS visitors,
 					COUNT(DISTINCT CASE WHEN event = 'order_created' THEN session_id END) AS buyers,
-					SUM(CASE WHEN event = 'order_created' THEN 1 ELSE 0 END) AS orders,
-					SUM(CASE WHEN event = 'order_created' THEN value ELSE 0 END) AS revenue
-				 FROM {$table} WHERE funnel_id = %d AND created_at >= %s GROUP BY source ORDER BY revenue DESC, visitors DESC", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+					SUM(CASE WHEN event = 'order_created' THEN 1 ELSE 0 END) AS orders
+				 FROM {$table} WHERE funnel_id = %d AND created_at >= %s GROUP BY source", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				(int) $funnel_id,
+				$since
+			)
+		);
+		$revenue_rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT source, currency, SUM(value) AS revenue
+				 FROM {$table} WHERE funnel_id = %d AND created_at >= %s AND event = 'order_created' GROUP BY source, currency", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 				(int) $funnel_id,
 				$since
 			)
 		);
 
-		$report = array();
+		$buckets = array();
+		$report  = array();
 		foreach ( (array) $rows as $row ) {
-			$visitors = (int) $row->visitors;
-			$orders   = (int) $row->orders;
-			$buyers   = (int) $row->buyers;
-			$report[] = array(
-				'source'   => (string) $row->source,
-				'visitors' => $visitors,
-				'orders'   => $orders,
-				'revenue'  => (float) $row->revenue,
-				'cvr'      => $visitors > 0 ? min( 100, ( $buyers / $visitors ) * 100 ) : 0,
+			$source           = (string) $row->source;
+			$visitors         = (int) $row->visitors;
+			$buyers           = (int) $row->buyers;
+			$report[ $source ] = array(
+				'source'              => $source,
+				'visitors'            => $visitors,
+				'orders'              => (int) $row->orders,
+				'revenue'             => 0.0,
+				'revenue_by_currency' => array(),
+				'revenue_unconverted' => array(),
+				'cvr'                 => $visitors > 0 ? min( 100, ( $buyers / $visitors ) * 100 ) : 0,
 			);
+			$buckets[ $source ] = array();
 		}
+		foreach ( (array) $revenue_rows as $row ) {
+			$source = (string) $row->source;
+			if ( ! isset( $buckets[ $source ] ) ) {
+				continue;
+			}
+			self::add_currency_amount( $buckets[ $source ], $row->revenue, self::currency_code( $row->currency ) );
+		}
+		foreach ( $report as $source => &$row ) {
+			$revenue                       = self::revenue_result( isset( $buckets[ $source ] ) ? $buckets[ $source ] : array() );
+			$row['revenue']                = $revenue['revenue'];
+			$row['revenue_by_currency']    = $revenue['revenue_by_currency'];
+			$row['revenue_unconverted']    = $revenue['revenue_unconverted'];
+		}
+		unset( $row );
+
+		$report = array_values( $report );
+		usort(
+			$report,
+			function ( $a, $b ) {
+				if ( $a['revenue'] === $b['revenue'] ) {
+					return $b['visitors'] <=> $a['visitors'];
+				}
+				return $b['revenue'] <=> $a['revenue'];
+			}
+		);
 
 		return $report;
+	}
+
+	/**
+	 * Normalise an event currency and treat legacy empty values as the base
+	 * currency, which was the only currency the old reports assumed.
+	 *
+	 * @param string $currency Currency code.
+	 * @return string
+	 */
+	protected static function currency_code( $currency ) {
+		$currency = strtoupper( trim( (string) $currency ) );
+		return '' !== $currency ? $currency : checkflow_base_currency();
+	}
+
+	/**
+	 * Add an amount to a currency bucket.
+	 *
+	 * @param array  $buckets  Currency code => amount.
+	 * @param float  $amount   Amount.
+	 * @param string $currency Currency code.
+	 * @return void
+	 */
+	protected static function add_currency_amount( &$buckets, $amount, $currency ) {
+		$code = self::currency_code( $currency );
+		if ( ! isset( $buckets[ $code ] ) ) {
+			$buckets[ $code ] = 0.0;
+		}
+		$buckets[ $code ] += (float) $amount;
+	}
+
+	/**
+	 * Convert currency buckets into a base-currency total and grouped fallback.
+	 *
+	 * @param array $by_currency       Currency code => original amount.
+	 * @param array $orders_by_currency Currency code => order count.
+	 * @return array{revenue:float,revenue_by_currency:array,revenue_unconverted:array,converted_orders:int}
+	 */
+	protected static function revenue_result( $by_currency, $orders_by_currency = array() ) {
+		$base             = checkflow_base_currency();
+		$total            = 0.0;
+		$unconverted      = array();
+		$converted_orders = 0;
+		foreach ( (array) $by_currency as $currency => $amount ) {
+			$code = self::currency_code( $currency );
+			if ( $code === $base ) {
+				$converted = (float) $amount;
+			} else {
+				$converted = function_exists( 'checkflow_convert_currency' ) ? checkflow_convert_currency( (float) $amount, $code, $base, 'report' ) : null;
+			}
+			if ( null === $converted ) {
+				$unconverted[ $code ] = ( isset( $unconverted[ $code ] ) ? $unconverted[ $code ] : 0.0 ) + (float) $amount;
+				continue;
+			}
+			$total += (float) $converted;
+			if ( isset( $orders_by_currency[ $code ] ) ) {
+				$converted_orders += (int) $orders_by_currency[ $code ];
+			}
+		}
+		return array(
+			'revenue'             => (float) $total,
+			'revenue_by_currency' => array_map( 'floatval', (array) $by_currency ),
+			'revenue_unconverted' => array_map( 'floatval', $unconverted ),
+			'converted_orders'    => $converted_orders,
+		);
 	}
 
 	/**
@@ -353,7 +504,8 @@ class Checkflow_Stats {
 	/**
 	 * Per-variant report for one step.
 	 *
-	 * Views are distinct sessions; orders are `order_created` hits.
+	 * Views are distinct sessions; orders are `order_created` hits on the
+	 * checkout step and `variant_order` hits on every other tested step.
 	 *
 	 * @param Checkflow_Step $step Step.
 	 * @param int            $days Window in days.
@@ -373,8 +525,8 @@ class Checkflow_Stats {
 				$wpdb->prepare(
 					"SELECT variant_id,
 						COUNT(DISTINCT CASE WHEN event = 'view' THEN session_id END) AS views,
-						COUNT(DISTINCT CASE WHEN event = 'order_created' THEN session_id END) AS buyers,
-						SUM(CASE WHEN event = 'order_created' THEN 1 ELSE 0 END) AS orders
+						COUNT(DISTINCT CASE WHEN event IN ('order_created', 'variant_order') THEN session_id END) AS buyers,
+						SUM(CASE WHEN event IN ('order_created', 'variant_order') THEN 1 ELSE 0 END) AS orders
 					 FROM {$table} WHERE funnel_id = %d AND step_id = %d AND created_at >= %s GROUP BY variant_id", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 					(int) $step->funnel_id,
 					(int) $step->id,

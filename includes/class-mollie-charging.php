@@ -800,7 +800,7 @@ class Checkflow_Mollie_Charging {
 		if ( 'processing' === $entry['status'] ) {
 			return sprintf(
 				/* translators: 1: amount, 2: offer title */
-				__( 'Mollie is still processing the %1$s charge for offer "%2$s".', 'checkflow' ),
+				__( 'Mollie is still processing the %1$s charge for offer "%2$s". The offer is not on the order yet; it is added once the payment completes.', 'checkflow' ),
 				$money,
 				$title
 			);
@@ -817,7 +817,7 @@ class Checkflow_Mollie_Charging {
 		if ( 'unknown' === $entry['status'] ) {
 			return sprintf(
 				/* translators: 1: amount, 2: offer title, 3: reason */
-				__( 'The Mollie request for %1$s on offer "%2$s" got no answer (%3$s), so the payment may or may not have been charged. The offer stays on the order while Checkflow looks the payment up; do not charge it manually until Checkflow has settled it.', 'checkflow' ),
+				__( 'The Mollie request for %1$s on offer "%2$s" got no answer (%3$s), so the payment may or may not have been charged. The offer was removed from the order while Checkflow looks the payment up; it is added back only if the payment is confirmed. Do not charge it manually until Checkflow has settled it.', 'checkflow' ),
 				$money,
 				$title,
 				$entry['message']
@@ -825,7 +825,7 @@ class Checkflow_Mollie_Charging {
 		}
 		return sprintf(
 			/* translators: 1: offer title, 2: reason */
-			__( 'Offer "%1$s" was not charged automatically: %2$s', 'checkflow' ),
+			__( 'Offer "%1$s" was not charged automatically: %2$s The offer was removed from the order and nothing was charged for it.', 'checkflow' ),
 			$title,
 			$entry['message']
 		);

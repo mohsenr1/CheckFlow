@@ -116,6 +116,9 @@ class Checkflow_Shortcodes {
 		if ( ! $step ) {
 			return '';
 		}
+		if ( $funnel && Checkflow_Auth::step_blocked( $funnel, $step ) ) {
+			return '';
+		}
 		$order = Checkflow_Steps::order_for_step( $step );
 		return Checkflow_Offers::render( $step, $order );
 	}
@@ -129,6 +132,9 @@ class Checkflow_Shortcodes {
 	public static function continue_button( $atts ) {
 		list( $funnel, $step ) = self::resolve( $atts );
 		if ( ! $funnel || ! $step ) {
+			return '';
+		}
+		if ( Checkflow_Auth::step_blocked( $funnel, $step ) ) {
 			return '';
 		}
 		$atts = shortcode_atts(
@@ -166,6 +172,9 @@ class Checkflow_Shortcodes {
 		if ( ! $step ) {
 			return '';
 		}
+		if ( $funnel && Checkflow_Auth::step_blocked( $funnel, $step ) ) {
+			return '';
+		}
 		return Checkflow_Forms::render( $step, array( 'label' => $atts['label'] ) );
 	}
 
@@ -192,6 +201,9 @@ class Checkflow_Shortcodes {
 		}
 		$target = $atts['step'] ? $funnel->step( sanitize_key( $atts['step'] ) ) : $current;
 		if ( ! $target ) {
+			return '';
+		}
+		if ( Checkflow_Auth::step_blocked( $funnel, $current ? $current : $target ) ) {
 			return '';
 		}
 		$html = Checkflow_Forms::button( $target, $atts['label'], $atts['step'] ? $target->url() : '', $atts['step'] ? $current : null );
@@ -226,6 +238,9 @@ class Checkflow_Shortcodes {
 		);
 		$target = $atts['step'] ? $funnel->step( sanitize_key( $atts['step'] ) ) : $step;
 		if ( ! $target ) {
+			return '';
+		}
+		if ( Checkflow_Auth::step_blocked( $funnel, $step ? $step : $target ) ) {
 			return '';
 		}
 		$label = $atts['label'] ? $atts['label'] : $target->title;

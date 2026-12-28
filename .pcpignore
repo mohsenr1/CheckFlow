@@ -1,0 +1,8 @@
+# Development files that are not part of the plugin build.
+tests/
+bin/
+docs/
+.freebuff/
+.gitignore
+AGENTS.md
+preview-*.png

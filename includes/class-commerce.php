@@ -64,18 +64,8 @@ class Checkflow_Commerce {
 	 * @return void
 	 */
 	public static function stamp_order( $order, $data = array() ) {
-		$funnel  = Checkflow_Resolver::funnel();
-		$step    = Checkflow_Resolver::step();
+		list( $funnel, $step ) = Checkflow_Auth::checkout_context();
 		$variant = $step ? Checkflow_Variants::for_step( $step ) : null;
-
-		if ( ! $funnel && function_exists( 'WC' ) && WC()->session ) {
-			$funnel_id = (int) WC()->session->get( 'checkflow_funnel_id', 0 );
-			$funnel    = $funnel_id ? Checkflow_Repository::get( $funnel_id ) : null;
-		}
-		if ( ! $step && function_exists( 'WC' ) && WC()->session ) {
-			$step_id = (int) WC()->session->get( 'checkflow_step_id', 0 );
-			$step    = $step_id ? Checkflow_Repository::get_step( $step_id ) : null;
-		}
 
 		$order->update_meta_data( '_checkflow_session', checkflow_sid() );
 		if ( $funnel ) {
@@ -87,11 +77,28 @@ class Checkflow_Commerce {
 			$order->update_meta_data( '_checkflow_step', $step->key );
 		}
 		$variant_id = $variant ? (int) $variant->id : 0;
-		if ( ! $variant_id && function_exists( 'WC' ) && WC()->session ) {
+		if ( ! $step && ! $variant_id && function_exists( 'WC' ) && WC()->session ) {
 			$variant_id = (int) WC()->session->get( 'checkflow_variant_id', 0 );
 		}
 		if ( $variant_id ) {
 			$order->update_meta_data( '_checkflow_variant_id', $variant_id );
+		}
+
+		// Keep every step variant this visitor saw, so the order is attributed
+		// to the landing, cart and offer tests as well as the checkout test.
+		$variants = array();
+		foreach ( (array) Checkflow_Variants::assignments() as $assigned_step => $assigned_variant ) {
+			$assigned_step    = (int) $assigned_step;
+			$assigned_variant = (int) $assigned_variant;
+			if ( $assigned_step > 0 && $assigned_variant > 0 ) {
+				$variants[ $assigned_step ] = $assigned_variant;
+			}
+		}
+		if ( $step && $variant_id > 0 ) {
+			$variants[ (int) $step->id ] = $variant_id;
+		}
+		if ( $variants ) {
+			$order->update_meta_data( '_checkflow_variants', $variants );
 		}
 		if ( is_user_logged_in() ) {
 			$order->update_meta_data( '_checkflow_auth', Checkflow_Auth::phone_verified() ? 'phone_verified' : 'account' );
@@ -113,17 +120,55 @@ class Checkflow_Commerce {
 		if ( ! $funnel_id ) {
 			return;
 		}
+		$main_step_id = (int) $order->get_meta( '_checkflow_step_id' );
+		$session_id   = (string) $order->get_meta( '_checkflow_session' );
+		$value        = (float) $order->get_total();
+		$source       = Checkflow_Attribution::source();
 		Checkflow_Events::record(
 			'order_created',
 			array(
 				'funnel_id'  => $funnel_id,
-				'step_id'    => (int) $order->get_meta( '_checkflow_step_id' ),
+				'step_id'    => $main_step_id,
 				'variant_id' => (int) $order->get_meta( '_checkflow_variant_id' ),
-				'session_id' => (string) $order->get_meta( '_checkflow_session' ),
-				'value'      => (float) $order->get_total(),
+				'session_id' => $session_id,
+				'value'      => $value,
+				'currency'   => $order->get_currency(),
 				'order_id'   => $order->get_id(),
+				'source'     => $source,
 			)
 		);
+
+		// One extra event per tested step keeps order totals counted once
+		// (`order_created`) while every step gets its own conversion and
+		// revenue numbers. Skip the main checkout step, which already owns
+		// `order_created`, so the same order is never counted twice for it.
+		$variants = $order->get_meta( '_checkflow_variants' );
+		if ( is_array( $variants ) && $variants ) {
+			foreach ( $variants as $step_id => $variant_id ) {
+				$step_id    = (int) $step_id;
+				$variant_id = (int) $variant_id;
+				if ( $step_id <= 0 || $variant_id <= 0 || $step_id === $main_step_id ) {
+					continue;
+				}
+				$step = Checkflow_Repository::get_step( $step_id );
+				if ( ! $step || (int) $step->funnel_id !== $funnel_id || 'thankyou' === $step->type ) {
+					continue;
+				}
+				Checkflow_Events::record(
+					'variant_order',
+					array(
+						'funnel_id'  => $funnel_id,
+						'step_id'    => $step_id,
+						'variant_id' => $variant_id,
+						'session_id' => $session_id,
+						'value'      => $value,
+						'currency'   => $order->get_currency(),
+						'order_id'   => $order->get_id(),
+						'source'     => $source,
+					)
+				);
+			}
+		}
 	}
 
 	/**
@@ -145,7 +190,7 @@ class Checkflow_Commerce {
 		if ( ! $order || ! $order->get_meta( '_checkflow_funnel_id' ) ) {
 			return;
 		}
-		Checkflow_Events::update_order_revenue( $order->get_id(), self::net_revenue( $order ) );
+		Checkflow_Events::update_order_revenue( $order->get_id(), self::net_revenue( $order ), $order->get_currency() );
 	}
 
 	/**
@@ -178,7 +223,7 @@ class Checkflow_Commerce {
 		do {
 			$order_ids = $wpdb->get_col(
 				$wpdb->prepare(
-					"SELECT DISTINCT order_id FROM {$table} WHERE event = 'order_created' AND order_id > 0 ORDER BY order_id ASC LIMIT 200 OFFSET %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+					"SELECT DISTINCT order_id FROM {$table} WHERE event IN ('order_created','variant_order') AND order_id > 0 ORDER BY order_id ASC LIMIT 200 OFFSET %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 					$offset
 				)
 			);
@@ -189,7 +234,7 @@ class Checkflow_Commerce {
 					$missing++;
 					continue;
 				}
-				Checkflow_Events::update_order_revenue( $order->get_id(), self::net_revenue( $order ) );
+				Checkflow_Events::update_order_revenue( $order->get_id(), self::net_revenue( $order ), $order->get_currency() );
 				$updated++;
 			}
 

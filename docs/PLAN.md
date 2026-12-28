@@ -105,7 +105,7 @@ add a native block integration in phase 3.
 `assignments` JSON `{step_id: variant_id}`, user id, funnel id, timestamps.
 
 `{prefix}checkflow_events` — funnel/step/variant ids, session id, event name,
-value, order id, ref, created_at.
+value, currency, order id, ref, created_at.
 
 Events: `view`, `checkout_started`, `order_created`, `offer_accepted`,
 `offer_declined`, `offer_shown`, `bump_added` (reserved).
@@ -4378,3 +4378,193 @@ card in the row and left large empty gaps above the buttons.
 `php -l`, `node --check`, the POT generator and the full harness pass. The
 Templates and funnel editor screens were checked in the browser at 1440 px
 and 390 px.
+
+## 129. Server-side login wall and per-step A/B attribution (0.10.166)
+
+The login wall was only checked in `Checkflow_Steps::render()`. A guest could
+post directly to classic checkout or the Store API, or use a shortcode or a
+builder page containing the WooCommerce checkout form. The wall also wrapped
+the thank-you step, which hid the receipt and downloads from signed-out buyers.
+
+A/B views read the variant from the WooCommerce session before
+`persist_context()` updated it, so a step view could carry the previous step's
+variant. Orders only stamped the checkout step, and the variant report queried
+`order_created` for one step, so landing, cart and offer variants showed zero
+orders.
+
+### What changed
+
+* `Checkflow_Auth::boot()` registers checkout checks. Classic checkout adds a
+  `checkflow_auth` error on `woocommerce_after_checkout_validation`; the Store
+  API throws a 401 `RouteException` on
+  `woocommerce_store_api_checkout_update_order_from_request` and adds the same
+  error to `woocommerce_store_api_cart_errors`. The wall context comes from the
+  resolver, the WooCommerce session, the order meta, or the funnel that owns
+  the checkout page, so AJAX and REST requests are covered.
+* `Checkflow_Auth::step_blocked()` exempts the thank-you step. The step
+  renderer, Checkflow shortcodes and incoming branch handling use it, so the
+  receipt always renders with its order key while gated steps and lead forms
+  stay closed.
+* `Checkflow_Steps::track_view()` resolves the current step's variant and
+  passes funnel, step and variant explicitly. `Checkflow_Events::record()` no
+  longer replaces an explicit zero variant with the session value.
+* `Checkflow_Commerce::stamp_order()` stamps the current step's variant without
+  falling back to the previous step's session value and stores the visitor's
+  step-to-variant map in `_checkflow_variants`. `record_order()` writes a
+  `variant_order` event for each tested non-checkout step. `Checkflow_Stats`
+  includes those rows in step and variant reports, so auto-stop and the
+  Statistics screen read the per-step conversions without double-counting
+  funnel totals. `Checkflow_Events::update_order_revenue()` keeps their value
+  in sync after refunds and post-purchase changes.
+
+### Checked
+
+`php -l`, `node --check`, the POT generator and the full harness pass on
+`http://test-84.local`: 1363 checks passed, including 25 new checks for classic
+and Store API rejection, shortcode gating, receipt rendering, landing-step
+view attribution, per-step order attribution and revenue sync, plus six checks
+for landing-step auto-stop and the Statistics screen with `variant_order`
+data. Flow text, layout, link and touch checks pass.
+
+## 130. Checkout Block recovery, unsubscribe and safe cart restore (0.10.167)
+
+Checkout Block guests never called the classic order-review AJAX hook, so
+their billing email, phone and name were not captured for abandoned-checkout
+recovery. The recovery link also restored a cart without the pre-purchase
+offer metadata or price, and had no unsubscribe path. A reused link could
+still open a converted or unsubscribed row.
+
+### What changed
+
+* `Checkflow_Recovery` now captures checkout carts on any checkout page and
+  listens to `woocommerce_store_api_checkout_update_order_from_request` and
+  `woocommerce_store_api_checkout_update_customer_from_request`, reading the
+  guest email, phone and name from the draft order (or request billing data)
+  and the funnel/step from order meta, resolver or session.
+* Recovery emails and SMS include `?cf_unsub={id}&t={token}` with a separate
+  signed unsubscribe token. `process_unsubscribe()` marks the row
+  `unsubscribed`, stops future scans, and later captures do not reopen it.
+  The `{{unsubscribe}}` token is available in custom messages too.
+* `resume_link_is_valid()` allows the same link to be opened again inside the
+  reminder window but refuses expired, mismatched, converted and unsubscribed
+  rows. Reopening does not extend the expiry or duplicate `recovery_opened`.
+* `restore_cart()` snapshots and restores `checkflow_offer`, its price, bump
+  metadata, then rebuilds the `checkflow_offer_prices` session map before
+  totals are calculated.
+* Capture skips the new `cf_unsub` request parameter.
+* Also in this release, charge-enabled post-purchase offers keep the item
+  only after a confirmed charge; pending and unknown charges remove it and
+  return a pending notice, and reconciliation re-adds it with stock, email
+  and analytics once payment is confirmed.
+
+### Checked
+
+`php -l` and the full harness pass on `http://test-84.local`: 1396 checks
+passed, including new checks for Store API guest capture, reminder and
+unsubscribe links, unsubscribe refusal on capture, reusable and expired link
+rules, and restoring offer ID, metadata and price. Flow text, layout, link
+and touch checks pass.
+
+## 131. Multi-currency reporting, step conversion and drop-off (0.10.168)
+
+Reports summed `value` directly, so orders in different currencies were added
+together as if they were the same money. The per-step report also showed
+views, orders and revenue without a conversion rate or a drop-off figure.
+
+### What changed
+
+* Schema 1.4.0 adds `currency` to `checkflow_events`. `Checkflow_Events::record()`
+  stores a clean currency code, `Checkflow_Commerce` stamps the order currency
+  on `order_created` and `variant_order`, and revenue updates, refunds, repairs
+  and offer changes keep that currency with the new `value`. Legacy events
+  with an empty currency are treated as the store base currency.
+* `checkflow_convert_currency()` converts an explicit source and target pair
+  for reports. It uses the `checkflow_convert_currency` filter, a compatible
+  `checkflow_convert_amount` filter, WCML for base-currency amounts and the
+  Aelia switcher.
+* `Checkflow_Stats::totals()`, `steps()` and `sources()` group order totals by
+  currency. Convertible amounts are added to the base-currency `revenue`;
+  currencies without a rate stay separate in `revenue_unconverted` and every
+  report also returns `revenue_by_currency`. AOV uses only converted orders.
+  The Statistics screen shows the base currency and a “Not converted” note for
+  grouped currencies.
+* The per-step report adds `conversion` (buying sessions over viewing sessions,
+  capped at 100%), `dropoff` (sessions lost from the previous step in funnel
+  order) and `dropoff_rate` (that loss as a percentage of the previous step’s
+  views). The screen shows conversion and drop-off in each step header; the
+  REST statistics response includes the same fields and currency breakdowns.
+
+### Checked
+
+`php -l`, the POT generator and the full harness pass on
+`http://test-84.local`: 1416 checks passed, including mixed-currency totals
+with and without a rate, grouped currency maps, average order value, step
+conversion and drop-off, source revenue conversion, order currency stamping,
+revenue updates and the Statistics screen notice. Flow text, layout, link and
+touch checks pass.
+
+## 132. Exclude preview, admin and bot views from A/B data (0.10.168)
+
+Preview requests, store administrators and crawlers opened funnel steps and
+recorded `view` events. Those sessions shaped conversion rates, confidence
+and auto-stop decisions, so a manager checking a page could move a test.
+
+### What changed
+
+* `Checkflow_Steps::track_view()` returns before recording a view when the
+  request is a Checkflow/WordPress preview (`checkflow_is_previewing()`,
+  `checkflow_is_preview_request()` or `checkflow_is_preview_response()`),
+  when the visitor is signed in with `manage_woocommerce` or `manage_options`,
+  or when `checkflow_is_bot()` matches a crawler, headless or audit user agent
+  (`bot`, `crawl`, `spider`, `slurp`, `headless`, `lighthouse`, `phantom`,
+  `selenium`). A missing user agent is not treated as a bot, so the local
+  HTTP harness still records normal views.
+* The guard sits at the single write point, so variant reports, step
+  conversion, drop-off and auto-stop stop receiving those views together.
+  Existing polluted rows are not deleted.
+
+### Checked
+
+The local HTTP harness checks that a signed-in administrator, a Googlebot user
+agent and a `cf_preview=1` request each add no `view` row while a normal
+shopper view is still recorded with its variant.
+
+## 133. Report currency conversion in both directions and currency backfill (0.10.168)
+
+`checkflow_convert_currency()` only used WooCommerce Multilingual's
+`wcml_raw_price_amount` filter when the source was the base currency. Report
+totals need the other direction: an order stored in a foreign currency into
+the store base currency. Those orders stayed in `revenue_unconverted` even
+with WooCommerce Multilingual active. Order events written before schema
+1.4.0 also had an empty currency, so old foreign orders were read as base.
+
+### What changed
+
+* `checkflow_wcml_exchange_rates()` reads the WooCommerce Multilingual
+  `multi_currency->get_exchange_rates()` table (how many foreign units one
+  base unit buys), inverts each rate to base units per foreign unit, and
+  `checkflow_convert_with_rates()` uses it to convert both foreign → base and
+  base → foreign. The existing filter fallbacks and the Aelia `convert()` call
+  stay as later fallbacks.
+* `settings[exchange_rates]` under Checkflow → Settings → Currency conversion
+  stores one `CODE = RATE` line per currency, where `EUR = 1.10` means one
+  euro is worth 1.10 base-currency units. `checkflow_parse_exchange_rates()`
+  validates and normalizes the lines; a bad line stops the save and names the
+  line. `checkflow_convert_currency()` and `checkflow_convert_amount()` use a
+  manual rate before plugin rates, so it also converts fixed offer and bump
+  prices. The `checkflow_manual_exchange_rates` filter can supply the map.
+* `Checkflow_Events::backfill_order_currency()` fills empty `currency` on
+  `order_created` and `variant_order` rows from `wc_get_order()`, and
+  `Checkflow_Schema::backfill_event_currency()` runs the batched backfill once
+  (guarded by the `checkflow_events_currency_backfilled` option) on upgrade
+  and at boot when the schema is already current. Missing orders are skipped.
+  `repair_order_revenue()` now scans both order event types and keeps writing
+  the order currency with the new value.
+
+### Checked
+
+`php -l`, the POT generator and the full harness pass on
+`http://test-84.local`: 1436 checks passed, including manual rate parsing,
+saving and rejection, manual and WooCommerce Multilingual conversion in both
+directions, manual priority over plugin rates, and currency backfill for both
+order event types. Flow text, layout, link and touch checks pass.

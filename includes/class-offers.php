@@ -12,6 +12,10 @@ defined( 'ABSPATH' ) || exit;
  */
 class Checkflow_Offers {
 
+	const META_SNAPSHOTS = '_checkflow_offer_snapshots';
+	const META_ACCEPTED  = '_checkflow_offer_accepted';
+	const META_EMAILED   = '_checkflow_offer_emailed';
+
 	/**
 	 * Register hooks.
 	 *
@@ -19,6 +23,7 @@ class Checkflow_Offers {
 	 */
 	public static function boot() {
 		add_action( 'template_redirect', array( __CLASS__, 'handle_request' ), 5 );
+		add_action( 'checkflow_upsell_charged', array( __CLASS__, 'charge_confirmed' ), 10, 3 );
 	}
 
 	/**
@@ -120,7 +125,15 @@ class Checkflow_Offers {
 		$notice = '';
 
 		if ( 'accept' === $action ) {
+			$record_acceptance = true;
 			if ( $order ) {
+				$variant = Checkflow_Variants::for_step( $step );
+				$offer['_checkflow_context'] = array(
+					'funnel_id'  => (int) $step->funnel_id,
+					'step_id'    => (int) $step->id,
+					'variant_id' => $variant ? (int) $variant->id : 0,
+					'session_id' => checkflow_sid(),
+				);
 				// add_option() is atomic on the unique option_name index, so
 				// concurrent accepts cannot both pass the taken-offer check.
 				$lock = self::acquire_lock( $order->get_id(), $offer['id'] );
@@ -137,35 +150,37 @@ class Checkflow_Offers {
 					delete_option( $lock );
 				}
 				if ( is_wp_error( $applied ) ) {
-					if ( 'checkflow_offer_charge_failed' === $applied->get_error_code() ) {
-						// The offer was rolled back, so the shopper can pick another
-						// one; explain it on the step instead of a dead end.
-						wp_safe_redirect( self::step_url( $step, $order, 'charge_failed' ) );
+					$error_code = $applied->get_error_code();
+					if ( in_array( $error_code, array( 'checkflow_offer_charge_failed', 'checkflow_offer_charge_pending' ), true ) ) {
+						// The offer was rolled back or held back, so explain the
+						// payment state on the step instead of a dead end.
+						wp_safe_redirect( self::step_url( $step, $order, 'checkflow_offer_charge_pending' === $error_code ? 'charge_unconfirmed' : 'charge_failed' ) );
 						exit;
 					}
 					wp_die(
 						esc_html( $applied->get_error_message() ),
 						'',
-						array( 'response' => 'checkflow_offer_taken' === $applied->get_error_code() ? 409 : 400 )
+						array( 'response' => 'checkflow_offer_taken' === $error_code ? 409 : 400 )
 					);
 				}
-				if ( 'unknown' === $order->get_meta( '_checkflow_offer_charge' ) ) {
-					// The card may have been charged; the offer stays on the order
-					// and the reconciliation sweep settles it, so the shopper is
-					// told the payment is being confirmed instead of retrying.
-					$notice = 'charge_unconfirmed';
+				if ( ! empty( $offer['charge'] ) ) {
+					// Charge-enabled offers are recorded once the payment is
+					// confirmed, not when the shopper clicks the button.
+					$record_acceptance = false;
 				}
 			} else {
 				self::add_to_cart( $offer, $step );
 			}
-			Checkflow_Events::record(
-				'offer_accepted',
-				array(
-					'value' => (float) $offer['price'],
-					'ref'   => $offer['id'],
-					'order_id' => $order ? $order->get_id() : 0,
-				)
-			);
+			if ( $record_acceptance ) {
+				Checkflow_Events::record(
+					'offer_accepted',
+					array(
+						'value'    => (float) $offer['price'],
+						'ref'      => $offer['id'],
+						'order_id' => $order ? $order->get_id() : 0,
+					)
+				);
+			}
 		} else {
 			Checkflow_Events::record(
 				'offer_declined',
@@ -259,12 +274,23 @@ class Checkflow_Offers {
 	protected static function apply_to_order( $order, $offer ) {
 		$taken = self::taken_ids( $order );
 		if ( in_array( $offer['id'], $taken, true ) ) {
+			$records = $order->get_meta( '_checkflow_offer_charges' );
+			$record_status = is_array( $records ) && isset( $records[ $offer['id'] ]['status'] ) ? (string) $records[ $offer['id'] ]['status'] : '';
+			if ( in_array( $record_status, array( 'processing', 'unknown' ), true ) ) {
+				return new WP_Error( 'checkflow_offer_charge_pending', __( 'The payment for this offer is still being confirmed.', 'checkflow' ) );
+			}
 			return new WP_Error( 'checkflow_offer_taken', __( 'This offer was already applied to the order.', 'checkflow' ) );
 		}
 
 		$product = wc_get_product( (int) $offer['product_id'] );
 		if ( ! $product ) {
 			return new WP_Error( 'checkflow_offer_product', __( 'The offer product is unavailable.', 'checkflow' ) );
+		}
+
+		$records = $order->get_meta( '_checkflow_offer_charges' );
+		$record_status = is_array( $records ) && isset( $records[ $offer['id'] ]['status'] ) ? (string) $records[ $offer['id'] ]['status'] : '';
+		if ( in_array( $record_status, array( 'processing', 'unknown' ), true ) ) {
+			return new WP_Error( 'checkflow_offer_charge_pending', __( 'The payment for this offer is still being confirmed.', 'checkflow' ) );
 		}
 
 		$qty        = isset( $offer['quantity'] ) ? max( 1, (int) $offer['quantity'] ) : 1;
@@ -293,9 +319,7 @@ class Checkflow_Offers {
 		$taken[] = $offer['id'];
 		$order->update_meta_data( '_checkflow_offers_taken', $taken );
 		$order->calculate_totals( false );
-		$order->save();
-
-		Checkflow_Events::update_order_revenue( $order->get_id(), $order->get_total() );
+		self::save_snapshot( $order, $offer, $item_id, $line_total, $product->get_id() );
 
 		$charge = ! empty( $offer['charge'] );
 		if ( $charge ) {
@@ -307,8 +331,10 @@ class Checkflow_Offers {
 					isset( $offer['title'] ) ? $offer['title'] : $offer['id']
 				)
 			);
-			$order->save();
 		}
+		$order->save();
+
+		Checkflow_Events::update_order_revenue( $order->get_id(), $order->get_total(), $order->get_currency() );
 
 		/**
 		 * Charge the additional amount (gateway dependent).
@@ -328,14 +354,36 @@ class Checkflow_Offers {
 		 */
 		do_action( 'checkflow_charge_upsell', $charge, $order, $offer );
 
-		// Only a definite refusal is rolled back. "unknown" means the request
-		// may have charged the card, so the item stays until the reconciliation
-		// sweep has looked the payment up.
-		if ( $charge && 'failed' === $order->get_meta( '_checkflow_offer_charge' ) ) {
+		if ( ! $charge ) {
+			self::reduce_stock_for_offer( $order, $offer['id'] );
+			return true;
+		}
+
+		$status = (string) $order->get_meta( '_checkflow_offer_charge' );
+		if ( 'charged' === $status ) {
+			self::fulfill_charged_offer( $order, $offer );
+			return true;
+		}
+
+		// An unpaid item is never kept on the order. Pending and unknown
+		// charges keep their record and taken marker so the reconciliation
+		// sweep can re-add the item only after the payment is confirmed.
+		if ( in_array( $status, array( 'processing', 'unknown' ), true ) ) {
+			self::rollback( $order, $offer['id'], true );
+			return new WP_Error( 'checkflow_offer_charge_pending', __( 'The payment for this offer is still being confirmed.', 'checkflow' ) );
+		}
+
+		if ( 'failed' === $status ) {
 			return self::revert_failed_charge( $order, $offer, $item_id, $taken );
 		}
 
-		return true;
+		self::rollback( $order, $offer['id'] );
+		$records = $order->get_meta( '_checkflow_offer_charges' );
+		$message = is_array( $records ) && isset( $records[ $offer['id'] ]['message'] ) ? trim( (string) $records[ $offer['id'] ]['message'] ) : '';
+		if ( '' === $message ) {
+			$message = __( 'The payment for this offer could not be completed.', 'checkflow' );
+		}
+		return new WP_Error( 'checkflow_offer_charge_failed', $message );
 	}
 
 	/**
@@ -366,26 +414,21 @@ class Checkflow_Offers {
 	/**
 	 * Remove an offer that was never paid for from an order.
 	 *
-	 * Used when a charge is declined during checkout and again later, when a
-	 * PaymentIntent left in the processing state ends without success, so the
-	 * shopper is never left with an item that was not paid for.
+	 * Used immediately for declined, unavailable and pending charges and again
+	 * later, when a PaymentIntent left in the processing state ends without
+	 * success, so the shopper is never left with an item that was not paid for.
 	 *
-	 * @param WC_Order $order    Order.
-	 * @param string   $offer_id Offer id.
+	 * @param WC_Order $order      Order.
+	 * @param string   $offer_id   Offer id.
+	 * @param bool     $keep_taken Keep the taken marker for a pending charge.
 	 * @return bool Whether anything was removed.
 	 */
-	public static function rollback( $order, $offer_id ) {
+	public static function rollback( $order, $offer_id, $keep_taken = false ) {
 		if ( ! is_a( $order, 'WC_Order' ) || '' === (string) $offer_id ) {
 			return false;
 		}
 		$offer_id = (string) $offer_id;
-		$item_id  = 0;
-		foreach ( $order->get_items() as $id => $item ) {
-			if ( $offer_id === (string) $item->get_meta( '_checkflow_offer' ) ) {
-				$item_id = (int) $id;
-				break;
-			}
-		}
+		$item_id  = self::offer_item_id( $order, $offer_id );
 
 		$taken = self::taken_ids( $order );
 		if ( ! $item_id && ! in_array( $offer_id, $taken, true ) ) {
@@ -393,15 +436,344 @@ class Checkflow_Offers {
 		}
 
 		if ( $item_id ) {
+			self::restore_stock_for_item( $order, $item_id );
 			$order->remove_item( $item_id );
 		}
-		$order->update_meta_data( '_checkflow_offers_taken', array_values( array_diff( $taken, array( $offer_id ) ) ) );
+		if ( ! $keep_taken ) {
+			$order->update_meta_data( '_checkflow_offers_taken', array_values( array_diff( $taken, array( $offer_id ) ) ) );
+		}
 		$order->calculate_totals( false );
 		$order->save();
 
-		Checkflow_Events::update_order_revenue( $order->get_id(), $order->get_total() );
+		Checkflow_Events::update_order_revenue( $order->get_id(), $order->get_total(), $order->get_currency() );
 
 		return true;
+	}
+
+	/**
+	 * Hook: a gateway confirmed that an offer charge succeeded.
+	 *
+	 * @param WC_Order $order Order.
+	 * @param array    $offer Offer.
+	 * @param array    $entry Charge record.
+	 * @return void
+	 */
+	public static function charge_confirmed( $order, $offer, $entry = array() ) {
+		if ( ! is_a( $order, 'WC_Order' ) || empty( $offer['id'] ) ) {
+			return;
+		}
+		self::fulfill_charged_offer( $order, $offer );
+	}
+
+	/**
+	 * Keep a confirmed offer on the order, take stock, record it and email the
+	 * customer once. Safe to call more than once.
+	 *
+	 * @param WC_Order $order Order.
+	 * @param array    $offer Offer.
+	 * @return void
+	 */
+	protected static function fulfill_charged_offer( $order, $offer ) {
+		if ( ! is_a( $order, 'WC_Order' ) || empty( $offer['id'] ) ) {
+			return;
+		}
+		$offer_id = (string) $offer['id'];
+		$item_id  = self::ensure_offer_item( $order, $offer );
+		if ( ! $item_id ) {
+			return;
+		}
+		self::reduce_stock_for_offer( $order, $offer_id );
+		self::record_offer_accepted( $order, $offer );
+		self::send_offer_email( $order, $offer );
+	}
+
+	/**
+	 * Re-add the offer line item after a pending charge settles as charged.
+	 *
+	 * @param WC_Order $order Order.
+	 * @param array    $offer Offer.
+	 * @return int Item id, or 0 when it could not be added.
+	 */
+	protected static function ensure_offer_item( $order, $offer ) {
+		$offer_id = (string) $offer['id'];
+		$item_id  = self::offer_item_id( $order, $offer_id );
+		if ( $item_id ) {
+			return $item_id;
+		}
+
+		$snapshot   = self::offer_snapshot( $order, $offer_id );
+		$product_id = ! empty( $snapshot['product_id'] ) ? (int) $snapshot['product_id'] : ( isset( $offer['product_id'] ) ? (int) $offer['product_id'] : 0 );
+		$product    = $product_id ? wc_get_product( $product_id ) : null;
+		if ( ! $product ) {
+			checkflow_log( sprintf( 'Checkflow could not re-add the paid offer %2$s to order %1$d: the product is missing.', $order->get_id(), $offer_id ), 'error' );
+			return 0;
+		}
+
+		$qty        = ! empty( $snapshot['quantity'] ) ? max( 1, (int) $snapshot['quantity'] ) : ( isset( $offer['quantity'] ) ? max( 1, (int) $offer['quantity'] ) : 1 );
+		$line_total = isset( $snapshot['line_total'] ) && '' !== (string) $snapshot['line_total'] ? (float) $snapshot['line_total'] : ( isset( $offer['price'] ) ? (float) $offer['price'] * $qty : 0.0 );
+
+		$item_id = $order->add_product(
+			$product,
+			$qty,
+			array(
+				'subtotal' => $line_total,
+				'total'    => $line_total,
+			)
+		);
+		if ( ! $item_id ) {
+			return 0;
+		}
+		$item = $order->get_item( $item_id, false );
+		if ( $item ) {
+			$item->add_meta_data( '_checkflow_offer', $offer_id, true );
+			$item->save();
+		}
+
+		$taken = self::taken_ids( $order );
+		if ( ! in_array( $offer_id, $taken, true ) ) {
+			$taken[] = $offer_id;
+			$order->update_meta_data( '_checkflow_offers_taken', $taken );
+		}
+		$order->calculate_totals( false );
+		$order->save();
+		Checkflow_Events::update_order_revenue( $order->get_id(), $order->get_total(), $order->get_currency() );
+
+		return (int) $item_id;
+	}
+
+	/**
+	 * Store what is needed to re-add an offer if its charge settles later.
+	 *
+	 * @param WC_Order $order      Order.
+	 * @param array    $offer      Offer.
+	 * @param int      $item_id    Added order item id.
+	 * @param float    $line_total Offer line total before tax.
+	 * @param int      $product_id Product id actually added.
+	 * @return void
+	 */
+	protected static function save_snapshot( $order, $offer, $item_id, $line_total, $product_id = 0 ) {
+		$snapshots = $order->get_meta( self::META_SNAPSHOTS );
+		$snapshots = is_array( $snapshots ) ? $snapshots : array();
+		$item      = $item_id ? $order->get_item( $item_id, false ) : null;
+		$context   = isset( $offer['_checkflow_context'] ) && is_array( $offer['_checkflow_context'] ) ? $offer['_checkflow_context'] : array();
+
+		$snapshots[ (string) $offer['id'] ] = array(
+			'id'         => (string) $offer['id'],
+			'product_id' => $product_id ? (int) $product_id : ( isset( $offer['product_id'] ) ? (int) $offer['product_id'] : 0 ),
+			'title'      => isset( $offer['title'] ) ? (string) $offer['title'] : '',
+			'price'      => isset( $offer['price'] ) ? (float) $offer['price'] : 0.0,
+			'quantity'   => isset( $offer['quantity'] ) ? max( 1, (int) $offer['quantity'] ) : 1,
+			'line_total' => $item ? (float) $item->get_total() : (float) $line_total,
+			'line_tax'   => $item ? (float) $item->get_total_tax() : 0.0,
+			'funnel_id'  => isset( $context['funnel_id'] ) ? (int) $context['funnel_id'] : (int) $order->get_meta( '_checkflow_funnel_id' ),
+			'step_id'    => isset( $context['step_id'] ) ? (int) $context['step_id'] : (int) $order->get_meta( '_checkflow_step_id' ),
+			'variant_id' => isset( $context['variant_id'] ) ? (int) $context['variant_id'] : (int) $order->get_meta( '_checkflow_variant_id' ),
+			'session_id' => isset( $context['session_id'] ) ? (string) $context['session_id'] : (string) $order->get_meta( '_checkflow_session' ),
+		);
+		$order->update_meta_data( self::META_SNAPSHOTS, $snapshots );
+	}
+
+	/**
+	 * Snapshot of a post-purchase offer on an order.
+	 *
+	 * @param WC_Order $order    Order.
+	 * @param string   $offer_id Offer id.
+	 * @return array
+	 */
+	protected static function offer_snapshot( $order, $offer_id ) {
+		$snapshots = $order->get_meta( self::META_SNAPSHOTS );
+		return is_array( $snapshots ) && isset( $snapshots[ (string) $offer_id ] ) && is_array( $snapshots[ (string) $offer_id ] ) ? $snapshots[ (string) $offer_id ] : array();
+	}
+
+	/**
+	 * Find an offer line item on an order.
+	 *
+	 * @param WC_Order $order    Order.
+	 * @param string   $offer_id Offer id.
+	 * @return int
+	 */
+	protected static function offer_item_id( $order, $offer_id ) {
+		foreach ( $order->get_items() as $id => $item ) {
+			if ( (string) $offer_id === (string) $item->get_meta( '_checkflow_offer' ) ) {
+				return (int) $id;
+			}
+		}
+		return 0;
+	}
+
+	/**
+	 * Reduce stock for a paid offer item once.
+	 *
+	 * @param WC_Order $order    Order.
+	 * @param string   $offer_id Offer id.
+	 * @return void
+	 */
+	protected static function reduce_stock_for_offer( $order, $offer_id ) {
+		$item_id = self::offer_item_id( $order, $offer_id );
+		if ( ! $item_id ) {
+			return;
+		}
+		$item = $order->get_item( $item_id, false );
+		if ( ! $item || (float) $item->get_meta( '_reduced_stock', true ) > 0 ) {
+			return;
+		}
+		$product = $item->get_product();
+		if ( ! $product || ! $product->managing_stock() ) {
+			return;
+		}
+		$qty = (float) apply_filters( 'woocommerce_order_item_quantity', $item->get_quantity(), $order, $item );
+		if ( $qty <= 0 ) {
+			return;
+		}
+		$new_stock = wc_update_product_stock( $product, $qty, 'decrease' );
+		if ( false === $new_stock ) {
+			return;
+		}
+		$item->update_meta_data( '_reduced_stock', $qty );
+		$item->save();
+	}
+
+	/**
+	 * Restore stock for an offer item that was taken off the order.
+	 *
+	 * @param WC_Order $order   Order.
+	 * @param int      $item_id Order item id.
+	 * @return void
+	 */
+	protected static function restore_stock_for_item( $order, $item_id ) {
+		$item = $order->get_item( $item_id, false );
+		if ( ! $item ) {
+			return;
+		}
+		$reduced = (float) $item->get_meta( '_reduced_stock', true );
+		if ( $reduced <= 0 ) {
+			return;
+		}
+		$product = $item->get_product();
+		if ( ! $product || ! $product->managing_stock() ) {
+			return;
+		}
+		$new_stock = wc_update_product_stock( $product, $reduced, 'increase' );
+		if ( false === $new_stock ) {
+			return;
+		}
+		$item->update_meta_data( '_reduced_stock', 0 );
+		$item->save();
+	}
+
+	/**
+	 * Record offer_accepted once for a confirmed charge.
+	 *
+	 * @param WC_Order $order Order.
+	 * @param array    $offer Offer.
+	 * @return void
+	 */
+	protected static function record_offer_accepted( $order, $offer ) {
+		$offer_id = (string) $offer['id'];
+		$recorded = $order->get_meta( self::META_ACCEPTED );
+		$recorded = is_array( $recorded ) ? $recorded : array();
+		if ( isset( $recorded[ $offer_id ] ) ) {
+			return;
+		}
+
+		$snapshot = self::offer_snapshot( $order, $offer_id );
+		$args     = array(
+			'value'    => isset( $snapshot['price'] ) ? (float) $snapshot['price'] : ( isset( $offer['price'] ) ? (float) $offer['price'] : 0.0 ),
+			'ref'      => $offer_id,
+			'order_id' => $order->get_id(),
+		);
+		if ( ! empty( $snapshot['funnel_id'] ) ) {
+			$args['funnel_id'] = (int) $snapshot['funnel_id'];
+		}
+		if ( ! empty( $snapshot['step_id'] ) ) {
+			$args['step_id'] = (int) $snapshot['step_id'];
+		}
+		if ( isset( $snapshot['variant_id'] ) ) {
+			$args['variant_id'] = (int) $snapshot['variant_id'];
+		}
+		if ( ! empty( $snapshot['session_id'] ) ) {
+			$args['session_id'] = (string) $snapshot['session_id'];
+		}
+
+		$recorded[ $offer_id ] = time();
+		$order->update_meta_data( self::META_ACCEPTED, $recorded );
+		$order->save();
+		Checkflow_Events::record( 'offer_accepted', $args );
+	}
+
+	/**
+	 * Send the customer the updated order email once after a confirmed charge.
+	 *
+	 * @param WC_Order $order Order.
+	 * @param array    $offer Offer.
+	 * @return void
+	 */
+	protected static function send_offer_email( $order, $offer ) {
+		$offer_id = (string) $offer['id'];
+		$sent     = $order->get_meta( self::META_EMAILED );
+		$sent     = is_array( $sent ) ? $sent : array();
+		if ( isset( $sent[ $offer_id ] ) ) {
+			return;
+		}
+		if ( '' === (string) $order->get_billing_email() || ! function_exists( 'WC' ) || ! WC()->mailer() ) {
+			return;
+		}
+
+		$mailer = WC()->mailer();
+		$emails = array();
+		if ( is_object( $mailer ) ) {
+			if ( isset( $mailer->emails ) && is_array( $mailer->emails ) ) {
+				$emails = $mailer->emails;
+			} elseif ( method_exists( $mailer, 'get_emails' ) ) {
+				$emails = (array) $mailer->get_emails();
+			}
+		}
+
+		$status    = $order->get_status();
+		$preferred = '';
+		if ( 'processing' === $status ) {
+			$preferred = 'WC_Email_Customer_Processing_Order';
+		} elseif ( 'completed' === $status ) {
+			$preferred = 'WC_Email_Customer_Completed_Order';
+		} elseif ( 'on-hold' === $status ) {
+			$preferred = 'WC_Email_Customer_On_Hold_Order';
+		}
+		$email     = null;
+		$email_key = '';
+		foreach ( array_filter( array( $preferred, 'WC_Email_Customer_Invoice' ) ) as $key ) {
+			if ( empty( $emails[ $key ] ) || ! is_object( $emails[ $key ] ) ) {
+				continue;
+			}
+			if ( method_exists( $emails[ $key ], 'is_enabled' ) && ! $emails[ $key ]->is_enabled() ) {
+				continue;
+			}
+			$email     = $emails[ $key ];
+			$email_key = $key;
+			break;
+		}
+		if ( ! $email || ! apply_filters( 'checkflow_offer_send_email', true, $order, $offer, $email_key ) ) {
+			return;
+		}
+
+		$sent[ $offer_id ] = time();
+		$order->update_meta_data( self::META_EMAILED, $sent );
+		$order->save();
+
+		try {
+			$email->trigger( $order->get_id(), $order );
+		} catch ( \Throwable $e ) {
+			checkflow_log(
+				sprintf(
+					/* translators: 1: order id, 2: offer id, 3: email class, 4: error */
+					__( 'Checkflow could not email the customer about offer %2$s on order %1$d (%3$s): %4$s', 'checkflow' ),
+					$order->get_id(),
+					$offer_id,
+					$email_key,
+					$e->getMessage()
+				),
+				'error'
+			);
+		}
 	}
 
 	/**
@@ -480,9 +852,9 @@ class Checkflow_Offers {
 		$notice = isset( $_GET['cf_notice'] ) ? sanitize_key( wp_unslash( $_GET['cf_notice'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$html   = '<div class="checkflow-offers">';
 		if ( 'charge_failed' === $notice ) {
-			$html .= '<p class="checkflow-offers__notice" role="alert">' . esc_html__( 'Your saved card could not be charged, so that offer was not added to the order. Nothing extra was charged.', 'checkflow' ) . '</p>';
+			$html .= '<p class="checkflow-offers__notice" role="alert">' . esc_html__( 'We could not charge for that offer, so it was not added to the order. Nothing extra was charged.', 'checkflow' ) . '</p>';
 		} elseif ( 'charge_unconfirmed' === $notice ) {
-			$html .= '<p class="checkflow-offers__notice" role="status">' . esc_html__( 'We could not confirm the payment for that offer. It was added to your order and we are checking it with the payment provider; your order email will follow.', 'checkflow' ) . '</p>';
+			$html .= '<p class="checkflow-offers__notice" role="status">' . esc_html__( 'We could not confirm the payment for that offer. It was removed from your order while we check with the payment provider; if the payment completes, we will add it and email your updated order.', 'checkflow' ) . '</p>';
 		}
 		foreach ( $offers as $offer ) {
 			$product = $offer['product'];

@@ -17,6 +17,17 @@ class Checkflow_Auth {
 	const MODE_REQUIRED = 'required';
 
 	/**
+	 * Register hooks.
+	 *
+	 * @return void
+	 */
+	public static function boot() {
+		add_action( 'woocommerce_after_checkout_validation', array( __CLASS__, 'validate_classic_checkout' ), 10, 2 );
+		add_action( 'woocommerce_store_api_checkout_update_order_from_request', array( __CLASS__, 'validate_store_api_checkout' ), 99, 1 );
+		add_filter( 'woocommerce_store_api_cart_errors', array( __CLASS__, 'store_api_cart_errors' ), 10, 1 );
+	}
+
+	/**
 	 * Funnel auth configuration normalized.
 	 *
 	 * @param Checkflow_Funnel|null $funnel Funnel.
@@ -110,6 +121,197 @@ class Checkflow_Auth {
 	 */
 	public static function required( $funnel = null ) {
 		return self::MODE_REQUIRED === self::mode( $funnel ) && ! self::satisfied( $funnel );
+	}
+
+	/**
+	 * Whether this step is blocked by the funnel's login wall.
+	 *
+	 * The thank-you step is an order receipt, never a gated step. Its order
+	 * key is the credential, and hiding it breaks receipts and downloads for
+	 * buyers who are signed out or on another device.
+	 *
+	 * @param Checkflow_Funnel|null $funnel Funnel.
+	 * @param Checkflow_Step|null   $step   Step.
+	 * @return bool
+	 */
+	public static function step_blocked( $funnel, $step = null ) {
+		if ( ! $funnel || ! self::required( $funnel ) ) {
+			return false;
+		}
+		return ! ( $step && isset( $step->type ) && 'thankyou' === $step->type );
+	}
+
+	/**
+	 * Funnel whose login wall blocks the current checkout request, or null.
+	 *
+	 * Runs for classic checkout validation and Store API order creation. The
+	 * request may carry no resolved page (AJAX, REST), so it also checks the
+	 * WooCommerce session and the funnel that owns the checkout page.
+	 *
+	 * @param WC_Order|null $order Order for a Store API request, when available.
+	 * @return Checkflow_Funnel|null
+	 */
+	public static function checkout_wall_funnel( $order = null ) {
+		$funnel      = null;
+		$step        = null;
+		$order_funnel = false;
+
+		if ( is_object( $order ) && method_exists( $order, 'get_meta' ) ) {
+			$funnel_id = (int) $order->get_meta( '_checkflow_funnel_id' );
+			$step_id   = (int) $order->get_meta( '_checkflow_step_id' );
+			$funnel    = $funnel_id ? Checkflow_Repository::get( $funnel_id ) : null;
+			$step      = $step_id ? Checkflow_Repository::get_step( $step_id ) : null;
+			$order_funnel = (bool) $funnel;
+		}
+
+		list( $context_funnel, $context_step ) = self::checkout_context();
+		if ( ! $funnel ) {
+			$funnel = $context_funnel;
+		}
+		if ( ! $step ) {
+			$step = $context_step;
+		}
+
+		if ( $step && 'thankyou' === $step->type ) {
+			return null;
+		}
+		if ( $funnel && ( $step || $order_funnel ) && self::required( $funnel ) ) {
+			return $funnel;
+		}
+		return null;
+	}
+
+	/**
+	 * Resolve funnel and step for a checkout request without relying on a page.
+	 *
+	 * @return array [Checkflow_Funnel|null, Checkflow_Step|null]
+	 */
+	public static function checkout_context() {
+		$funnel = null;
+		$step   = null;
+
+		$funnel = Checkflow_Resolver::funnel();
+		$step   = Checkflow_Resolver::step();
+
+		if ( function_exists( 'WC' ) && WC()->session ) {
+			if ( ! $funnel ) {
+				$funnel_id = (int) WC()->session->get( 'checkflow_funnel_id', 0 );
+				$funnel    = $funnel_id ? Checkflow_Repository::get( $funnel_id ) : null;
+			}
+			if ( ! $step ) {
+				$step_id = (int) WC()->session->get( 'checkflow_step_id', 0 );
+				$step    = $step_id ? Checkflow_Repository::get_step( $step_id ) : null;
+			}
+		}
+
+		// Store API / AJAX requests do not always carry the WooCommerce session
+		// that was populated while the shopper viewed the funnel step, but the
+		// funnel and step slugs are stored in cookies during that visit. Use
+		// them before falling back to the site-wide checkout override.
+		if ( ! $funnel && isset( $_COOKIE['checkflow_funnel'] ) && is_scalar( $_COOKIE['checkflow_funnel'] ) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			$cookie_slug = sanitize_title( wp_unslash( $_COOKIE['checkflow_funnel'] ) );
+			$cookie_funnel = $cookie_slug ? Checkflow_Repository::get_by_slug( $cookie_slug ) : null;
+			if ( $cookie_funnel && ( 'active' === $cookie_funnel->status || checkflow_is_previewing() ) ) {
+				$funnel = $cookie_funnel;
+			}
+		}
+		if ( ! $step && $funnel && isset( $_COOKIE['checkflow_step'] ) && is_scalar( $_COOKIE['checkflow_step'] ) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			$cookie_step = $funnel->step( sanitize_key( wp_unslash( $_COOKIE['checkflow_step'] ) ) );
+			if ( $cookie_step ) {
+				$step = $cookie_step;
+			}
+		}
+		if ( ! $step && $funnel ) {
+			$step = $funnel->step_of_type( 'checkout' );
+		}
+
+		if ( ! $step && function_exists( 'wc_get_page_id' ) ) {
+			$checkout_page = (int) wc_get_page_id( 'checkout' );
+			if ( $checkout_page > 0 ) {
+				$override = Checkflow_Repository::override_funnel();
+				if ( $override ) {
+					$override_step = $override->step_of_type( 'checkout' );
+					if ( $override_step ) {
+						$funnel = $override;
+						$step   = $override_step;
+					}
+				}
+				if ( ! $step ) {
+					$page_step = Checkflow_Repository::step_for_page( $checkout_page );
+					if ( $page_step ) {
+						$step   = $page_step;
+						$funnel = $page_step->funnel ? $page_step->funnel : $funnel;
+					}
+				}
+			}
+		}
+
+		if ( $step && ! $funnel ) {
+			if ( ! empty( $step->funnel ) ) {
+				$funnel = $step->funnel;
+			} elseif ( ! empty( $step->funnel_id ) ) {
+				$funnel = Checkflow_Repository::get( (int) $step->funnel_id );
+			}
+		}
+
+		return array( $funnel, $step );
+	}
+
+	/**
+	 * Reject a classic checkout order when the funnel login wall is unmet.
+	 *
+	 * @param array    $data   Posted checkout data.
+	 * @param WP_Error $errors Checkout validation errors.
+	 * @return void
+	 */
+	public static function validate_classic_checkout( $data = array(), $errors = null ) {
+		if ( ! self::checkout_wall_funnel() ) {
+			return;
+		}
+		$message = __( 'Sign in to continue to checkout.', 'checkflow' );
+		if ( $errors instanceof WP_Error ) {
+			$errors->add( 'checkflow_auth', $message );
+			return;
+		}
+		if ( function_exists( 'wc_add_notice' ) ) {
+			wc_add_notice( $message, 'error' );
+		}
+	}
+
+	/**
+	 * Reject a Store API order when the funnel login wall is unmet.
+	 *
+	 * @param WC_Order $order Order being created.
+	 * @return void
+	 * @throws Exception When the Store API exception class is unavailable.
+	 */
+	public static function validate_store_api_checkout( $order ) {
+		if ( ! self::checkout_wall_funnel( $order ) ) {
+			return;
+		}
+		$message   = __( 'Sign in to continue to checkout.', 'checkflow' );
+		$exception = '\\Automattic\\WooCommerce\\StoreApi\\Exceptions\\RouteException';
+		if ( class_exists( $exception ) ) {
+			throw new $exception( 'checkflow_auth', $message, 401 );
+		}
+		throw new RuntimeException( $message );
+	}
+
+	/**
+	 * Show the login wall error in the Checkout Block cart errors.
+	 *
+	 * @param WP_Error $errors Cart errors.
+	 * @return WP_Error
+	 */
+	public static function store_api_cart_errors( $errors ) {
+		if ( ! self::checkout_wall_funnel() ) {
+			return $errors;
+		}
+		if ( ! ( $errors instanceof WP_Error ) ) {
+			$errors = new WP_Error();
+		}
+		$errors->add( 'checkflow_auth', __( 'Sign in to continue to checkout.', 'checkflow' ) );
+		return $errors;
 	}
 
 	/**

@@ -597,12 +597,19 @@ if ( function_exists( 'WC' ) && WC()->cart && $product ) {
 
 	if ( $row ) {
 		$wpdb->update( $recoveries, array( 'updated_at' => gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS ) ), array( 'id' => (int) $row->id ), array( '%s' ), array( '%d' ) );
-		add_filter( 'pre_wp_mail', '__return_true' );
+		$cf_recovery_mails = array();
+		$cf_capture_mail   = function ( $return, $atts ) use ( &$cf_recovery_mails ) {
+			$cf_recovery_mails[] = $atts;
+			return true;
+		};
+		add_filter( 'pre_wp_mail', $cf_capture_mail, 10, 2 );
 		Checkflow_Recovery::scan();
-		remove_filter( 'pre_wp_mail', '__return_true' );
+		remove_filter( 'pre_wp_mail', $cf_capture_mail, 10 );
 
 		$after = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$recoveries} WHERE id = %d", (int) $row->id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		cf_test_eq( 'the reminder is recorded once', (int) $after->attempts, 1 );
+		cf_test_assert( 'the reminder email carries a resume link', ! empty( $cf_recovery_mails[0]['message'] ) && false !== strpos( $cf_recovery_mails[0]['message'], 'cf_resume=' ) );
+		cf_test_assert( 'the reminder email carries an unsubscribe link', ! empty( $cf_recovery_mails[0]['message'] ) && false !== strpos( $cf_recovery_mails[0]['message'], 'cf_unsub=' ) );
 		cf_test_assert( 'the reminder timestamp is set', ! empty( $after->reminded_at ) );
 		cf_test_eq( 'a reminder link is authorised by the session token', $after->token, substr( hash_hmac( 'sha256', 'resume|' . $after->session_id, wp_salt( 'auth' ) ), 0, 40 ) );
 		cf_test_assert( 'a freshly sent reminder link is accepted', Checkflow_Recovery::link_is_fresh( $after->reminded_at ) );
@@ -643,6 +650,75 @@ if ( function_exists( 'WC' ) && WC()->cart && $product ) {
 		cf_test_eq( 'a shorter retention window deletes the older cart', (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$recoveries} WHERE id = %d", $recent_id ) ), 0 ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		Checkflow_Settings::update( array( 'recovery_retention_days' => 30 ) );
 		$wpdb->delete( $recoveries, array( 'id' => $fresh_id ), array( '%d' ) );
+
+		// Block checkout guests: contact details come from the Store API order
+		// update, not from the classic order-review AJAX call.
+		cf_test_assert( 'recovery listens to the Store API order update', false !== has_action( 'woocommerce_store_api_checkout_update_order_from_request', array( 'Checkflow_Recovery', 'capture_from_store_api' ) ) );
+		$cf_block_email = 'cf-block-' . wp_rand( 1000, 9999 ) . '@example.com';
+		$cf_block_order = function_exists( 'wc_create_order' ) ? wc_create_order() : null;
+		if ( $cf_block_order ) {
+			$cf_block_order->set_billing_email( $cf_block_email );
+			$cf_block_order->set_billing_phone( '+15550100199' );
+			$cf_block_order->set_billing_first_name( 'Block' );
+			$cf_block_order->save();
+			Checkflow_Recovery::capture_from_store_api( $cf_block_order );
+			$block_row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$recoveries} WHERE id = %d", (int) $row->id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			cf_test_eq( 'a Checkout Block guest email is captured for recovery', $block_row ? $block_row->email : '', $cf_block_email );
+			cf_test_eq( 'a Checkout Block guest phone is captured for recovery', $block_row ? $block_row->phone : '', '+15550100199' );
+			cf_test_eq( 'a Checkout Block guest name is captured for recovery', $block_row ? $block_row->name : '', 'Block' );
+			$wpdb->update( $recoveries, array( 'email' => $test_email, 'phone' => '', 'name' => 'Harness' ), array( 'id' => (int) $row->id ), array( '%s', '%s', '%s' ), array( '%d' ) );
+			$cf_block_order->delete( true );
+		}
+
+		// Unsubscribe stops reminders and refuses later resume links.
+		$unsub_url = Checkflow_Recovery::unsubscribe_url( $after );
+		parse_str( (string) wp_parse_url( $unsub_url, PHP_URL_QUERY ), $unsub_args );
+		cf_test_assert( 'the unsubscribe link carries a row id and token', ! empty( $unsub_args['cf_unsub'] ) && ! empty( $unsub_args['t'] ) );
+		cf_test_assert( 'a bad unsubscribe token is refused', ! Checkflow_Recovery::process_unsubscribe( (int) $after->id, 'bad-token' ) );
+		cf_test_assert( 'a valid unsubscribe token stops reminders', Checkflow_Recovery::process_unsubscribe( (int) $after->id, $unsub_args['t'] ) );
+		$unsub_row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$recoveries} WHERE id = %d", (int) $row->id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		cf_test_eq( 'the recovery row is marked unsubscribed', $unsub_row ? $unsub_row->status : '', 'unsubscribed' );
+		cf_test_assert( 'an unsubscribed row cannot resume its cart', ! Checkflow_Recovery::resume_link_is_valid( $unsub_row, $after->token ) );
+		Checkflow_Recovery::capture( array( 'email' => $test_email, 'name' => 'Harness' ) );
+		$unsub_after_capture = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$recoveries} WHERE id = %d", (int) $row->id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		cf_test_eq( 'a later capture does not reopen an unsubscribed row', $unsub_after_capture ? $unsub_after_capture->status : '', 'unsubscribed' );
+
+		// Reusable resume links: valid again in the window, refused when stale,
+		// converted or signed with another token.
+		$wpdb->update( $recoveries, array( 'status' => 'open' ), array( 'id' => (int) $row->id ), array( '%s' ), array( '%d' ) );
+		$open_row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$recoveries} WHERE id = %d", (int) $row->id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		cf_test_assert( 'a fresh signed resume link is valid', Checkflow_Recovery::resume_link_is_valid( $open_row, $after->token ) );
+		cf_test_assert( 'a resume link with a wrong token is refused', ! Checkflow_Recovery::resume_link_is_valid( $open_row, 'bad-token' ) );
+		$resumed_row           = clone $open_row;
+		$resumed_row->status   = 'resumed';
+		cf_test_assert( 'a resume link can be reused inside its window', Checkflow_Recovery::resume_link_is_valid( $resumed_row, $after->token ) );
+		$converted_row         = clone $open_row;
+		$converted_row->status = 'converted';
+		cf_test_assert( 'a resume link is refused after conversion', ! Checkflow_Recovery::resume_link_is_valid( $converted_row, $after->token ) );
+		$stale_row              = clone $open_row;
+		$stale_row->reminded_at = gmdate( 'Y-m-d H:i:s', time() - ( 8 * DAY_IN_SECONDS ) );
+		cf_test_assert( 'a reused resume link still expires from the reminder date', ! Checkflow_Recovery::resume_link_is_valid( $stale_row, $after->token ) );
+
+		// Restoring a pre-purchase offer line keeps its offer metadata and price.
+		WC()->cart->empty_cart();
+		$cf_offer_price = 3.25;
+		$cf_offer_id    = 'offer-harness';
+		WC()->session->set( 'checkflow_offer_prices', array( $product->get_id() => $cf_offer_price ) );
+		WC()->cart->add_to_cart( $product->get_id(), 1, 0, array(), array( 'checkflow_offer' => $cf_offer_id, 'checkflow_offer_price' => $cf_offer_price ) );
+		WC()->cart->calculate_totals();
+		Checkflow_Recovery::capture( array( 'email' => $test_email, 'name' => 'Harness' ) );
+		$offer_row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$recoveries} WHERE id = %d", (int) $row->id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		WC()->cart->empty_cart();
+		WC()->session->set( 'checkflow_offer_prices', array() );
+		cf_test_assert( 'restoring the recovery cart succeeds', $offer_row && Checkflow_Recovery::restore_cart( $offer_row ) );
+		$restored_items = WC()->cart->get_cart();
+		$restored_item  = $restored_items ? reset( $restored_items ) : array();
+		cf_test_eq( 'the restored line keeps its offer id', isset( $restored_item['checkflow_offer'] ) ? $restored_item['checkflow_offer'] : '', $cf_offer_id );
+		cf_test_assert( 'the restored line keeps its offer price metadata', isset( $restored_item['checkflow_offer_price'] ) && abs( (float) $restored_item['checkflow_offer_price'] - $cf_offer_price ) < 0.001 );
+		cf_test_assert( 'the restored line is priced at the offer price', isset( $restored_item['data'] ) && abs( (float) $restored_item['data']->get_price() - $cf_offer_price ) < 0.001, isset( $restored_item['data'] ) ? 'price=' . $restored_item['data']->get_price() : 'no data' );
+		$restored_prices = (array) WC()->session->get( 'checkflow_offer_prices', array() );
+		cf_test_assert( 'the restored session keeps the offer price map', isset( $restored_prices[ $product->get_id() ] ) && abs( (float) $restored_prices[ $product->get_id() ] - $cf_offer_price ) < 0.001 );
+		WC()->cart->empty_cart();
 
 		$erased = Checkflow_Privacy::erase( $test_email );
 		cf_test_assert( 'erasing a customer removes the captured cart', ! empty( $erased['items_removed'] ) );
@@ -1873,16 +1949,18 @@ if ( $cf_charge_order && ! is_wp_error( $cf_charge_order ) && $product ) {
 	add_action( 'checkflow_charge_upsell', $cf_charge_capture, 10, 3 );
 	$cf_apply_offer = new ReflectionMethod( 'Checkflow_Offers', 'apply_to_order' );
 	$cf_apply_offer->setAccessible( true );
+	$cf_charge_total = $cf_charge_order->get_total();
 	$cf_applied = $cf_apply_offer->invoke(
 		null,
 		$cf_charge_order,
 		array( 'id' => 'cftest-charge', 'product_id' => $product->get_id(), 'price' => 5, 'quantity' => 1, 'title' => 'Charge test', 'charge' => '1' )
 	);
 	remove_action( 'checkflow_charge_upsell', $cf_charge_capture, 10 );
-	cf_test_assert( 'an offer with charging enabled is added to the order', true === $cf_applied, is_wp_error( $cf_applied ) ? $cf_applied->get_error_message() : '' );
+	cf_test_assert( 'an offer Checkflow cannot charge is rejected', is_wp_error( $cf_applied ) && 'checkflow_offer_charge_failed' === $cf_applied->get_error_code(), is_wp_error( $cf_applied ) ? $cf_applied->get_error_code() : 'no error' );
 	cf_test_assert( 'the gateway action receives the charge request', array( true, 'cftest-charge' ) === $cf_charge_args, wp_json_encode( $cf_charge_args ) );
 	cf_test_eq( 'an order Checkflow cannot charge is marked unavailable', $cf_charge_order->get_meta( '_checkflow_offer_charge' ), 'unavailable' );
-	cf_test_eq( 'the offer stays on an order Checkflow cannot charge', count( $cf_charge_order->get_items() ), 2 );
+	cf_test_eq( 'the offer is removed from an order Checkflow cannot charge', count( $cf_charge_order->get_items() ), 1 );
+	cf_test_eq( 'the unavailable offer restores the order total', $cf_charge_order->get_total(), $cf_charge_total );
 	$cf_charge_order->delete( true );
 } else {
 	cf_test_assert( 'the offer charge test order is creatable', false );
@@ -2108,10 +2186,10 @@ if ( $cf_cod_order ) {
 			'charge'     => '1',
 		)
 	);
-	cf_test_assert( 'an order paid with another gateway is not charged', true === $cf_cod_result, is_wp_error( $cf_cod_result ) ? $cf_cod_result->get_error_message() : '' );
+	cf_test_assert( 'an order paid with another gateway cannot keep an unpaid offer', is_wp_error( $cf_cod_result ) && 'checkflow_offer_charge_failed' === $cf_cod_result->get_error_code(), is_wp_error( $cf_cod_result ) ? $cf_cod_result->get_error_code() : 'no error' );
 	cf_test_eq( 'the unsupported gateway is recorded', $cf_cod_order->get_meta( '_checkflow_offer_charge' ), 'unavailable' );
 	cf_test_eq( 'no Stripe request is sent for another gateway', count( $cf_http_calls ), 0 );
-	cf_test_eq( 'the offer stays on the other gateway order', count( $cf_cod_order->get_items() ), 2 );
+	cf_test_eq( 'the offer is removed from the other gateway order', count( $cf_cod_order->get_items() ), 1 );
 	$cf_cod_order->delete( true );
 } else {
 	cf_test_assert( 'the other gateway test order is creatable', false );
@@ -2156,10 +2234,10 @@ if ( $cf_unpaid_order ) {
 			'charge'     => '1',
 		)
 	);
-	cf_test_assert( 'an unpaid order does not fail the offer', true === $cf_unpaid_result, is_wp_error( $cf_unpaid_result ) ? $cf_unpaid_result->get_error_message() : '' );
+	cf_test_assert( 'an unpaid order does not keep a free offer', is_wp_error( $cf_unpaid_result ) && 'checkflow_offer_charge_failed' === $cf_unpaid_result->get_error_code(), is_wp_error( $cf_unpaid_result ) ? $cf_unpaid_result->get_error_code() : 'no error' );
 	cf_test_eq( 'an unpaid order is left uncharged', $cf_unpaid_order->get_meta( '_checkflow_offer_charge' ), 'unavailable' );
 	cf_test_eq( 'no card is charged before the order is paid', count( $cf_http_calls ), 0 );
-	cf_test_eq( 'the offer stays on the unpaid order', count( $cf_unpaid_order->get_items() ), 2 );
+	cf_test_eq( 'the offer is removed from the unpaid order', count( $cf_unpaid_order->get_items() ), 1 );
 	$cf_unpaid_order->delete( true );
 } else {
 	cf_test_assert( 'the unpaid test order is creatable', false );
@@ -2195,8 +2273,9 @@ if ( $cf_pending_order ) {
 			'charge'     => '1',
 		)
 	);
-	cf_test_assert( 'a processing charge keeps the offer', true === $cf_pending_result, is_wp_error( $cf_pending_result ) ? $cf_pending_result->get_error_message() : '' );
+	cf_test_assert( 'a processing charge does not keep an unpaid offer', is_wp_error( $cf_pending_result ) && 'checkflow_offer_charge_pending' === $cf_pending_result->get_error_code(), is_wp_error( $cf_pending_result ) ? $cf_pending_result->get_error_code() : 'no error' );
 	cf_test_eq( 'a processing charge is recorded as pending', $cf_pending_order->get_meta( '_checkflow_offer_charge' ), 'processing' );
+	cf_test_eq( 'a processing charge removes the offer from the order', count( $cf_pending_order->get_items() ), 1 );
 	$cf_pending_id = $cf_pending_order->get_id();
 
 	$cf_http_calls    = array();
@@ -2256,7 +2335,10 @@ if ( $cf_cancel_order ) {
 			'charge'     => '1',
 		)
 	);
-	cf_test_assert( 'the second processing charge keeps its offer', true === $cf_cancel_result, is_wp_error( $cf_cancel_result ) ? $cf_cancel_result->get_error_message() : '' );
+	cf_test_assert( 'the second processing charge does not keep an unpaid offer', is_wp_error( $cf_cancel_result ) && 'checkflow_offer_charge_pending' === $cf_cancel_result->get_error_code(), is_wp_error( $cf_cancel_result ) ? $cf_cancel_result->get_error_code() : 'no error' );
+	cf_test_eq( 'the second processing charge is recorded as pending', $cf_cancel_order->get_meta( '_checkflow_offer_charge' ), 'processing' );
+	cf_test_eq( 'the second processing charge removes the offer from the order', count( $cf_cancel_order->get_items() ), 1 );
+	cf_test_eq( 'the second processing charge restores the order total', $cf_cancel_order->get_total(), $cf_cancel_total );
 	$cf_cancel_id = $cf_cancel_order->get_id();
 
 	$cf_http_calls    = array();
@@ -2314,9 +2396,9 @@ if ( $cf_ambiguous_order ) {
 	);
 	$cf_ambiguous_id     = $cf_ambiguous_order->get_id();
 	$cf_ambiguous_result = $cf_apply_offer->invoke( null, $cf_ambiguous_order, $cf_ambiguous_offer );
-	cf_test_assert( 'a timed out Stripe request does not remove the offer', true === $cf_ambiguous_result, is_wp_error( $cf_ambiguous_result ) ? $cf_ambiguous_result->get_error_message() : '' );
+	cf_test_assert( 'a timed out Stripe request holds back the unpaid offer', is_wp_error( $cf_ambiguous_result ) && 'checkflow_offer_charge_pending' === $cf_ambiguous_result->get_error_code(), is_wp_error( $cf_ambiguous_result ) ? $cf_ambiguous_result->get_error_code() : 'no error' );
 	cf_test_eq( 'a timed out charge is recorded as unknown, not failed', $cf_ambiguous_order->get_meta( '_checkflow_offer_charge' ), 'unknown' );
-	cf_test_eq( 'the offer stays on the order while the charge is unknown', count( $cf_ambiguous_order->get_items() ), 2 );
+	cf_test_eq( 'the offer is removed from the order while the charge is unknown', count( $cf_ambiguous_order->get_items() ), 1 );
 	$cf_ambiguous_records = $cf_ambiguous_order->get_meta( '_checkflow_offer_charges' );
 	$cf_ambiguous_key     = 'checkflow-upsell-' . $cf_ambiguous_id . '-cfstripe-timeout';
 	cf_test_eq( 'the unknown attempt keeps its idempotency key', isset( $cf_ambiguous_records['cfstripe-timeout']['idempotency'] ) ? $cf_ambiguous_records['cfstripe-timeout']['idempotency'] : '', $cf_ambiguous_key );
@@ -2326,7 +2408,7 @@ if ( $cf_ambiguous_order ) {
 		$cf_ambiguous_notes .= ' ' . $cf_note->content;
 	}
 	cf_test_assert( 'the order note says the card may have been charged', false !== strpos( $cf_ambiguous_notes, 'may or may not have been charged' ), $cf_ambiguous_notes );
-	cf_test_assert( 'the order note does not claim the offer was removed', false === strpos( $cf_ambiguous_notes, 'The offer was removed' ), $cf_ambiguous_notes );
+	cf_test_assert( 'the order note says the offer was removed while the charge is checked', false !== strpos( $cf_ambiguous_notes, 'The offer was removed from the order while Checkflow looks the payment up' ), $cf_ambiguous_notes );
 
 	$cf_ambiguous_calls = count( $cf_http_calls );
 	Checkflow_Stripe_Charging::charge( true, $cf_ambiguous_order, $cf_ambiguous_offer );
@@ -2443,9 +2525,9 @@ if ( $cf_unreadable_order ) {
 			'charge'     => '1',
 		)
 	);
-	cf_test_assert( 'an unreadable 5xx response does not remove the offer', true === $cf_unreadable_result, is_wp_error( $cf_unreadable_result ) ? $cf_unreadable_result->get_error_message() : '' );
+	cf_test_assert( 'an unreadable 5xx response holds back the unpaid offer', is_wp_error( $cf_unreadable_result ) && 'checkflow_offer_charge_pending' === $cf_unreadable_result->get_error_code(), is_wp_error( $cf_unreadable_result ) ? $cf_unreadable_result->get_error_code() : 'no error' );
 	cf_test_eq( 'a 5xx without a Stripe error body is recorded as unknown', $cf_unreadable_order->get_meta( '_checkflow_offer_charge' ), 'unknown' );
-	cf_test_eq( 'the offer stays after an unreadable 5xx', count( $cf_unreadable_order->get_items() ), 2 );
+	cf_test_eq( 'the offer is removed after an unreadable 5xx', count( $cf_unreadable_order->get_items() ), 1 );
 	cf_test_eq( 'the unknown 5xx attempt is kept for the sweep', count( $cf_unreadable_order->get_meta( '_checkflow_offer_charges' ) ), 1 );
 	$cf_unreadable_order->delete( true );
 } else {
@@ -2863,8 +2945,9 @@ if ( $cf_woopay_pending ) {
 			'charge'     => '1',
 		)
 	);
-	cf_test_assert( 'a processing WooPayments charge keeps the offer', true === $cf_woopay_pending_result, is_wp_error( $cf_woopay_pending_result ) ? $cf_woopay_pending_result->get_error_message() : '' );
+	cf_test_assert( 'a processing WooPayments charge does not keep an unpaid offer', is_wp_error( $cf_woopay_pending_result ) && 'checkflow_offer_charge_pending' === $cf_woopay_pending_result->get_error_code(), is_wp_error( $cf_woopay_pending_result ) ? $cf_woopay_pending_result->get_error_code() : 'no error' );
 	cf_test_eq( 'a processing WooPayments charge is recorded as pending', $cf_woopay_pending->get_meta( '_checkflow_offer_charge' ), 'processing' );
+	cf_test_eq( 'a processing WooPayments charge removes the offer from the order', count( $cf_woopay_pending->get_items() ), 1 );
 
 	$cf_woopay_retrieve = array(
 		'id'     => 'pi_wcpay_pending',
@@ -2940,8 +3023,9 @@ if ( $cf_woopay_unknown ) {
 		'charge'     => '1',
 	);
 	$cf_woopay_unknown_result = $cf_apply_offer->invoke( null, $cf_woopay_unknown, $cf_woopay_unknown_offer );
-	cf_test_assert( 'a timed out WooPayments request does not remove the offer', true === $cf_woopay_unknown_result, is_wp_error( $cf_woopay_unknown_result ) ? $cf_woopay_unknown_result->get_error_message() : '' );
+	cf_test_assert( 'a timed out WooPayments request holds back the unpaid offer', is_wp_error( $cf_woopay_unknown_result ) && 'checkflow_offer_charge_pending' === $cf_woopay_unknown_result->get_error_code(), is_wp_error( $cf_woopay_unknown_result ) ? $cf_woopay_unknown_result->get_error_code() : 'no error' );
 	cf_test_eq( 'a timed out WooPayments charge is recorded as unknown', $cf_woopay_unknown->get_meta( '_checkflow_offer_charge' ), 'unknown' );
+	cf_test_eq( 'the unknown WooPayments offer is removed from the order', count( $cf_woopay_unknown->get_items() ), 1 );
 	$cf_woopay_unknown_records = $cf_woopay_unknown->get_meta( '_checkflow_offer_charges' );
 	$cf_woopay_unknown_key     = 'checkflow-upsell-' . $cf_woopay_unknown_id . '-cfwcpay-timeout';
 	cf_test_eq( 'the unknown WooPayments attempt keeps its idempotency key', isset( $cf_woopay_unknown_records['cfwcpay-timeout']['idempotency'] ) ? $cf_woopay_unknown_records['cfwcpay-timeout']['idempotency'] : '', $cf_woopay_unknown_key );
@@ -3151,8 +3235,9 @@ if ( $cf_square_pending ) {
 			'charge'     => '1',
 		)
 	);
-	cf_test_assert( 'a pending Square charge keeps the offer', true === $cf_square_pending_result, is_wp_error( $cf_square_pending_result ) ? $cf_square_pending_result->get_error_message() : '' );
+	cf_test_assert( 'a pending Square charge does not keep an unpaid offer', is_wp_error( $cf_square_pending_result ) && 'checkflow_offer_charge_pending' === $cf_square_pending_result->get_error_code(), is_wp_error( $cf_square_pending_result ) ? $cf_square_pending_result->get_error_code() : 'no error' );
 	cf_test_eq( 'a pending Square charge is recorded as processing', $cf_square_pending->get_meta( '_checkflow_offer_charge' ), 'processing' );
+	cf_test_eq( 'a pending Square charge removes the offer from the order', count( $cf_square_pending->get_items() ), 1 );
 
 	$cf_square_retrieve = array( 'payment' => array( 'id' => 'sq_pay_pending', 'status' => 'COMPLETED' ) );
 	delete_transient( 'checkflow_square_reconcile_lock' );
@@ -3216,8 +3301,9 @@ if ( $cf_square_unknown ) {
 		'charge'     => '1',
 	);
 	$cf_square_unknown_result = $cf_apply_offer->invoke( null, $cf_square_unknown, $cf_square_unknown_offer );
-	cf_test_assert( 'a timed out Square request does not remove the offer', true === $cf_square_unknown_result, is_wp_error( $cf_square_unknown_result ) ? $cf_square_unknown_result->get_error_message() : '' );
+	cf_test_assert( 'a timed out Square request holds back the unpaid offer', is_wp_error( $cf_square_unknown_result ) && 'checkflow_offer_charge_pending' === $cf_square_unknown_result->get_error_code(), is_wp_error( $cf_square_unknown_result ) ? $cf_square_unknown_result->get_error_code() : 'no error' );
 	cf_test_eq( 'a timed out Square charge is recorded as unknown', $cf_square_unknown->get_meta( '_checkflow_offer_charge' ), 'unknown' );
+	cf_test_eq( 'the unknown Square offer is removed from the order', count( $cf_square_unknown->get_items() ), 1 );
 	$cf_square_unknown_records = $cf_square_unknown->get_meta( '_checkflow_offer_charges' );
 	$cf_square_unknown_key     = isset( $cf_square_unknown_records['cfsquare-timeout']['idempotency'] ) ? $cf_square_unknown_records['cfsquare-timeout']['idempotency'] : '';
 	cf_test_assert( 'the unknown Square attempt keeps its idempotency key', '' !== $cf_square_unknown_key, wp_json_encode( $cf_square_unknown_records ) );
@@ -3420,8 +3506,9 @@ if ( $cf_mollie_pending ) {
 			'charge'     => '1',
 		)
 	);
-	cf_test_assert( 'a pending Mollie charge keeps the offer', true === $cf_mollie_pending_result, is_wp_error( $cf_mollie_pending_result ) ? $cf_mollie_pending_result->get_error_message() : '' );
+	cf_test_assert( 'a pending Mollie charge does not keep an unpaid offer', is_wp_error( $cf_mollie_pending_result ) && 'checkflow_offer_charge_pending' === $cf_mollie_pending_result->get_error_code(), is_wp_error( $cf_mollie_pending_result ) ? $cf_mollie_pending_result->get_error_code() : 'no error' );
 	cf_test_eq( 'a pending Mollie charge is recorded as processing', $cf_mollie_pending->get_meta( '_checkflow_offer_charge' ), 'processing' );
+	cf_test_eq( 'a pending Mollie charge removes the offer from the order', count( $cf_mollie_pending->get_items() ), 1 );
 
 	$cf_mollie_retrieve = array( 'id' => 'tr_mollie_pending', 'status' => 'paid' );
 	delete_transient( 'checkflow_mollie_reconcile_lock' );
@@ -3485,8 +3572,9 @@ if ( $cf_mollie_unknown ) {
 		'charge'     => '1',
 	);
 	$cf_mollie_unknown_result = $cf_apply_offer->invoke( null, $cf_mollie_unknown, $cf_mollie_unknown_offer );
-	cf_test_assert( 'a timed out Mollie request does not remove the offer', true === $cf_mollie_unknown_result, is_wp_error( $cf_mollie_unknown_result ) ? $cf_mollie_unknown_result->get_error_message() : '' );
+	cf_test_assert( 'a timed out Mollie request holds back the unpaid offer', is_wp_error( $cf_mollie_unknown_result ) && 'checkflow_offer_charge_pending' === $cf_mollie_unknown_result->get_error_code(), is_wp_error( $cf_mollie_unknown_result ) ? $cf_mollie_unknown_result->get_error_code() : 'no error' );
 	cf_test_eq( 'a timed out Mollie charge is recorded as unknown', $cf_mollie_unknown->get_meta( '_checkflow_offer_charge' ), 'unknown' );
+	cf_test_eq( 'the unknown Mollie offer is removed from the order', count( $cf_mollie_unknown->get_items() ), 1 );
 	$cf_mollie_unknown_records = $cf_mollie_unknown->get_meta( '_checkflow_offer_charges' );
 	$cf_mollie_unknown_key     = isset( $cf_mollie_unknown_records['cfmollie-timeout']['idempotency'] ) ? $cf_mollie_unknown_records['cfmollie-timeout']['idempotency'] : '';
 	cf_test_assert( 'the unknown Mollie attempt keeps its idempotency key', '' !== $cf_mollie_unknown_key, wp_json_encode( $cf_mollie_unknown_records ) );
@@ -3528,16 +3616,16 @@ if ( $cf_fallback_order ) {
 		'charge'     => '1',
 	);
 	$cf_fallback_result = $cf_apply_offer->invoke( null, $cf_fallback_order, $cf_fallback_offer );
-	cf_test_assert( 'an order with no charge listener keeps the offer', true === $cf_fallback_result, is_wp_error( $cf_fallback_result ) ? $cf_fallback_result->get_error_message() : '' );
+	cf_test_assert( 'an order with no charge listener cannot keep an unpaid offer', is_wp_error( $cf_fallback_result ) && 'checkflow_offer_charge_failed' === $cf_fallback_result->get_error_code(), is_wp_error( $cf_fallback_result ) ? $cf_fallback_result->get_error_code() : 'no error' );
 	cf_test_eq( 'the fallback records the charge as unavailable', $cf_fallback_order->get_meta( '_checkflow_offer_charge' ), 'unavailable' );
-	cf_test_eq( 'the fallback keeps the offer line item', count( $cf_fallback_order->get_items() ), 2 );
+	cf_test_eq( 'the fallback removes the offer line item', count( $cf_fallback_order->get_items() ), 1 );
 	$cf_fallback_records = $cf_fallback_order->get_meta( '_checkflow_offer_charges' );
 	cf_test_eq( 'the fallback record names the payment method', isset( $cf_fallback_records['cffallback-unknown']['gateway'] ) ? $cf_fallback_records['cffallback-unknown']['gateway'] : '', 'authorizenet_cc_authorizenet' );
 	$cf_fallback_notes = '';
 	foreach ( wc_get_order_notes( array( 'order_id' => $cf_fallback_order->get_id() ) ) as $cf_note ) {
 		$cf_fallback_notes .= ' ' . $cf_note->content;
 	}
-	cf_test_assert( 'the fallback order note names the gateway and asks for a manual charge', false !== strpos( $cf_fallback_notes, 'authorizenet_cc_authorizenet' ) && false !== strpos( $cf_fallback_notes, 'no automatic charge listener yet' ) && false !== strpos( $cf_fallback_notes, 'charge the extra amount by hand' ), $cf_fallback_notes );
+	cf_test_assert( 'the fallback order note names the gateway and says the offer was removed', false !== strpos( $cf_fallback_notes, 'authorizenet_cc_authorizenet' ) && false !== strpos( $cf_fallback_notes, 'no automatic charge listener yet' ) && false !== strpos( $cf_fallback_notes, 'removed from the order' ), $cf_fallback_notes );
 	$cf_fallback_order->delete( true );
 } else {
 	cf_test_assert( 'the fallback test order is creatable', false );
@@ -7482,6 +7570,34 @@ if ( $cf_st_event ) {
 	$wpdb->delete( $cf_st_events_table, array( 'id' => (int) $cf_st_event->id ), array( '%d' ) );
 }
 
+// Preview, administrator and bot requests do not create A/B view events.
+$cf_st_excluded_before = (int) $wpdb->get_var( "SELECT MAX(id) FROM {$cf_st_events_table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+wp_set_current_user( 1 );
+Checkflow_Steps::track_view();
+wp_set_current_user( 0 );
+$cf_st_excluded_after = (int) $wpdb->get_var( "SELECT MAX(id) FROM {$cf_st_events_table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+cf_test_eq( 'administrator traffic is not tracked as a view', $cf_st_excluded_after, $cf_st_excluded_before );
+
+$cf_st_saved_ua = isset( $_SERVER['HTTP_USER_AGENT'] ) ? $_SERVER['HTTP_USER_AGENT'] : null;
+$_SERVER['HTTP_USER_AGENT'] = 'Googlebot/2.1 (+http://www.google.com/bot.html)';
+$cf_st_excluded_before = (int) $wpdb->get_var( "SELECT MAX(id) FROM {$cf_st_events_table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+Checkflow_Steps::track_view();
+if ( null === $cf_st_saved_ua ) {
+	unset( $_SERVER['HTTP_USER_AGENT'] );
+} else {
+	$_SERVER['HTTP_USER_AGENT'] = $cf_st_saved_ua;
+}
+$cf_st_excluded_after = (int) $wpdb->get_var( "SELECT MAX(id) FROM {$cf_st_events_table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+cf_test_eq( 'bot traffic is not tracked as a view', $cf_st_excluded_after, $cf_st_excluded_before );
+
+$cf_st_saved_get = $_GET;
+$_GET = array( 'cf_preview' => '1' );
+$cf_st_excluded_before = (int) $wpdb->get_var( "SELECT MAX(id) FROM {$cf_st_events_table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+Checkflow_Steps::track_view();
+$_GET = $cf_st_saved_get;
+$cf_st_excluded_after = (int) $wpdb->get_var( "SELECT MAX(id) FROM {$cf_st_events_table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+cf_test_eq( 'preview traffic is not tracked as a view', $cf_st_excluded_after, $cf_st_excluded_before );
+
 Checkflow_Repository::delete( $cf_st_id );
 Checkflow_Repository::flush_cache();
 $cf_reset_resolver();
@@ -9082,6 +9198,879 @@ if ( $cf_ty_order && ! is_wp_error( $cf_ty_order ) ) {
 } else {
 	cf_test_assert( 'the thank-you test order is creatable', false );
 }
+
+// ---------------------------------------------------------------------------
+// 98. Login wall enforcement on the server and receipt visibility.
+// ---------------------------------------------------------------------------
+$cf_wall_get_before     = $_GET;
+$cf_wall_post_before    = $_POST;
+$cf_wall_request_before = $_REQUEST;
+$cf_wall_cookie_before  = $_COOKIE;
+$cf_wall_method_before  = isset( $_SERVER['REQUEST_METHOD'] ) ? $_SERVER['REQUEST_METHOD'] : 'GET';
+$cf_wall_user_before    = get_current_user_id();
+$cf_wall_session        = function_exists( 'WC' ) && WC() && WC()->session ? WC()->session : null;
+$cf_wall_session_keys   = array( 'checkflow_funnel_id', 'checkflow_funnel', 'checkflow_step_id', 'checkflow_step_key', 'checkflow_variant_id' );
+$cf_wall_session_before = array();
+if ( $cf_wall_session ) {
+	foreach ( $cf_wall_session_keys as $cf_wall_session_key ) {
+		$cf_wall_session_before[ $cf_wall_session_key ] = $cf_wall_session->get( $cf_wall_session_key, null );
+	}
+}
+$cf_wall_events_table   = Checkflow_Schema::table( 'events' );
+$cf_wall_visitors_table = Checkflow_Schema::table( 'visitors' );
+$cf_wall_sid            = checkflow_sid();
+$cf_wall_visitor_before = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$cf_wall_visitors_table} WHERE session_id = %s", $cf_wall_sid ), ARRAY_A );
+$cf_wall_assign_prop    = new ReflectionProperty( 'Checkflow_Variants', 'assignments' );
+$cf_wall_assign_prop->setAccessible( true );
+$cf_wall_assign_before  = $cf_wall_assign_prop->getValue( null );
+$cf_wall_resolved_prop  = new ReflectionProperty( 'Checkflow_Variants', 'resolved' );
+$cf_wall_resolved_prop->setAccessible( true );
+$cf_wall_resolved_before = $cf_wall_resolved_prop->getValue( null );
+
+$cf_wall_product_id      = 0;
+$cf_wall_own_product     = false;
+$cf_wall_products        = function_exists( 'wc_get_products' ) ? wc_get_products( array( 'limit' => 1, 'return' => 'ids', 'status' => 'publish' ) ) : array();
+if ( $cf_wall_products ) {
+	$cf_wall_product_id = (int) reset( $cf_wall_products );
+} elseif ( class_exists( 'WC_Product_Simple' ) ) {
+	$cf_wall_product = new WC_Product_Simple();
+	$cf_wall_product->set_name( 'Harness wall offer' );
+	$cf_wall_product->set_status( 'publish' );
+	$cf_wall_product->set_regular_price( '5' );
+	$cf_wall_product->set_price( '5' );
+	$cf_wall_product_id  = (int) $cf_wall_product->save();
+	$cf_wall_own_product = $cf_wall_product_id > 0;
+}
+
+$cf_wall_slug = 'harness-wall-' . wp_rand( 10000, 99999 );
+$cf_wall_id   = Checkflow_Repository::save(
+	array(
+		'name'     => 'Harness wall',
+		'slug'     => $cf_wall_slug,
+		'status'   => 'active',
+		'priority' => 90,
+		'settings' => array(
+			'auth' => array( 'mode' => 'required', 'providers' => array( 'password' ), 'require_verified_phone' => 0 ),
+		),
+	)
+);
+$cf_wall_landing_settings = array( 'body' => 'Join the list' );
+if ( $cf_wall_product_id ) {
+	$cf_wall_landing_settings['offers'] = array(
+		array( 'id' => 'wall-offer', 'product_id' => $cf_wall_product_id, 'title' => 'Wall offer', 'price' => '' ),
+	);
+}
+Checkflow_Repository::save_steps(
+	$cf_wall_id,
+	array(
+		array( 'key' => 'landing', 'type' => 'landing', 'title' => 'Landing', 'settings' => $cf_wall_landing_settings, 'variants' => array() ),
+		array( 'key' => 'checkout', 'type' => 'checkout', 'title' => 'Checkout', 'settings' => array(), 'variants' => array() ),
+		array( 'key' => 'thankyou', 'type' => 'thankyou', 'title' => 'Thank you', 'settings' => array(), 'variants' => array() ),
+	)
+);
+Checkflow_Repository::flush_cache();
+$cf_wall_funnel       = Checkflow_Repository::get( $cf_wall_id );
+$cf_wall_landing      = $cf_wall_funnel ? $cf_wall_funnel->step( 'landing' ) : null;
+$cf_wall_checkout_step = $cf_wall_funnel ? $cf_wall_funnel->step( 'checkout' ) : null;
+$cf_wall_thankyou_step = $cf_wall_funnel ? $cf_wall_funnel->step( 'thankyou' ) : null;
+cf_test_assert( 'the login wall test funnel is saved', $cf_wall_funnel && $cf_wall_landing && $cf_wall_checkout_step && $cf_wall_thankyou_step );
+
+if ( $cf_wall_funnel && $cf_wall_landing && $cf_wall_checkout_step && $cf_wall_thankyou_step ) {
+	wp_set_current_user( 0 );
+	$cf_reset_resolver();
+	set_query_var( 'cf_funnel', $cf_wall_slug );
+	set_query_var( 'cf_step', 'checkout' );
+	Checkflow_Resolver::resolve();
+
+	cf_test_assert( 'a required wall blocks the checkout step for a guest', Checkflow_Auth::step_blocked( $cf_wall_funnel, $cf_wall_checkout_step ) );
+	cf_test_assert( 'the thank-you receipt is never blocked by the wall', ! Checkflow_Auth::step_blocked( $cf_wall_funnel, $cf_wall_thankyou_step ) );
+	cf_test_assert(
+		'the classic checkout validation hook is registered',
+		false !== has_action( 'woocommerce_after_checkout_validation', array( 'Checkflow_Auth', 'validate_classic_checkout' ) )
+	);
+	cf_test_assert(
+		'the Store API checkout validation hook is registered',
+		false !== has_action( 'woocommerce_store_api_checkout_update_order_from_request', array( 'Checkflow_Auth', 'validate_store_api_checkout' ) )
+	);
+
+	$cf_wall_errors = new WP_Error();
+	Checkflow_Auth::validate_classic_checkout( array(), $cf_wall_errors );
+	cf_test_assert(
+		'classic checkout validation rejects a guest behind the wall',
+		'' !== (string) $cf_wall_errors->get_error_message( 'checkflow_auth' )
+	);
+	wp_set_current_user( 1 );
+	$cf_wall_errors_ok = new WP_Error();
+	Checkflow_Auth::validate_classic_checkout( array(), $cf_wall_errors_ok );
+	cf_test_assert( 'a signed-in buyer passes classic checkout validation', ! $cf_wall_errors_ok->has_errors() );
+	wp_set_current_user( 0 );
+
+	$cf_wall_form_html = do_shortcode( '[checkflow_form funnel="' . $cf_wall_slug . '" step="landing"]' );
+	cf_test_eq( 'the guest form shortcode is empty behind the wall', $cf_wall_form_html, '' );
+	$cf_wall_step_html = do_shortcode( '[checkflow_step funnel="' . $cf_wall_slug . '" step="checkout"]' );
+	cf_test_assert(
+		'the guest checkout shortcode shows the login screen, not the checkout form',
+		false !== strpos( $cf_wall_step_html, 'data-cf-provider' ) && false === strpos( $cf_wall_step_html, 'woocommerce-checkout' ),
+		substr( $cf_wall_step_html, 0, 500 )
+	);
+	$cf_wall_continue_html = do_shortcode( '[checkflow_continue funnel="' . $cf_wall_slug . '" step="checkout"]' );
+	cf_test_eq( 'the guest continue shortcode is empty behind the wall', $cf_wall_continue_html, '' );
+	$cf_wall_button_html = do_shortcode( '[checkflow_button funnel="' . $cf_wall_slug . '" step="checkout" label="Pay"]' );
+	cf_test_eq( 'the guest button shortcode is empty behind the wall', $cf_wall_button_html, '' );
+	if ( $cf_wall_product_id ) {
+		$cf_wall_offers_guest = do_shortcode( '[checkflow_offers funnel="' . $cf_wall_slug . '" step="landing"]' );
+		cf_test_eq( 'the guest offers shortcode is empty behind the wall', $cf_wall_offers_guest, '' );
+		wp_set_current_user( 1 );
+		$cf_wall_offers_admin = do_shortcode( '[checkflow_offers funnel="' . $cf_wall_slug . '" step="landing"]' );
+		cf_test_assert( 'a signed-in buyer sees offers through the shortcode', '' !== trim( $cf_wall_offers_admin ), substr( $cf_wall_offers_admin, 0, 500 ) );
+		wp_set_current_user( 0 );
+	}
+
+	$cf_wall_order = wc_create_order();
+	if ( $cf_wall_order && ! is_wp_error( $cf_wall_order ) ) {
+		$cf_wall_order->set_total( 20 );
+		$cf_wall_order->save();
+		$_GET['cf_order'] = $cf_wall_order->get_id();
+		$_GET['key']      = $cf_wall_order->get_order_key();
+		$cf_wall_receipt_html = Checkflow_Steps::render( $cf_wall_funnel, $cf_wall_thankyou_step );
+		cf_test_assert(
+			'a guest sees the order receipt on the thank-you step',
+			false !== strpos( $cf_wall_receipt_html, 'checkflow-thankyou' )
+				&& false !== strpos( $cf_wall_receipt_html, 'woocommerce-order-details__title' )
+				&& false === strpos( $cf_wall_receipt_html, 'data-cf-provider' ),
+			substr( $cf_wall_receipt_html, 0, 500 )
+		);
+		$cf_wall_receipt_shortcode = do_shortcode( '[checkflow_step funnel="' . $cf_wall_slug . '" step="thankyou"]' );
+		cf_test_assert(
+			'the thank-you shortcode also shows the receipt to a guest',
+			false !== strpos( $cf_wall_receipt_shortcode, 'checkflow-thankyou' ) && false === strpos( $cf_wall_receipt_shortcode, 'data-cf-provider' ),
+			substr( $cf_wall_receipt_shortcode, 0, 500 )
+		);
+		$_GET = $cf_wall_get_before;
+
+		$cf_wall_store_order = wc_create_order();
+		$cf_wall_store_order->set_total( 30 );
+		$cf_wall_store_order->save();
+		Checkflow_Commerce::stamp_order( $cf_wall_store_order, array() );
+		$cf_wall_store_order->save();
+		$cf_wall_store_exception = null;
+		try {
+			Checkflow_Auth::validate_store_api_checkout( $cf_wall_store_order );
+		} catch ( Throwable $cf_wall_error ) {
+			$cf_wall_store_exception = $cf_wall_error;
+		}
+		$cf_wall_store_code   = $cf_wall_store_exception ? ( method_exists( $cf_wall_store_exception, 'getErrorCode' ) ? $cf_wall_store_exception->getErrorCode() : $cf_wall_store_exception->getCode() ) : '';
+		$cf_wall_store_status = $cf_wall_store_exception ? (int) $cf_wall_store_exception->getCode() : 0;
+		cf_test_assert(
+			'Store API checkout rejects a guest order behind the wall',
+			$cf_wall_store_exception && 'checkflow_auth' === $cf_wall_store_code && 401 === $cf_wall_store_status,
+			wp_json_encode( array( 'code' => $cf_wall_store_code, 'status' => $cf_wall_store_status ) )
+		);
+		wp_set_current_user( 1 );
+		$cf_wall_store_passed = true;
+		try {
+			Checkflow_Auth::validate_store_api_checkout( $cf_wall_store_order );
+		} catch ( Throwable $cf_wall_error ) {
+			$cf_wall_store_passed = false;
+		}
+		cf_test_assert( 'a signed-in buyer passes Store API checkout validation', $cf_wall_store_passed );
+		wp_set_current_user( 0 );
+
+		$cf_wall_store_order->delete( true );
+		$cf_wall_order->delete( true );
+	} else {
+		cf_test_assert( 'the login wall test order is creatable', false );
+	}
+}
+
+$wpdb->delete( $cf_wall_events_table, array( 'funnel_id' => (int) $cf_wall_id ), array( '%d' ) );
+Checkflow_Repository::delete( $cf_wall_id );
+Checkflow_Repository::flush_cache();
+if ( $cf_wall_own_product && $cf_wall_product_id ) {
+	wp_delete_post( $cf_wall_product_id, true );
+}
+$wpdb->delete( $cf_wall_visitors_table, array( 'session_id' => $cf_wall_sid ), array( '%s' ) );
+if ( is_array( $cf_wall_visitor_before ) ) {
+	$wpdb->insert( $cf_wall_visitors_table, $cf_wall_visitor_before );
+}
+$cf_wall_assign_prop->setValue( null, $cf_wall_assign_before );
+$cf_wall_resolved_prop->setValue( null, $cf_wall_resolved_before );
+if ( $cf_wall_session ) {
+	foreach ( $cf_wall_session_before as $cf_wall_session_key => $cf_wall_session_value ) {
+		$cf_wall_session->set( $cf_wall_session_key, $cf_wall_session_value );
+	}
+}
+$cf_reset_resolver();
+set_query_var( 'cf_funnel', '' );
+set_query_var( 'cf_step', '' );
+$_GET     = $cf_wall_get_before;
+$_POST    = $cf_wall_post_before;
+$_REQUEST = $cf_wall_request_before;
+$_COOKIE  = $cf_wall_cookie_before;
+$_SERVER['REQUEST_METHOD'] = $cf_wall_method_before;
+wp_set_current_user( $cf_wall_user_before );
+
+// ---------------------------------------------------------------------------
+// 99. A/B attribution: views carry the current step's variant and orders are
+//     attributed to every tested step, not only checkout.
+// ---------------------------------------------------------------------------
+$cf_attr_get_before     = $_GET;
+$cf_attr_post_before    = $_POST;
+$cf_attr_request_before = $_REQUEST;
+$cf_attr_cookie_before  = $_COOKIE;
+$cf_attr_method_before  = isset( $_SERVER['REQUEST_METHOD'] ) ? $_SERVER['REQUEST_METHOD'] : 'GET';
+$cf_attr_user_before    = get_current_user_id();
+$cf_attr_session        = function_exists( 'WC' ) && WC() && WC()->session ? WC()->session : null;
+$cf_attr_session_keys   = array( 'checkflow_funnel_id', 'checkflow_funnel', 'checkflow_step_id', 'checkflow_step_key', 'checkflow_variant_id' );
+$cf_attr_session_before = array();
+if ( $cf_attr_session ) {
+	foreach ( $cf_attr_session_keys as $cf_attr_session_key ) {
+		$cf_attr_session_before[ $cf_attr_session_key ] = $cf_attr_session->get( $cf_attr_session_key, null );
+	}
+}
+$cf_attr_events_table   = Checkflow_Schema::table( 'events' );
+$cf_attr_visitors_table = Checkflow_Schema::table( 'visitors' );
+$cf_attr_sid            = checkflow_sid();
+$cf_attr_visitor_before = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$cf_attr_visitors_table} WHERE session_id = %s", $cf_attr_sid ), ARRAY_A );
+$cf_attr_assign_prop    = new ReflectionProperty( 'Checkflow_Variants', 'assignments' );
+$cf_attr_assign_prop->setAccessible( true );
+$cf_attr_assign_before  = $cf_attr_assign_prop->getValue( null );
+$cf_attr_resolved_prop  = new ReflectionProperty( 'Checkflow_Variants', 'resolved' );
+$cf_attr_resolved_prop->setAccessible( true );
+$cf_attr_resolved_before = $cf_attr_resolved_prop->getValue( null );
+
+$cf_attr_slug = 'harness-ab-' . wp_rand( 10000, 99999 );
+$cf_attr_id   = Checkflow_Repository::save(
+	array(
+		'name'     => 'Harness attribution',
+		'slug'     => $cf_attr_slug,
+		'status'   => 'active',
+		'priority' => 91,
+		'settings' => array( 'auth' => array( 'mode' => 'guest' ) ),
+	)
+);
+Checkflow_Repository::save_steps(
+	$cf_attr_id,
+	array(
+		array(
+			'key'      => 'landing',
+			'type'     => 'landing',
+			'title'    => 'Landing',
+			'settings' => array( 'body' => 'Landing' ),
+			'variants' => array(
+				array( 'label' => 'Control', 'weight' => 100, 'settings' => array() ),
+				array( 'label' => 'Alt', 'weight' => 0, 'settings' => array() ),
+			),
+		),
+		array(
+			'key'      => 'checkout',
+			'type'     => 'checkout',
+			'title'    => 'Checkout',
+			'settings' => array(),
+			'variants' => array(
+				array( 'label' => 'Control', 'weight' => 100, 'settings' => array() ),
+				array( 'label' => 'Alt', 'weight' => 0, 'settings' => array() ),
+			),
+		),
+		array( 'key' => 'thankyou', 'type' => 'thankyou', 'title' => 'Thank you', 'settings' => array( 'body' => 'Thanks' ), 'variants' => array() ),
+	)
+);
+Checkflow_Repository::flush_cache();
+$cf_attr_funnel   = Checkflow_Repository::get( $cf_attr_id );
+$cf_attr_landing  = $cf_attr_funnel ? $cf_attr_funnel->step( 'landing' ) : null;
+$cf_attr_checkout = $cf_attr_funnel ? $cf_attr_funnel->step( 'checkout' ) : null;
+$cf_attr_variants = $cf_attr_landing ? $cf_attr_landing->variants() : array();
+$cf_attr_checkout_variants = $cf_attr_checkout ? $cf_attr_checkout->variants() : array();
+$cf_attr_landing_control = null;
+$cf_attr_landing_alt     = null;
+foreach ( $cf_attr_variants as $cf_attr_variant ) {
+	if ( 'Control' === $cf_attr_variant->label ) {
+		$cf_attr_landing_control = $cf_attr_variant;
+	} else {
+		$cf_attr_landing_alt = $cf_attr_variant;
+	}
+}
+$cf_attr_checkout_control = null;
+$cf_attr_checkout_alt     = null;
+foreach ( $cf_attr_checkout_variants as $cf_attr_variant ) {
+	if ( 'Control' === $cf_attr_variant->label ) {
+		$cf_attr_checkout_control = $cf_attr_variant;
+	} else {
+		$cf_attr_checkout_alt = $cf_attr_variant;
+	}
+}
+cf_test_assert(
+	'the attribution test funnel and variants are saved',
+	$cf_attr_funnel && $cf_attr_landing && $cf_attr_checkout && $cf_attr_landing_control && $cf_attr_landing_alt && $cf_attr_checkout_control && $cf_attr_checkout_alt
+);
+
+if ( $cf_attr_funnel && $cf_attr_landing && $cf_attr_checkout && $cf_attr_landing_control && $cf_attr_landing_alt && $cf_attr_checkout_control && $cf_attr_checkout_alt ) {
+	wp_set_current_user( 0 );
+	$cf_attr_assign_prop->setValue( null, array() );
+	$cf_attr_resolved_prop->setValue( null, array() );
+	if ( $cf_attr_session ) {
+		// Simulate the previous step's variant still sitting in the session.
+		$cf_attr_session->set( 'checkflow_variant_id', (int) $cf_attr_checkout_alt->id );
+		$cf_attr_session->set( 'checkflow_funnel_id', (int) $cf_attr_id );
+		$cf_attr_session->set( 'checkflow_funnel', $cf_attr_slug );
+		$cf_attr_session->set( 'checkflow_step_id', (int) $cf_attr_landing->id );
+		$cf_attr_session->set( 'checkflow_step_key', 'landing' );
+	}
+	$cf_reset_resolver();
+	set_query_var( 'cf_funnel', $cf_attr_slug );
+	set_query_var( 'cf_step', 'landing' );
+	Checkflow_Resolver::resolve();
+	Checkflow_Steps::track_view();
+	$cf_attr_view = $wpdb->get_row(
+		$wpdb->prepare(
+			"SELECT step_id, variant_id, event FROM {$cf_attr_events_table} WHERE funnel_id = %d AND step_id = %d AND event = 'view' ORDER BY id DESC LIMIT 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			(int) $cf_attr_id,
+			(int) $cf_attr_landing->id
+		)
+	);
+	cf_test_assert(
+		'a landing view carries the landing variant, not the stale session variant',
+		$cf_attr_view && (int) $cf_attr_view->variant_id === (int) $cf_attr_landing_control->id
+			&& (int) $cf_attr_view->variant_id !== (int) $cf_attr_checkout_alt->id,
+		wp_json_encode( $cf_attr_view )
+	);
+
+	if ( $cf_attr_session ) {
+		$cf_attr_session->set( 'checkflow_variant_id', (int) $cf_attr_checkout_alt->id );
+	}
+	Checkflow_Events::record(
+		'view',
+		array(
+			'funnel_id'  => (int) $cf_attr_id,
+			'step_id'    => (int) $cf_attr_landing->id,
+			'variant_id' => 0,
+			'session_id' => 'cf-attr-zero-' . $cf_attr_sid,
+		)
+	);
+	$cf_attr_zero = $wpdb->get_row(
+		$wpdb->prepare(
+			"SELECT variant_id FROM {$cf_attr_events_table} WHERE funnel_id = %d AND step_id = %d AND session_id = %s ORDER BY id DESC LIMIT 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			(int) $cf_attr_id,
+			(int) $cf_attr_landing->id,
+			'cf-attr-zero-' . $cf_attr_sid
+		)
+	);
+	cf_test_assert( 'an explicit zero variant id is not replaced by the session variant', $cf_attr_zero && 0 === (int) $cf_attr_zero->variant_id, wp_json_encode( $cf_attr_zero ) );
+
+	$cf_reset_resolver();
+	set_query_var( 'cf_step', 'checkout' );
+	Checkflow_Resolver::resolve();
+	$cf_attr_order = wc_create_order();
+	if ( $cf_attr_order && ! is_wp_error( $cf_attr_order ) ) {
+		$cf_attr_order->set_total( 42 );
+		$cf_attr_order->save();
+		Checkflow_Commerce::stamp_order( $cf_attr_order, array() );
+		$cf_attr_order->save();
+		Checkflow_Commerce::record_order( $cf_attr_order->get_id() );
+
+		$cf_attr_checkout_event = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT step_id, variant_id, value FROM {$cf_attr_events_table} WHERE funnel_id = %d AND order_id = %d AND event = 'order_created' LIMIT 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				(int) $cf_attr_id,
+				(int) $cf_attr_order->get_id()
+			)
+		);
+		cf_test_assert(
+			'the order carries the checkout step and its variant',
+			$cf_attr_checkout_event && (int) $cf_attr_checkout_event->step_id === (int) $cf_attr_checkout->id
+				&& (int) $cf_attr_checkout_event->variant_id === (int) $cf_attr_checkout_control->id,
+			wp_json_encode( $cf_attr_checkout_event )
+		);
+		$cf_attr_landing_event = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT step_id, variant_id, value FROM {$cf_attr_events_table} WHERE funnel_id = %d AND order_id = %d AND event = 'variant_order' AND step_id = %d LIMIT 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				(int) $cf_attr_id,
+				(int) $cf_attr_order->get_id(),
+				(int) $cf_attr_landing->id
+			)
+		);
+		cf_test_assert(
+			'the order is attributed to the landing variant as a variant_order row',
+			$cf_attr_landing_event && (int) $cf_attr_landing_event->variant_id === (int) $cf_attr_landing_control->id
+				&& abs( (float) $cf_attr_landing_event->value - 42.0 ) < 0.001,
+			wp_json_encode( $cf_attr_landing_event )
+		);
+
+		$cf_attr_landing_db = Checkflow_Repository::get_step( $cf_attr_landing->id );
+		$cf_attr_report     = Checkflow_Stats::variants( $cf_attr_landing_db, 30 );
+		$cf_attr_by_label   = array();
+		foreach ( $cf_attr_report as $cf_attr_row ) {
+			$cf_attr_by_label[ $cf_attr_row['variant']->label ] = $cf_attr_row;
+		}
+		cf_test_assert(
+			'the landing variant report counts its view, order and buyer',
+			isset( $cf_attr_by_label['Control'] )
+				&& 1 === (int) $cf_attr_by_label['Control']['views']
+				&& 1 === (int) $cf_attr_by_label['Control']['orders']
+				&& 1 === (int) $cf_attr_by_label['Control']['buyers']
+				&& isset( $cf_attr_by_label['Alt'] ) && 0 === (int) $cf_attr_by_label['Alt']['orders'],
+			wp_json_encode( $cf_attr_report )
+		);
+		$cf_attr_step_report = Checkflow_Stats::steps( $cf_attr_id, 30 );
+		cf_test_assert(
+			'step reports credit both the landing and checkout steps with one order',
+			isset( $cf_attr_step_report[ $cf_attr_landing->id ], $cf_attr_step_report[ $cf_attr_checkout->id ] )
+				&& 1 === (int) $cf_attr_step_report[ $cf_attr_landing->id ]['orders']
+				&& 1 === (int) $cf_attr_step_report[ $cf_attr_checkout->id ]['orders']
+				&& abs( (float) $cf_attr_step_report[ $cf_attr_landing->id ]['revenue'] - 42.0 ) < 0.001,
+			wp_json_encode( $cf_attr_step_report )
+		);
+		Checkflow_Events::update_order_revenue( $cf_attr_order->get_id(), 30 );
+		$cf_attr_updated = $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT value FROM {$cf_attr_events_table} WHERE funnel_id = %d AND order_id = %d AND event = 'variant_order' AND step_id = %d LIMIT 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				(int) $cf_attr_id,
+				(int) $cf_attr_order->get_id(),
+				(int) $cf_attr_landing->id
+			)
+		);
+		cf_test_assert( 'a revenue update also updates the per-step variant_order rows', null !== $cf_attr_updated && abs( (float) $cf_attr_updated - 30.0 ) < 0.001, var_export( $cf_attr_updated, true ) );
+		$cf_attr_order->delete( true );
+	} else {
+		cf_test_assert( 'the attribution test order is creatable', false );
+	}
+}
+
+$wpdb->delete( $cf_attr_events_table, array( 'funnel_id' => (int) $cf_attr_id ), array( '%d' ) );
+Checkflow_Repository::delete( $cf_attr_id );
+Checkflow_Repository::flush_cache();
+$wpdb->delete( $cf_attr_visitors_table, array( 'session_id' => $cf_attr_sid ), array( '%s' ) );
+if ( is_array( $cf_attr_visitor_before ) ) {
+	$wpdb->insert( $cf_attr_visitors_table, $cf_attr_visitor_before );
+}
+$cf_attr_assign_prop->setValue( null, $cf_attr_assign_before );
+$cf_attr_resolved_prop->setValue( null, $cf_attr_resolved_before );
+if ( $cf_attr_session ) {
+	foreach ( $cf_attr_session_before as $cf_attr_session_key => $cf_attr_session_value ) {
+		$cf_attr_session->set( $cf_attr_session_key, $cf_attr_session_value );
+	}
+}
+$cf_reset_resolver();
+set_query_var( 'cf_funnel', '' );
+set_query_var( 'cf_step', '' );
+$_GET     = $cf_attr_get_before;
+$_POST    = $cf_attr_post_before;
+$_REQUEST = $cf_attr_request_before;
+$_COOKIE  = $cf_attr_cookie_before;
+$_SERVER['REQUEST_METHOD'] = $cf_attr_method_before;
+wp_set_current_user( $cf_attr_user_before );
+
+// ---------------------------------------------------------------------------
+// 100. Auto-stop and the Statistics screen read landing-step variant_order
+//      conversions, and totals still count each order once.
+// ---------------------------------------------------------------------------
+$cf_auto_get_before     = $_GET;
+$cf_auto_post_before    = $_POST;
+$cf_auto_request_before = $_REQUEST;
+$cf_auto_cookie_before  = $_COOKIE;
+$cf_auto_method_before  = isset( $_SERVER['REQUEST_METHOD'] ) ? $_SERVER['REQUEST_METHOD'] : 'GET';
+$cf_auto_user_before    = get_current_user_id();
+$cf_auto_events_table   = Checkflow_Schema::table( 'events' );
+$cf_auto_visitors_table = Checkflow_Schema::table( 'visitors' );
+$cf_auto_sid            = checkflow_sid();
+$cf_auto_visitor_before = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$cf_auto_visitors_table} WHERE session_id = %s", $cf_auto_sid ), ARRAY_A );
+$cf_auto_assign_prop    = new ReflectionProperty( 'Checkflow_Variants', 'assignments' );
+$cf_auto_assign_prop->setAccessible( true );
+$cf_auto_assign_before  = $cf_auto_assign_prop->getValue( null );
+$cf_auto_resolved_prop  = new ReflectionProperty( 'Checkflow_Variants', 'resolved' );
+$cf_auto_resolved_prop->setAccessible( true );
+$cf_auto_resolved_before = $cf_auto_resolved_prop->getValue( null );
+
+$cf_auto_slug = 'harness-autostop-' . wp_rand( 10000, 99999 );
+$cf_auto_id   = Checkflow_Repository::save(
+	array(
+		'name'     => 'Harness auto-stop A/B',
+		'slug'     => $cf_auto_slug,
+		'status'   => 'active',
+		'priority' => 92,
+		'settings' => array( 'auth' => array( 'mode' => 'guest' ) ),
+	)
+);
+Checkflow_Repository::save_steps(
+	$cf_auto_id,
+	array(
+		array(
+			'key'      => 'landing',
+			'type'     => 'landing',
+			'title'    => 'Harness landing',
+			'settings' => array( 'body' => 'Landing', 'variant_autostop' => 1 ),
+			'variants' => array(
+				array( 'label' => 'Control', 'weight' => 50, 'settings' => array() ),
+				array( 'label' => 'Alt', 'weight' => 50, 'settings' => array() ),
+			),
+		),
+		array( 'key' => 'checkout', 'type' => 'checkout', 'title' => 'Harness checkout', 'settings' => array(), 'variants' => array() ),
+	)
+);
+Checkflow_Repository::flush_cache();
+$cf_auto_funnel   = Checkflow_Repository::get( $cf_auto_id );
+$cf_auto_landing  = $cf_auto_funnel ? $cf_auto_funnel->step( 'landing' ) : null;
+$cf_auto_checkout = $cf_auto_funnel ? $cf_auto_funnel->step( 'checkout' ) : null;
+$cf_auto_control  = null;
+$cf_auto_alt      = null;
+if ( $cf_auto_landing ) {
+	foreach ( $cf_auto_landing->variants() as $cf_auto_variant ) {
+		if ( 'Control' === $cf_auto_variant->label ) {
+			$cf_auto_control = $cf_auto_variant;
+		} else {
+			$cf_auto_alt = $cf_auto_variant;
+		}
+	}
+}
+cf_test_assert( 'the auto-stop landing test funnel is saved', $cf_auto_funnel && $cf_auto_landing && $cf_auto_checkout && $cf_auto_control && $cf_auto_alt );
+
+if ( $cf_auto_funnel && $cf_auto_landing && $cf_auto_checkout && $cf_auto_control && $cf_auto_alt ) {
+	$cf_auto_args_control = array( 'funnel_id' => $cf_auto_id, 'step_id' => $cf_auto_landing->id, 'variant_id' => $cf_auto_control->id );
+	$cf_auto_args_alt     = array( 'funnel_id' => $cf_auto_id, 'step_id' => $cf_auto_landing->id, 'variant_id' => $cf_auto_alt->id );
+	for ( $i = 0; $i < 200; $i++ ) {
+		Checkflow_Events::record( 'view', $cf_auto_args_control + array( 'session_id' => 'cf-auto-a-' . $i ) );
+		Checkflow_Events::record( 'view', $cf_auto_args_alt + array( 'session_id' => 'cf-auto-b-' . $i ) );
+	}
+	for ( $i = 0; $i < 10; $i++ ) {
+		Checkflow_Events::record( 'variant_order', $cf_auto_args_control + array( 'session_id' => 'cf-auto-a-' . $i, 'value' => 10 ) );
+	}
+	for ( $i = 0; $i < 40; $i++ ) {
+		Checkflow_Events::record( 'variant_order', $cf_auto_args_alt + array( 'session_id' => 'cf-auto-b-' . $i, 'value' => 10 ) );
+	}
+	$cf_auto_checkout_args = array( 'funnel_id' => $cf_auto_id, 'step_id' => $cf_auto_checkout->id, 'variant_id' => 0 );
+	for ( $i = 0; $i < 10; $i++ ) {
+		Checkflow_Events::record( 'order_created', $cf_auto_checkout_args + array( 'session_id' => 'cf-auto-a-' . $i, 'value' => 10 ) );
+	}
+	for ( $i = 0; $i < 40; $i++ ) {
+		Checkflow_Events::record( 'order_created', $cf_auto_checkout_args + array( 'session_id' => 'cf-auto-b-' . $i, 'value' => 10 ) );
+	}
+	$wpdb->query( $wpdb->prepare( 'UPDATE ' . $cf_auto_events_table . ' SET created_at = %s WHERE funnel_id = %d', gmdate( 'Y-m-d H:i:s', time() - ( 8 * DAY_IN_SECONDS ) ), (int) $cf_auto_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+	Checkflow_Stats::flush();
+
+	$cf_auto_landing_db = Checkflow_Repository::get_step( $cf_auto_landing->id );
+	$cf_auto_variant_report = Checkflow_Stats::variants( $cf_auto_landing_db, 30 );
+	$cf_auto_by_label = array();
+	foreach ( $cf_auto_variant_report as $cf_auto_row ) {
+		$cf_auto_by_label[ $cf_auto_row['variant']->label ] = $cf_auto_row;
+	}
+	cf_test_assert(
+		'the landing variant report counts variant_order conversions',
+		isset( $cf_auto_by_label['Control'], $cf_auto_by_label['Alt'] )
+			&& 200 === (int) $cf_auto_by_label['Control']['views'] && 10 === (int) $cf_auto_by_label['Control']['orders']
+			&& 200 === (int) $cf_auto_by_label['Alt']['views'] && 40 === (int) $cf_auto_by_label['Alt']['orders']
+			&& ! empty( $cf_auto_by_label['Alt']['leader'] ) && empty( $cf_auto_by_label['Control']['leader'] ),
+		wp_json_encode( $cf_auto_variant_report )
+	);
+	$cf_auto_step_report = Checkflow_Stats::steps( $cf_auto_id, 30 );
+	cf_test_assert(
+		'the step report credits landing conversions once and keeps checkout orders',
+		isset( $cf_auto_step_report[ $cf_auto_landing->id ], $cf_auto_step_report[ $cf_auto_checkout->id ] )
+			&& 50 === (int) $cf_auto_step_report[ $cf_auto_landing->id ]['orders']
+			&& abs( (float) $cf_auto_step_report[ $cf_auto_landing->id ]['revenue'] - 500.0 ) < 0.001
+			&& 50 === (int) $cf_auto_step_report[ $cf_auto_checkout->id ]['orders'],
+		wp_json_encode( $cf_auto_step_report )
+	);
+	$cf_auto_totals = Checkflow_Stats::totals( $cf_auto_id, 30 );
+	cf_test_assert(
+		'totals still count each order once and do not add variant_order rows',
+		50 === (int) $cf_auto_totals['orders'] && abs( (float) $cf_auto_totals['revenue'] - 500.0 ) < 0.001,
+		wp_json_encode( $cf_auto_totals )
+	);
+
+	$cf_auto_notify_filter = '__return_false';
+	add_filter( 'checkflow_autostop_notify', $cf_auto_notify_filter );
+	$cf_auto_winner = Checkflow_Stats::auto_stop( $cf_auto_landing_db, 30 );
+	cf_test_assert( 'auto-stop declares the landing variant with variant_order conversions', $cf_auto_winner && (int) $cf_auto_winner->id === (int) $cf_auto_alt->id, wp_json_encode( $cf_auto_winner ) );
+	Checkflow_Repository::flush_cache();
+
+	wp_set_current_user( 1 );
+	$_GET = array( 'page' => 'checkflow-stats', 'funnel_id' => (string) $cf_auto_id, 'days' => '30', 'cf_refresh' => '1' );
+	ob_start();
+	Checkflow_Admin::screen_stats();
+	$cf_auto_stats_html = ob_get_clean();
+	$cf_auto_card_start = strpos( $cf_auto_stats_html, 'Harness landing' );
+	$cf_auto_card_end   = strpos( $cf_auto_stats_html, 'Harness checkout', $cf_auto_card_start );
+	$cf_auto_card       = ( false !== $cf_auto_card_start && false !== $cf_auto_card_end && $cf_auto_card_end > $cf_auto_card_start )
+		? substr( $cf_auto_stats_html, $cf_auto_card_start, $cf_auto_card_end - $cf_auto_card_start )
+		: '';
+	cf_test_assert(
+		'the Statistics screen shows the landing conversions and auto-stop winner',
+		'' !== $cf_auto_card
+			&& false !== strpos( $cf_auto_card, 'Auto-stop: serving Alt' )
+			&& false !== strpos( $cf_auto_card, number_format_i18n( 50 ) )
+			&& false !== strpos( $cf_auto_card, number_format_i18n( 20, 2 ) . '%' ),
+		substr( $cf_auto_stats_html, 0, 800 )
+	);
+	remove_filter( 'checkflow_autostop_notify', $cf_auto_notify_filter );
+	wp_set_current_user( $cf_auto_user_before );
+}
+
+$wpdb->delete( $cf_auto_events_table, array( 'funnel_id' => (int) $cf_auto_id ), array( '%d' ) );
+Checkflow_Repository::delete( $cf_auto_id );
+Checkflow_Repository::flush_cache();
+$wpdb->delete( $cf_auto_visitors_table, array( 'session_id' => $cf_auto_sid ), array( '%s' ) );
+if ( is_array( $cf_auto_visitor_before ) ) {
+	$wpdb->insert( $cf_auto_visitors_table, $cf_auto_visitor_before );
+}
+$cf_auto_assign_prop->setValue( null, $cf_auto_assign_before );
+$cf_auto_resolved_prop->setValue( null, $cf_auto_resolved_before );
+$_GET     = $cf_auto_get_before;
+$_POST    = $cf_auto_post_before;
+$_REQUEST = $cf_auto_request_before;
+$_COOKIE  = $cf_auto_cookie_before;
+$_SERVER['REQUEST_METHOD'] = $cf_auto_method_before;
+wp_set_current_user( $cf_auto_user_before );
+
+// ---------------------------------------------------------------------------
+// 101. Multi-currency revenue is converted or grouped, and steps report
+//      conversion and drop-off.
+// ---------------------------------------------------------------------------
+$cf_mc_get_before     = $_GET;
+$cf_mc_post_before    = $_POST;
+$cf_mc_request_before = $_REQUEST;
+$cf_mc_cookie_before  = $_COOKIE;
+$cf_mc_user_before    = get_current_user_id();
+$cf_mc_base           = checkflow_base_currency();
+$cf_mc_other          = 'EUR' === $cf_mc_base ? 'GBP' : 'EUR';
+$cf_mc_slug           = 'harness-currency-' . wp_rand( 10000, 99999 );
+$cf_mc_id             = Checkflow_Repository::save(
+	array(
+		'name'     => 'Harness currency funnel',
+		'slug'     => $cf_mc_slug,
+		'status'   => 'active',
+		'priority' => 93,
+		'settings' => array( 'auth' => array( 'mode' => 'guest' ) ),
+	)
+);
+Checkflow_Repository::save_steps(
+	$cf_mc_id,
+	array(
+		array( 'key' => 'landing', 'type' => 'landing', 'title' => 'Currency landing', 'settings' => array( 'body' => 'Landing' ), 'variants' => array() ),
+		array( 'key' => 'checkout', 'type' => 'checkout', 'title' => 'Currency checkout', 'settings' => array(), 'variants' => array() ),
+	)
+);
+Checkflow_Repository::flush_cache();
+$cf_mc_funnel   = Checkflow_Repository::get( $cf_mc_id );
+$cf_mc_landing  = $cf_mc_funnel ? $cf_mc_funnel->step( 'landing' ) : null;
+$cf_mc_checkout = $cf_mc_funnel ? $cf_mc_funnel->step( 'checkout' ) : null;
+cf_test_assert( 'the multi-currency test funnel is saved', $cf_mc_funnel && $cf_mc_landing && $cf_mc_checkout );
+
+if ( $cf_mc_funnel && $cf_mc_landing && $cf_mc_checkout ) {
+	for ( $cf_mc_i = 1; $cf_mc_i <= 4; $cf_mc_i++ ) {
+		Checkflow_Events::record( 'view', array( 'funnel_id' => $cf_mc_id, 'step_id' => $cf_mc_landing->id, 'session_id' => 'cf-mc-' . $cf_mc_i, 'source' => 'newsletter / email' ) );
+	}
+	for ( $cf_mc_i = 1; $cf_mc_i <= 2; $cf_mc_i++ ) {
+		Checkflow_Events::record( 'view', array( 'funnel_id' => $cf_mc_id, 'step_id' => $cf_mc_checkout->id, 'session_id' => 'cf-mc-' . $cf_mc_i, 'source' => 'newsletter / email' ) );
+	}
+	Checkflow_Events::record( 'variant_order', array( 'funnel_id' => $cf_mc_id, 'step_id' => $cf_mc_landing->id, 'session_id' => 'cf-mc-1', 'value' => 100, 'currency' => $cf_mc_base, 'source' => 'newsletter / email' ) );
+	Checkflow_Events::record( 'variant_order', array( 'funnel_id' => $cf_mc_id, 'step_id' => $cf_mc_landing->id, 'session_id' => 'cf-mc-2', 'value' => 200, 'currency' => $cf_mc_other, 'source' => 'newsletter / email' ) );
+	Checkflow_Events::record( 'order_created', array( 'funnel_id' => $cf_mc_id, 'step_id' => $cf_mc_checkout->id, 'session_id' => 'cf-mc-1', 'value' => 100, 'currency' => $cf_mc_base, 'source' => 'newsletter / email' ) );
+	Checkflow_Events::record( 'order_created', array( 'funnel_id' => $cf_mc_id, 'step_id' => $cf_mc_checkout->id, 'session_id' => 'cf-mc-2', 'value' => 200, 'currency' => $cf_mc_other, 'source' => 'newsletter / email' ) );
+	$cf_mc_currency_stored = $wpdb->get_var( $wpdb->prepare( "SELECT currency FROM {$events_table} WHERE funnel_id = %d AND event = 'order_created' AND session_id = %s LIMIT 1", $cf_mc_id, 'cf-mc-2' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	cf_test_eq( 'an order event stores its order currency', $cf_mc_currency_stored, $cf_mc_other );
+
+	$cf_mc_totals = Checkflow_Stats::totals( $cf_mc_id, 30 );
+	cf_test_assert( 'without a rate, unconverted currency is left out of the base total', abs( (float) $cf_mc_totals['revenue'] - 100.0 ) < 0.001, wp_json_encode( $cf_mc_totals ) );
+	cf_test_assert( 'without a rate, revenue is grouped by currency', isset( $cf_mc_totals['revenue_by_currency'][ $cf_mc_base ], $cf_mc_totals['revenue_by_currency'][ $cf_mc_other ] ) && abs( (float) $cf_mc_totals['revenue_by_currency'][ $cf_mc_other ] - 200.0 ) < 0.001, wp_json_encode( $cf_mc_totals ) );
+	cf_test_assert( 'the unconverted currency is reported separately', isset( $cf_mc_totals['revenue_unconverted'][ $cf_mc_other ] ) && abs( (float) $cf_mc_totals['revenue_unconverted'][ $cf_mc_other ] - 200.0 ) < 0.001 && ! isset( $cf_mc_totals['revenue_unconverted'][ $cf_mc_base ] ), wp_json_encode( $cf_mc_totals ) );
+	cf_test_eq( 'multi-currency orders and buyers are counted once', (int) $cf_mc_totals['orders'] . '/' . (int) $cf_mc_totals['buyers'] . '/' . (int) $cf_mc_totals['visitors'], '2/2/4' );
+	cf_test_assert( 'funnel conversion uses buying sessions over visitors', abs( (float) $cf_mc_totals['conversion'] - 50.0 ) < 0.001, (string) $cf_mc_totals['conversion'] );
+
+	$cf_mc_rate_filter = function ( $converted, $amount, $from, $to, $context ) use ( $cf_mc_base, $cf_mc_other ) {
+		if ( null === $converted && $from === $cf_mc_other && $to === $cf_mc_base && 'report' === $context ) {
+			return (float) $amount * 2;
+		}
+		return $converted;
+	};
+	add_filter( 'checkflow_convert_currency', $cf_mc_rate_filter, 10, 5 );
+	$cf_mc_converted = Checkflow_Stats::totals( $cf_mc_id, 30 );
+	remove_filter( 'checkflow_convert_currency', $cf_mc_rate_filter, 10 );
+	cf_test_assert( 'with a rate, every order total is converted to the base currency', abs( (float) $cf_mc_converted['revenue'] - 500.0 ) < 0.001, wp_json_encode( $cf_mc_converted ) );
+	cf_test_assert( 'a converted report has no unconverted remainder', empty( $cf_mc_converted['revenue_unconverted'] ), wp_json_encode( $cf_mc_converted ) );
+	cf_test_assert( 'average order value uses converted orders', abs( (float) $cf_mc_converted['aov'] - 250.0 ) < 0.001, (string) $cf_mc_converted['aov'] );
+
+	$cf_mc_settings_before = get_option( 'checkflow_settings', array() );
+	Checkflow_Settings::update( array( 'exchange_rates' => $cf_mc_other . ' = 2' ) );
+	$cf_mc_manual = Checkflow_Stats::totals( $cf_mc_id, 30 );
+	cf_test_assert( 'a manual exchange rate converts report revenue into the base currency', abs( (float) $cf_mc_manual['revenue'] - 500.0 ) < 0.001 && empty( $cf_mc_manual['revenue_unconverted'] ), wp_json_encode( $cf_mc_manual ) );
+	update_option( 'checkflow_settings', is_array( $cf_mc_settings_before ) ? $cf_mc_settings_before : array() );
+	checkflow_settings( true );
+
+	add_filter( 'checkflow_convert_currency', $cf_mc_rate_filter, 10, 5 );
+	$cf_mc_steps = Checkflow_Stats::steps( $cf_mc_id, 30 );
+	$cf_mc_sources = Checkflow_Stats::sources( $cf_mc_id, 30 );
+	remove_filter( 'checkflow_convert_currency', $cf_mc_rate_filter, 10 );
+	$cf_mc_landing_row  = isset( $cf_mc_steps[ $cf_mc_landing->id ] ) ? $cf_mc_steps[ $cf_mc_landing->id ] : array();
+	$cf_mc_checkout_row = isset( $cf_mc_steps[ $cf_mc_checkout->id ] ) ? $cf_mc_steps[ $cf_mc_checkout->id ] : array();
+	cf_test_assert( 'the landing step reports its conversion rate', isset( $cf_mc_landing_row['conversion'] ) && abs( (float) $cf_mc_landing_row['conversion'] - 50.0 ) < 0.001, wp_json_encode( $cf_mc_landing_row ) );
+	cf_test_assert( 'the checkout step reports its conversion rate', isset( $cf_mc_checkout_row['conversion'] ) && abs( (float) $cf_mc_checkout_row['conversion'] - 100.0 ) < 0.001, wp_json_encode( $cf_mc_checkout_row ) );
+	cf_test_assert( 'drop-off counts sessions lost from the previous step', isset( $cf_mc_checkout_row['dropoff'], $cf_mc_checkout_row['dropoff_rate'] ) && 2 === (int) $cf_mc_checkout_row['dropoff'] && abs( (float) $cf_mc_checkout_row['dropoff_rate'] - 50.0 ) < 0.001, wp_json_encode( $cf_mc_checkout_row ) );
+	cf_test_assert( 'the first step has no drop-off', 0 === (int) $cf_mc_landing_row['dropoff'] && abs( (float) $cf_mc_landing_row['dropoff_rate'] ) < 0.001 );
+	cf_test_assert( 'step revenue is converted and grouped by currency', isset( $cf_mc_checkout_row['revenue'], $cf_mc_checkout_row['revenue_by_currency'][ $cf_mc_other ] ) && abs( (float) $cf_mc_checkout_row['revenue'] - 500.0 ) < 0.001, wp_json_encode( $cf_mc_checkout_row ) );
+	$cf_mc_source_row = $cf_mc_sources ? $cf_mc_sources[0] : array();
+	cf_test_assert( 'source revenue is converted to the base currency', isset( $cf_mc_source_row['revenue'] ) && abs( (float) $cf_mc_source_row['revenue'] - 500.0 ) < 0.001, wp_json_encode( $cf_mc_sources ) );
+	cf_test_assert( 'source revenue keeps the grouped currency amounts', isset( $cf_mc_source_row['revenue_by_currency'][ $cf_mc_base ], $cf_mc_source_row['revenue_by_currency'][ $cf_mc_other ] ), wp_json_encode( $cf_mc_source_row ) );
+
+	// A real order stamps the same currency on its analytics rows.
+	$cf_mc_order = wc_create_order();
+	if ( $cf_mc_order && ! is_wp_error( $cf_mc_order ) ) {
+		$cf_mc_order->set_currency( $cf_mc_other );
+		$cf_mc_order->set_total( 60 );
+		$cf_mc_order->update_meta_data( '_checkflow_funnel_id', $cf_mc_id );
+		$cf_mc_order->update_meta_data( '_checkflow_step_id', $cf_mc_checkout->id );
+		$cf_mc_order->update_meta_data( '_checkflow_session', 'cf-mc-order' );
+		$cf_mc_order->save();
+		Checkflow_Commerce::record_order( $cf_mc_order->get_id() );
+		$cf_mc_order_currency = $wpdb->get_var( $wpdb->prepare( "SELECT currency FROM {$events_table} WHERE funnel_id = %d AND order_id = %d AND event = 'order_created' LIMIT 1", $cf_mc_id, $cf_mc_order->get_id() ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		cf_test_eq( 'a placed order stamps its currency on the analytics event', $cf_mc_order_currency, $cf_mc_other );
+		Checkflow_Events::update_order_revenue( $cf_mc_order->get_id(), 55, $cf_mc_other );
+		$cf_mc_order_updated = $wpdb->get_row( $wpdb->prepare( "SELECT value, currency FROM {$events_table} WHERE funnel_id = %d AND order_id = %d AND event = 'order_created' LIMIT 1", $cf_mc_id, $cf_mc_order->get_id() ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		cf_test_assert( 'a revenue update keeps the order currency', $cf_mc_order_updated && abs( (float) $cf_mc_order_updated->value - 55.0 ) < 0.001 && $cf_mc_order_updated->currency === $cf_mc_other, wp_json_encode( $cf_mc_order_updated ) );
+		$wpdb->delete( $events_table, array( 'order_id' => (int) $cf_mc_order->get_id() ), array( '%d' ) );
+		$cf_mc_order->delete( true );
+	}
+
+	wp_set_current_user( 1 );
+	$_GET = array( 'page' => 'checkflow-stats', 'funnel_id' => (string) $cf_mc_id, 'days' => '30', 'cf_refresh' => '1' );
+	ob_start();
+	Checkflow_Admin::screen_stats();
+	$cf_mc_html = ob_get_clean();
+	cf_test_assert( 'the Statistics screen shows step conversion, drop-off and grouped unconverted revenue', false !== strpos( $cf_mc_html, 'Not converted:' ) && false !== strpos( $cf_mc_html, 'drop-off' ) && false !== strpos( $cf_mc_html, 'conversion' ), substr( $cf_mc_html, 0, 800 ) );
+	wp_set_current_user( $cf_mc_user_before );
+}
+
+$wpdb->delete( $events_table, array( 'funnel_id' => (int) $cf_mc_id ), array( '%d' ) );
+Checkflow_Repository::delete( $cf_mc_id );
+Checkflow_Repository::flush_cache();
+$_GET     = $cf_mc_get_before;
+$_POST    = $cf_mc_post_before;
+$_REQUEST = $cf_mc_request_before;
+$_COOKIE  = $cf_mc_cookie_before;
+wp_set_current_user( $cf_mc_user_before );
+
+// ---------------------------------------------------------------------------
+// 102. Report conversion handles manual and WooCommerce Multilingual rates in
+//      both directions, and old order events get their currency backfilled.
+// ---------------------------------------------------------------------------
+$cf_conv_get_before      = $_GET;
+$cf_conv_post_before     = $_POST;
+$cf_conv_request_before  = $_REQUEST;
+$cf_conv_user_before     = get_current_user_id();
+$cf_conv_base            = checkflow_base_currency();
+$cf_conv_other           = 'EUR' === $cf_conv_base ? 'GBP' : 'EUR';
+$cf_conv_third           = 'JPY' === $cf_conv_base ? 'CAD' : 'JPY';
+$cf_conv_settings_before = get_option( 'checkflow_settings', array() );
+$cf_conv_guard_before    = get_option( 'checkflow_events_currency_backfilled', null );
+
+$cf_conv_parsed = checkflow_parse_exchange_rates( $cf_conv_other . " = 1.25\nbad line\n" . $cf_conv_third . ': 1.60' );
+cf_test_assert( 'manual exchange rates parse one code and rate per line', isset( $cf_conv_parsed['rates'][ $cf_conv_other ], $cf_conv_parsed['rates'][ $cf_conv_third ] ) && abs( $cf_conv_parsed['rates'][ $cf_conv_other ] - 1.25 ) < 0.001 && abs( $cf_conv_parsed['rates'][ $cf_conv_third ] - 1.60 ) < 0.001, wp_json_encode( $cf_conv_parsed ) );
+cf_test_eq( 'a malformed exchange rate line is reported', count( $cf_conv_parsed['errors'] ), 1 );
+cf_test_eq( 'exchange rate lines are normalized for saving', $cf_conv_parsed['normalized'], $cf_conv_other . " = 1.25\n" . $cf_conv_third . ' = 1.6' );
+
+wp_set_current_user( 1 );
+ob_start();
+Checkflow_Admin::screen_settings();
+$cf_conv_settings_html = ob_get_clean();
+cf_test_assert( 'the Settings screen has a manual exchange rate field', false !== strpos( $cf_conv_settings_html, 'name="settings[exchange_rates]"' ) && false !== strpos( $cf_conv_settings_html, 'checkflow-set-currency' ), 'exchange rates field' );
+
+$cf_conv_save = $cf_save_settings_post( array( 'exchange_rates' => $cf_conv_other . ' = 1.25' ) );
+cf_test_assert( 'saving settings stores the normalized manual rate', false !== strpos( $cf_conv_save, 'checkflow_msg=saved' ) && $cf_conv_other . ' = 1.25' === (string) checkflow_setting( 'exchange_rates', '' ), $cf_conv_save . ' / ' . (string) checkflow_setting( 'exchange_rates', '' ) );
+$cf_conv_bad_save = $cf_save_settings_post( array( 'exchange_rates' => 'not a rate' ) );
+cf_test_assert( 'a malformed rate stops the settings save', false !== strpos( $cf_conv_bad_save, 'checkflow_msg=error' ), $cf_conv_bad_save );
+cf_test_eq( 'a rejected save keeps the saved manual rate', (string) checkflow_setting( 'exchange_rates', '' ), $cf_conv_other . ' = 1.25' );
+
+$cf_conv_manual_in  = checkflow_convert_currency( 100, $cf_conv_other, $cf_conv_base, 'report' );
+$cf_conv_manual_out = checkflow_convert_currency( 125, $cf_conv_base, $cf_conv_other, 'report' );
+cf_test_assert( 'a manual rate converts a foreign order total into the base currency', is_numeric( $cf_conv_manual_in ) && abs( (float) $cf_conv_manual_in - 125.0 ) < 0.001, var_export( $cf_conv_manual_in, true ) );
+cf_test_assert( 'a manual rate converts a base amount into a foreign currency', is_numeric( $cf_conv_manual_out ) && abs( (float) $cf_conv_manual_out - 100.0 ) < 0.001, var_export( $cf_conv_manual_out, true ) );
+cf_test_assert( 'a currency without a rate stays unconverted', null === checkflow_convert_currency( 100, $cf_conv_third, $cf_conv_base, 'report' ) );
+
+Checkflow_Settings::update( array( 'exchange_rates' => '' ) );
+$cf_conv_wcml_before = isset( $GLOBALS['woocommerce_wpml'] ) ? $GLOBALS['woocommerce_wpml'] : null;
+$cf_conv_rates       = array(
+	$cf_conv_base  => 1,
+	$cf_conv_other => 0.8,
+	$cf_conv_third => 0.01,
+);
+$GLOBALS['woocommerce_wpml'] = (object) array(
+	'multi_currency' => new class( $cf_conv_rates ) {
+		private $rates;
+		public function __construct( $rates ) {
+			$this->rates = $rates;
+		}
+		public function get_exchange_rates() {
+			return $this->rates;
+		}
+	},
+);
+$cf_conv_wcml_in  = checkflow_convert_currency( 80, $cf_conv_other, $cf_conv_base, 'report' );
+$cf_conv_wcml_out = checkflow_convert_currency( 100, $cf_conv_base, $cf_conv_other, 'report' );
+cf_test_assert( 'a WooCommerce Multilingual rate converts a foreign order total into the base currency', is_numeric( $cf_conv_wcml_in ) && abs( (float) $cf_conv_wcml_in - 100.0 ) < 0.001, var_export( $cf_conv_wcml_in, true ) );
+cf_test_assert( 'a WooCommerce Multilingual rate still converts from base into a foreign currency', is_numeric( $cf_conv_wcml_out ) && abs( (float) $cf_conv_wcml_out - 80.0 ) < 0.001, var_export( $cf_conv_wcml_out, true ) );
+Checkflow_Settings::update( array( 'exchange_rates' => $cf_conv_other . ' = 2' ) );
+$cf_conv_override = checkflow_convert_currency( 80, $cf_conv_other, $cf_conv_base, 'report' );
+cf_test_assert( 'a manual rate takes priority over the WooCommerce Multilingual rate', is_numeric( $cf_conv_override ) && abs( (float) $cf_conv_override - 160.0 ) < 0.001, var_export( $cf_conv_override, true ) );
+Checkflow_Settings::update( array( 'exchange_rates' => '' ) );
+if ( null === $cf_conv_wcml_before ) {
+	unset( $GLOBALS['woocommerce_wpml'] );
+} else {
+	$GLOBALS['woocommerce_wpml'] = $cf_conv_wcml_before;
+}
+
+$cf_conv_order = function_exists( 'wc_create_order' ) ? wc_create_order() : null;
+if ( $cf_conv_order && ! is_wp_error( $cf_conv_order ) ) {
+	$cf_conv_order->set_currency( $cf_conv_other );
+	$cf_conv_order->set_total( 60 );
+	$cf_conv_order->save();
+	$cf_conv_order_id = (int) $cf_conv_order->get_id();
+	$cf_conv_insert   = function ( $event, $step_id = 0 ) use ( $wpdb, $events_table, $cf_conv_order_id ) {
+		$wpdb->insert(
+			$events_table,
+			array(
+				'funnel_id'  => 0,
+				'step_id'    => $step_id,
+				'variant_id' => 0,
+				'session_id' => 'cf-conv-' . $cf_conv_order_id,
+				'event'      => $event,
+				'value'      => 60,
+				'currency'   => '',
+				'order_id'   => $cf_conv_order_id,
+				'ref'        => '',
+				'source'     => '',
+				'created_at' => gmdate( 'Y-m-d H:i:s' ),
+			),
+			array( '%d', '%d', '%d', '%s', '%s', '%f', '%s', '%d', '%s', '%s', '%s' )
+		);
+		return (int) $wpdb->insert_id;
+	};
+	$cf_conv_insert( 'order_created' );
+	$cf_conv_insert( 'variant_order', 999999 );
+	delete_option( 'checkflow_events_currency_backfilled' );
+	Checkflow_Schema::backfill_event_currency();
+	$cf_conv_codes = $wpdb->get_col( $wpdb->prepare( "SELECT currency FROM {$events_table} WHERE order_id = %d AND event IN ('order_created','variant_order')", $cf_conv_order_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	cf_test_assert( 'the upgrade backfill fills old order event currency from the WooCommerce order', count( $cf_conv_codes ) === 2 && array( $cf_conv_other, $cf_conv_other ) === array_values( $cf_conv_codes ), wp_json_encode( $cf_conv_codes ) );
+	cf_test_assert( 'the currency backfill guard is set after it runs', '1' === (string) get_option( 'checkflow_events_currency_backfilled' ) );
+
+	$wpdb->query( $wpdb->prepare( "UPDATE {$events_table} SET currency = '' WHERE order_id = %d", $cf_conv_order_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	$cf_conv_again = Checkflow_Events::backfill_order_currency_all();
+	$cf_conv_codes = $wpdb->get_col( $wpdb->prepare( "SELECT currency FROM {$events_table} WHERE order_id = %d AND event IN ('order_created','variant_order')", $cf_conv_order_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	cf_test_assert( 'the currency backfill can run again for rows that are still empty', $cf_conv_again['orders'] >= 1 && count( $cf_conv_codes ) === 2 && array( $cf_conv_other, $cf_conv_other ) === array_values( $cf_conv_codes ), wp_json_encode( array( $cf_conv_again, $cf_conv_codes ) ) );
+
+	$wpdb->delete( $events_table, array( 'order_id' => $cf_conv_order_id ), array( '%d' ) );
+	$cf_conv_order->delete( true );
+}
+
+update_option( 'checkflow_settings', is_array( $cf_conv_settings_before ) ? $cf_conv_settings_before : array() );
+checkflow_settings( true );
+if ( null === $cf_conv_guard_before ) {
+	delete_option( 'checkflow_events_currency_backfilled' );
+} else {
+	update_option( 'checkflow_events_currency_backfilled', $cf_conv_guard_before, false );
+}
+$_GET     = $cf_conv_get_before;
+$_POST    = $cf_conv_post_before;
+$_REQUEST = $cf_conv_request_before;
+wp_set_current_user( $cf_conv_user_before );
 
 // ---------------------------------------------------------------------------
 // Output.

@@ -3,7 +3,7 @@ Contributors: virtualwave
 Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.2
-Stable tag: 0.10.165
+Stable tag: 0.10.168
 Requires PHP: 7.4
 License: GPLv2 or later
 
@@ -73,6 +73,21 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.168 =
+* Fix: multi-currency revenue reports store each order’s currency, convert order totals into the store base currency with WooCommerce Multilingual, Aelia or manual exchange rates (Settings → Currency conversion), and group unconverted currencies instead of adding different currencies together. Old order events get their currency backfilled from their WooCommerce orders on upgrade and in Repair revenue; fixed offer and bump prices use the manual rates.
+* Add: funnel reports show per-step conversion and drop-off from the previous step, in the Statistics screen and the statistics REST response; source revenue also uses the converted totals and grouped currency breakdown.
+* Fix: preview, administrator and bot traffic is left out of A/B view tracking and auto-stop statistics, so test views and winners come only from real shoppers.
+
+= 0.10.167 =
+* Fix: abandoned-checkout recovery captures guest contact details from the Checkout Block Store API and captures carts on any checkout page.
+* Add: recovery messages carry a signed unsubscribe link that stops reminders; resume links can be reused inside their window but are refused after unsubscribe, conversion or expiry, and repeated opens do not duplicate recovery events.
+* Fix: restoring a recovered cart keeps Checkflow offer IDs, offer prices, bump metadata and the session offer price map, so restored offers stay at their original price.
+* Fix: charge-enabled post-purchase offers are removed until payment is confirmed; pending charges are re-added only after reconciliation confirms success, with stock, customer email, refunds and analytics kept in sync.
+
+= 0.10.166 =
+* Fix: the login wall is enforced on the server for classic checkout, the Store API and Checkflow shortcodes, not only in step rendering; guest checkout attempts are rejected and the thank-you receipt stays visible with its order key.
+* Fix: A/B step views record the current step's variant instead of the previous step's session variant, and orders are attributed to every tested step, not only checkout; step and variant reports, auto-stop, and the Statistics screen use those per-step conversions, and revenue updates keep them in sync.
 
 = 0.10.165 =
 * Fix: the Templates grid gives each card enough width for a three-step wireframe strip, so the taller icons keep their labels in one row on desktop instead of wrapping.

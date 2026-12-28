@@ -47,6 +47,7 @@ class Checkflow_Plugin {
 		Checkflow_Attribution::boot();
 		Checkflow_WPML::boot();
 		Checkflow_Resolver::boot();
+		Checkflow_Auth::boot();
 		Checkflow_Router::boot();
 		Checkflow_Steps::boot();
 		Checkflow_Commerce::boot();

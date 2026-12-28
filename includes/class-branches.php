@@ -169,6 +169,11 @@ class Checkflow_Branches {
 		if ( ! $source ) {
 			return;
 		}
+		if ( Checkflow_Auth::step_blocked( $funnel, $source ) ) {
+			nocache_headers();
+			wp_safe_redirect( $source->url(), 303 );
+			exit;
+		}
 
 		$data  = Checkflow_Capture::request_data();
 		$check = Checkflow_Forms::check_incoming( $source, $data );
