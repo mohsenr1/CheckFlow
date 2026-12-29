@@ -3,7 +3,7 @@ Contributors: virtualwave
 Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.2
-Stable tag: 0.10.184
+Stable tag: 0.10.185
 Requires PHP: 7.4
 License: GPLv2 or later
 
@@ -73,6 +73,9 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.185 =
+* Fix: template preview POST requests are refused on plugins_loaded, before WooCommerce form handlers on wp_loaded and wp can act on them.
 
 = 0.10.184 =
 * Fix: built-in templates now rely on the default block editor builder list instead of repeating the same builder metadata. Harness also covers the confirmed old-row delete path and the missing-funnel guard.

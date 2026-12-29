@@ -181,25 +181,12 @@ class Checkflow_Router {
 		if ( self::is_bypassed_request() ) {
 			return;
 		}
-		if ( ! isset( $_GET['checkflow_template_preview'] ) || ! is_scalar( $_GET['checkflow_template_preview'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-			return;
-		}
-		$id    = sanitize_key( wp_unslash( $_GET['checkflow_template_preview'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$id    = self::template_preview_id();
 		$nonce = isset( $_GET['cf_tpl_nonce'] ) && is_scalar( $_GET['cf_tpl_nonce'] ) ? sanitize_text_field( wp_unslash( $_GET['cf_tpl_nonce'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		if ( ! self::template_preview_allowed( $id, $nonce ) ) {
 			return;
 		}
-		$method = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : 'GET';
-		if ( ! in_array( $method, array( 'GET', 'HEAD' ), true ) ) {
-			if ( ! headers_sent() ) {
-				header( 'Allow: GET, HEAD', true );
-			}
-			wp_die(
-				esc_html__( 'Template preview forms do not submit. Open the preview from the Templates screen to try it again.', 'checkflow' ),
-				'',
-				array( 'response' => 405 )
-			);
-		}
+		self::refuse_template_preview_write();
 		$funnel = Checkflow_Portability::preview_funnel( $id );
 		if ( ! $funnel ) {
 			status_header( 404 );
@@ -344,6 +331,57 @@ class Checkflow_Router {
 	 */
 	protected static function is_post() {
 		return isset( $_SERVER['REQUEST_METHOD'] ) && 'POST' === strtoupper( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) );
+	}
+
+	/**
+	 * Template id from the preview query var, or an empty string.
+	 *
+	 * @return string
+	 */
+	protected static function template_preview_id() {
+		if ( ! isset( $_GET['checkflow_template_preview'] ) || ! is_scalar( $_GET['checkflow_template_preview'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			return '';
+		}
+		return sanitize_key( (string) wp_unslash( $_GET['checkflow_template_preview'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	}
+
+	/**
+	 * Refuse a write request to a template preview. GET and HEAD return.
+	 *
+	 * @return void
+	 */
+	protected static function refuse_template_preview_write() {
+		$method = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : 'GET';
+		if ( in_array( $method, array( 'GET', 'HEAD' ), true ) ) {
+			return;
+		}
+		if ( ! headers_sent() ) {
+			header( 'Allow: GET, HEAD', true );
+		}
+		wp_die(
+			esc_html__( 'Template preview forms do not submit. Open the preview from the Templates screen to try it again.', 'checkflow' ),
+			'',
+			array( 'response' => 405 )
+		);
+	}
+
+	/**
+	 * Refuse a template preview write request before init, wp_loaded or wp
+	 * handlers can process its POST data.
+	 *
+	 * The current user is not ready on plugins_loaded, so this guard does not
+	 * check the preview nonce. A request that carries a template preview id and
+	 * uses a method other than GET or HEAD is never a valid preview request,
+	 * signed or not. Signed GET previews still validate the nonce in
+	 * maybe_render_template_preview().
+	 *
+	 * @return void
+	 */
+	public static function guard_template_preview_post() {
+		if ( self::is_bypassed_request() || '' === self::template_preview_id() ) {
+			return;
+		}
+		self::refuse_template_preview_write();
 	}
 
 	/**

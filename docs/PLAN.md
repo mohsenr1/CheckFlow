@@ -5084,3 +5084,42 @@ covered by the harness; the progress bar fix was verified in the browser.
 ### Checked
 
 `php -l`, the POT generator and the full harness pass on `http://test-84.local`.
+
+## 150. Guard template preview POSTs before init and wp_loaded handlers (0.10.185)
+
+### Problem
+
+The template preview handler runs on `template_redirect` priority 0 and
+refused non-GET requests there. WooCommerce registers its form handlers on
+`wp_loaded` priority 20 (`checkout_action`, `process_login`,
+`process_registration`, `process_lost_password`, `process_reset_password`,
+`cancel_order`, `update_cart_action`, `add_to_cart_action`) and on `wp`
+priority 20 (`pay_action`, `add_payment_method_action`,
+`delete_payment_method_action`, `set_default_payment_method_action`). Those
+run before `template_redirect`, so a POST to a signed preview URL with
+`add-to-cart` or another WooCommerce field could reach a WooCommerce handler.
+Checkflow's own `init` hooks do not process POST data.
+
+### Change
+
+* `Checkflow_Router::guard_template_preview_post()` runs on `plugins_loaded`
+  priority 1, registered in `checkflow.php` before the plugin boot at
+  priority 20. It refuses any non-GET/HEAD request that carries a non-empty
+  `checkflow_template_preview` query var, with the same 405 `wp_die()` and
+  `Allow: GET, HEAD` header as the preview handler. This runs before every
+  `init`, `wp_loaded`, `wp` and `template_redirect` handler.
+* The guard does not check the nonce because the current user is not set up
+  yet on `plugins_loaded`. A non-GET preview request is never valid, so it is
+  refused whether or not the nonce is valid. Signed GET previews still verify
+  the capability and nonce in `maybe_render_template_preview()`.
+* `template_preview_id()` reads the preview id in one place.
+  `refuse_template_preview_write()` returns for GET and HEAD and sends the
+  405 response for every other method. Both guards call it.
+* Harness covers the `plugins_loaded` priority, the refusal of a preview POST
+  before any WordPress user is set, a refusal without a nonce, the silent
+  pass-through for a preview GET and a normal POST, and the existing preview
+  POST tests still pass.
+
+### Checked
+
+`php -l`, the POT generator and the full harness pass on `http://test-84.local`.

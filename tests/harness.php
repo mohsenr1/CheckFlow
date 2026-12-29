@@ -11238,6 +11238,51 @@ cf_test_assert(
 	$cf_prev_real_step ? (string) $cf_prev_real_step->settings['body'] : 'missing'
 );
 
+cf_test_assert(
+	'the early template preview guard runs on plugins_loaded before WooCommerce wp_loaded handlers',
+	1 === has_action( 'plugins_loaded', array( 'Checkflow_Router', 'guard_template_preview_post' ) ),
+	var_export( has_action( 'plugins_loaded', array( 'Checkflow_Router', 'guard_template_preview_post' ) ), true )
+);
+$cf_prev_guard_call = function ( $get, $method ) {
+	$_GET                      = $get;
+	$_POST                     = array( 'add-to-cart' => '1' );
+	$_REQUEST                  = array_merge( $_GET, $_POST );
+	$_SERVER['REQUEST_METHOD'] = $method;
+	$result                    = array( 'html' => '', 'threw' => false, 'message' => '' );
+	ob_start();
+	try {
+		Checkflow_Router::guard_template_preview_post();
+	} catch ( Cf_Test_Die $die ) {
+		$result['threw']   = true;
+		$result['message'] = $die->getMessage();
+	}
+	$result['html'] = ob_get_clean();
+	return $result;
+};
+wp_set_current_user( 0 );
+add_filter( 'wp_die_handler', $cf_prev_die_filter );
+$cf_prev_early_post  = $cf_prev_guard_call( $cf_prev_query, 'POST' );
+$cf_prev_early_bad   = $cf_prev_guard_call( array( 'checkflow_template_preview' => $cf_prev_id ), 'POST' );
+$cf_prev_early_get   = $cf_prev_guard_call( $cf_prev_query, 'GET' );
+$cf_prev_early_plain = $cf_prev_guard_call( array( 'foo' => 'bar' ), 'POST' );
+remove_filter( 'wp_die_handler', $cf_prev_die_filter );
+cf_test_assert(
+	'the early preview guard refuses a preview POST before a user is set',
+	$cf_prev_early_post['threw'] && false !== stripos( $cf_prev_early_post['message'], 'do not submit' ) && '' === $cf_prev_early_post['html'],
+	wp_json_encode( $cf_prev_early_post )
+);
+cf_test_assert(
+	'the early preview guard refuses a preview POST even without a nonce',
+	$cf_prev_early_bad['threw'] && false !== stripos( $cf_prev_early_bad['message'], 'do not submit' ) && '' === $cf_prev_early_bad['html'],
+	wp_json_encode( $cf_prev_early_bad )
+);
+cf_test_assert(
+	'the early preview guard lets a preview GET and a normal POST pass',
+	! $cf_prev_early_get['threw'] && '' === $cf_prev_early_get['html']
+		&& ! $cf_prev_early_plain['threw'] && '' === $cf_prev_early_plain['html'],
+	wp_json_encode( array( $cf_prev_early_get, $cf_prev_early_plain ) )
+);
+
 $_GET     = $cf_prev_get_before;
 $_POST    = $cf_prev_post_before;
 $_REQUEST = $cf_prev_req_before;
