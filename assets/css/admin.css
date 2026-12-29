@@ -92,6 +92,17 @@
 	margin-top: auto;
 }
 
+.checkflow-template p.checkflow-template__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: auto;
+}
+
+.checkflow-template__actions .button {
+	margin-top: 0;
+}
+
 .checkflow-template-filters {
 	display: flex;
 	flex-wrap: wrap;
@@ -531,6 +542,18 @@
 	align-items: center;
 	gap: 10px;
 	margin-top: 10px;
+}
+
+.checkflow-old-confirm {
+	padding-block: 8px;
+	padding-inline: 12px;
+	border-inline-start: 4px solid #dba617;
+	background: #fcf9e8;
+}
+
+.checkflow-old-confirm p {
+	flex-basis: 100%;
+	margin: 0;
 }
 
 .checkflow-legend {

@@ -176,6 +176,11 @@ class Checkflow_Forms {
 	 * @return string
 	 */
 	public static function next_url( $step ) {
+		if ( Checkflow_Resolver::is_template_preview() ) {
+			// A template preview has no funnel. Post to the signed preview URL
+			// itself, never to a real funnel step with the same slug.
+			return Checkflow_Resolver::template_preview_url();
+		}
 		$funnel = $step->funnel;
 		if ( ! $funnel ) {
 			return '';

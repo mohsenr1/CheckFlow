@@ -205,19 +205,43 @@ class Checkflow_Events {
 	}
 
 	/**
-	 * Delete every event older than a UTC cutoff.
+	 * Count events older than a UTC cutoff.
 	 *
-	 * @param string $before UTC date or datetime start.
-	 * @return int Rows deleted.
+	 * @param string   $before    UTC date or datetime start.
+	 * @param int|null $funnel_id Funnel id, or null for every funnel. Funnel id 0 matches nothing.
+	 * @return int Rows matched.
 	 */
-	public static function delete_events_before( $before ) {
+	public static function count_events_before( $before, $funnel_id = null ) {
 		global $wpdb;
 		$before = checkflow_utc_cutoff( $before );
 		if ( '' === $before ) {
 			return 0;
 		}
 		$table = Checkflow_Schema::table( 'events' );
-		return (int) $wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE created_at < %s", $before ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		if ( null === $funnel_id ) {
+			return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE created_at < %s", $before ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		}
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE created_at < %s AND funnel_id = %d", $before, (int) $funnel_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	}
+
+	/**
+	 * Delete events older than a UTC cutoff.
+	 *
+	 * @param string   $before    UTC date or datetime start.
+	 * @param int|null $funnel_id Funnel id, or null for every funnel. Funnel id 0 matches nothing.
+	 * @return int Rows deleted.
+	 */
+	public static function delete_events_before( $before, $funnel_id = null ) {
+		global $wpdb;
+		$before = checkflow_utc_cutoff( $before );
+		if ( '' === $before ) {
+			return 0;
+		}
+		$table = Checkflow_Schema::table( 'events' );
+		if ( null === $funnel_id ) {
+			return (int) $wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE created_at < %s", $before ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		}
+		return (int) $wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE created_at < %s AND funnel_id = %d", $before, (int) $funnel_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 	}
 
 	/**

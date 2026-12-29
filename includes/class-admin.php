@@ -1005,13 +1005,17 @@ class Checkflow_Admin {
 								<p class="checkflow-template-builders">
 									<span class="checkflow-template-builders__label"><?php esc_html_e( 'Works with', 'checkflow' ); ?></span>
 									<?php foreach ( $template_builders as $builder_key ) : ?>
-										<span class="checkflow-builder-badge checkflow-builder-badge--<?php echo esc_attr( $builder_key ); ?>" title="<?php echo esc_attr( Checkflow_Portability::builder_label( $builder_key ) ); ?>">
+										<?php $builder_label = Checkflow_Portability::builder_label( $builder_key ); ?>
+										<span class="checkflow-builder-badge checkflow-builder-badge--<?php echo esc_attr( $builder_key ); ?>" title="<?php echo esc_attr( $builder_label ); ?>">
 											<?php echo self::builder_icon( $builder_key ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-											<span class="screen-reader-text"><?php echo esc_html( Checkflow_Portability::builder_label( $builder_key ) ); ?></span>
+											<span class="screen-reader-text"><?php echo esc_html( $builder_label ); ?></span>
 										</span>
 									<?php endforeach; ?>
 								</p>
-								<button class="button" type="submit" name="checkflow_template" value="<?php echo esc_attr( $template_id ); ?>"><?php esc_html_e( 'Use this template', 'checkflow' ); ?></button>
+								<p class="checkflow-template__actions">
+									<a class="button" href="<?php echo esc_url( Checkflow_Portability::preview_url( $template_id ) ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Preview', 'checkflow' ); ?></a>
+									<button class="button" type="submit" name="checkflow_template" value="<?php echo esc_attr( $template_id ); ?>"><?php esc_html_e( 'Use this template', 'checkflow' ); ?></button>
+								</p>
 							</div>
 						<?php endforeach; ?>
 					</div>
@@ -1570,6 +1574,15 @@ class Checkflow_Admin {
 								<label><?php esc_html_e( 'Customers start at', 'checkflow' ); ?>
 									<?php echo self::step_select( 'entry_step', $entry, __( '— First step in the list —', 'checkflow' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 									<span class="checkflow-hint"><?php esc_html_e( 'The first screen a shopper sees.', 'checkflow' ); ?></span>
+								</label>
+								<label><?php esc_html_e( 'Page layout', 'checkflow' ); ?>
+									<select name="settings[page_layout]">
+										<option value=""><?php esc_html_e( 'Default', 'checkflow' ); ?></option>
+										<?php foreach ( Checkflow_Portability::page_layouts() as $layout_key => $layout_label ) : ?>
+											<option value="<?php echo esc_attr( $layout_key ); ?>" <?php selected( $funnel ? (string) $funnel->setting( 'page_layout', '' ) : '', $layout_key ); ?>><?php echo esc_html( $layout_label ); ?></option>
+										<?php endforeach; ?>
+									</select>
+									<span class="checkflow-hint"><?php esc_html_e( 'Sets the full-width page shell for Checkflow-rendered steps.', 'checkflow' ); ?></span>
 								</label>
 							</div>
 							<?php if ( $has_checkout_step ) : ?>
@@ -4006,6 +4019,17 @@ class Checkflow_Admin {
 		$totals       = $funnel ? Checkflow_Stats::cached_totals( $funnel_id, $days, $fresh ) : array();
 		$steps        = $funnel ? Checkflow_Stats::cached_steps( $funnel_id, $days, $fresh ) : array();
 		$revenue_note = self::unconverted_revenue_note( isset( $totals['revenue_unconverted'] ) ? $totals['revenue_unconverted'] : array() );
+		$old_confirm_before = '';
+		$old_confirm_scope  = 'funnel';
+		$old_confirm_count  = 0;
+		if ( isset( $_GET['cf_old_confirm'], $_GET['old_before'], $_GET['old_scope'] ) && '1' === sanitize_text_field( wp_unslash( $_GET['cf_old_confirm'] ) ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			$old_confirm_before = checkflow_utc_cutoff( sanitize_text_field( wp_unslash( $_GET['old_before'] ) ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			$old_confirm_scope  = 'all' === sanitize_key( wp_unslash( $_GET['old_scope'] ) ) ? 'all' : 'funnel'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			if ( '' !== $old_confirm_before ) {
+				$old_confirm_count = Checkflow_Events::count_events_before( $old_confirm_before, 'all' === $old_confirm_scope ? null : $funnel_id );
+			}
+		}
+		$old_date_value = '' !== $old_confirm_before ? substr( $old_confirm_before, 0, 10 ) : substr( checkflow_exclude_before(), 0, 10 );
 		?>
 		<div class="wrap checkflow-admin">
 			<h1 class="checkflow-title"><span class="dashicons dashicons-chart-area" aria-hidden="true"></span> <?php esc_html_e( 'Funnel statistics', 'checkflow' ); ?></h1>
@@ -4029,7 +4053,7 @@ class Checkflow_Admin {
 				<button class="button"><?php esc_html_e( 'Apply', 'checkflow' ); ?></button>
 			</form>
 
-			<details class="checkflow-maintenance">
+			<details class="checkflow-maintenance"<?php echo $old_confirm_count > 0 ? ' open' : ''; ?>>
 				<summary><?php esc_html_e( 'Maintenance', 'checkflow' ); ?></summary>
 				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="checkflow-maintenance__form">
 					<?php wp_nonce_field( 'checkflow_repair_revenue' ); ?>
@@ -4056,14 +4080,35 @@ class Checkflow_Admin {
 					<?php wp_nonce_field( 'checkflow_old_test_rows' ); ?>
 					<input type="hidden" name="action" value="checkflow_old_test_rows">
 					<input type="hidden" name="funnel_id" value="<?php echo esc_attr( (string) $funnel_id ); ?>">
-					<label><?php esc_html_e( 'Older than (UTC date)', 'checkflow' ); ?> <input type="date" name="before" value="<?php echo esc_attr( substr( checkflow_exclude_before(), 0, 10 ) ); ?>" required></label>
+					<label><?php esc_html_e( 'Older than (UTC date)', 'checkflow' ); ?> <input type="date" name="before" value="<?php echo esc_attr( $old_date_value ); ?>" required></label>
+					<label><?php esc_html_e( 'Delete scope', 'checkflow' ); ?>
+						<select name="scope">
+							<option value="funnel" <?php selected( $old_confirm_scope, 'funnel' ); ?>><?php esc_html_e( 'This funnel only', 'checkflow' ); ?></option>
+							<option value="all" <?php selected( $old_confirm_scope, 'all' ); ?>><?php esc_html_e( 'All funnels', 'checkflow' ); ?></option>
+						</select>
+					</label>
 					<button class="button" name="operation" value="exclude" onclick="return confirm('<?php echo esc_js( __( 'Hide every event before this UTC date from all reports? The rows stay in the database.', 'checkflow' ) ); ?>');"><span class="dashicons dashicons-hidden" aria-hidden="true"></span> <?php esc_html_e( 'Exclude rows before this date', 'checkflow' ); ?></button>
-					<button class="button" name="operation" value="delete" onclick="return confirm('<?php echo esc_js( __( 'Permanently delete every event before this UTC date in all funnels? This cannot be undone.', 'checkflow' ) ); ?>');"><span class="dashicons dashicons-trash" aria-hidden="true"></span> <?php esc_html_e( 'Delete rows before this date', 'checkflow' ); ?></button>
+					<button class="button" name="operation" value="delete"><span class="dashicons dashicons-trash" aria-hidden="true"></span> <?php esc_html_e( 'Delete rows before this date', 'checkflow' ); ?></button>
 					<?php if ( '' !== checkflow_exclude_before() ) : ?>
 						<button class="button" name="operation" value="clear" formnovalidate><?php esc_html_e( 'Stop excluding old rows', 'checkflow' ); ?></button>
 					<?php endif; ?>
-					<span class="description"><?php esc_html_e( 'Old bot, preview and test events saved before 0.10.169 have no stored user agent, so Checkflow cannot tell them apart. Exclude hides every event before this date from all reports; Delete removes every event before this date. Dates use UTC.', 'checkflow' ); ?></span>
+					<span class="description"><?php esc_html_e( 'Old bot, preview and test events saved before 0.10.169 have no stored user agent, so Checkflow cannot tell them apart. Exclude hides every event before this date from all reports. Delete first shows how many rows match, then asks you to type DELETE and removes only the chosen scope. Dates use UTC.', 'checkflow' ); ?></span>
 				</form>
+				<?php if ( $old_confirm_count > 0 ) : ?>
+					<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="checkflow-maintenance__form checkflow-old-confirm">
+						<?php wp_nonce_field( 'checkflow_old_test_rows' ); ?>
+						<input type="hidden" name="action" value="checkflow_old_test_rows">
+						<input type="hidden" name="funnel_id" value="<?php echo esc_attr( (string) $funnel_id ); ?>">
+						<input type="hidden" name="operation" value="delete">
+						<input type="hidden" name="step" value="confirm">
+						<input type="hidden" name="scope" value="<?php echo esc_attr( $old_confirm_scope ); ?>">
+						<input type="hidden" name="before" value="<?php echo esc_attr( substr( $old_confirm_before, 0, 10 ) ); ?>">
+						<p class="description"><strong><?php echo esc_html( sprintf( /* translators: 1: number of events, 2: UTC date */ _n( '%1$s event before %2$s UTC will be permanently deleted.', '%1$s events before %2$s UTC will be permanently deleted.', $old_confirm_count, 'checkflow' ), number_format_i18n( $old_confirm_count ), substr( $old_confirm_before, 0, 10 ) ) ); ?></strong> <?php echo esc_html( 'all' === $old_confirm_scope ? __( 'Scope: all funnels.', 'checkflow' ) : __( 'Scope: this funnel only.', 'checkflow' ) ); ?></p>
+						<label><?php esc_html_e( 'Type DELETE to confirm', 'checkflow' ); ?> <input type="text" name="confirm" value="" autocomplete="off" required></label>
+						<button class="button button-link-delete"><span class="dashicons dashicons-trash" aria-hidden="true"></span> <?php echo esc_html( sprintf( /* translators: %s number of events */ _n( 'Delete %s row permanently', 'Delete %s rows permanently', $old_confirm_count, 'checkflow' ), number_format_i18n( $old_confirm_count ) ) ); ?></button>
+						<a class="button" href="<?php echo esc_url( checkflow_admin_url( array( 'page' => 'checkflow-stats', 'funnel_id' => $funnel_id ) ) ); ?>"><?php esc_html_e( 'Cancel', 'checkflow' ); ?></a>
+					</form>
+				<?php endif; ?>
 			</details>
 
 			<?php if ( ! $funnel ) : ?>
@@ -4721,6 +4766,12 @@ class Checkflow_Admin {
 			? sanitize_key( wp_unslash( $_POST['entry_step'] ) )
 			: ( isset( $settings['entry_step'] ) ? (string) $settings['entry_step'] : '' );
 
+		if ( isset( $_POST['settings']['page_layout'] ) ) {
+			$settings['page_layout'] = Checkflow_Portability::page_layout( sanitize_key( wp_unslash( $_POST['settings']['page_layout'] ) ), '' );
+		} elseif ( isset( $settings['page_layout'] ) ) {
+			$settings['page_layout'] = Checkflow_Portability::page_layout( (string) $settings['page_layout'], '' );
+		}
+
 		$auth['mode'] = isset( $_POST['auth']['mode'] )
 			? sanitize_key( wp_unslash( $_POST['auth']['mode'] ) )
 			: ( isset( $auth['mode'] ) ? (string) $auth['mode'] : 'guest' );
@@ -5056,10 +5107,15 @@ class Checkflow_Admin {
 		$operation = isset( $_POST['operation'] ) ? sanitize_key( wp_unslash( $_POST['operation'] ) ) : '';
 		$date      = isset( $_POST['before'] ) ? sanitize_text_field( wp_unslash( $_POST['before'] ) ) : '';
 		$funnel_id = isset( $_POST['funnel_id'] ) ? (int) $_POST['funnel_id'] : 0;
+		$scope     = isset( $_POST['scope'] ) && 'all' === sanitize_key( wp_unslash( $_POST['scope'] ) ) ? 'all' : 'funnel';
 		$before    = checkflow_utc_cutoff( $date );
 		$day       = substr( $before, 0, 10 );
 		$msg       = 'error';
 		$detail    = __( 'Choose an action and a valid date.', 'checkflow' );
+		$args      = array(
+			'page'      => 'checkflow-stats',
+			'funnel_id' => $funnel_id,
+		);
 		if ( 'clear' === $operation ) {
 			delete_option( 'checkflow_exclude_before' );
 			Checkflow_Stats::flush();
@@ -5075,27 +5131,54 @@ class Checkflow_Admin {
 				$day
 			);
 		} elseif ( '' !== $before && 'delete' === $operation ) {
-			$count = Checkflow_Events::delete_events_before( $before );
-			Checkflow_Stats::flush();
-			$msg    = 'purged_old';
-			$detail = sprintf(
-				/* translators: 1: number of events deleted, 2: UTC date */
-				_n( '%1$s event before %2$s UTC was deleted.', '%1$s events before %2$s UTC were deleted.', $count, 'checkflow' ),
-				number_format_i18n( $count ),
-				$day
-			);
+			if ( 'funnel' === $scope && $funnel_id <= 0 ) {
+				$detail = __( 'Select a funnel before deleting rows from one funnel. No rows were deleted.', 'checkflow' );
+			} else {
+				$scope_id    = 'all' === $scope ? null : $funnel_id;
+				$scope_label = 'all' === $scope ? __( 'all funnels', 'checkflow' ) : __( 'this funnel only', 'checkflow' );
+				$count       = Checkflow_Events::count_events_before( $before, $scope_id );
+				$confirm     = isset( $_POST['confirm'] ) ? strtoupper( trim( sanitize_text_field( wp_unslash( $_POST['confirm'] ) ) ) ) : '';
+				$is_confirm  = isset( $_POST['step'] ) && 'confirm' === sanitize_key( wp_unslash( $_POST['step'] ) );
+				if ( $count < 1 ) {
+					$detail = sprintf(
+						/* translators: %s UTC date */
+						__( 'No events before %s UTC matched. No rows were deleted.', 'checkflow' ),
+						$day
+					);
+				} elseif ( ! $is_confirm ) {
+					$msg    = 'confirm_old';
+					$detail = sprintf(
+						/* translators: 1: number of events, 2: UTC date, 3: scope */
+						_n( '%1$s event before %2$s UTC in %3$s will be permanently deleted.', '%1$s events before %2$s UTC in %3$s will be permanently deleted.', $count, 'checkflow' ),
+						number_format_i18n( $count ),
+						$day,
+						$scope_label
+					);
+					$args['cf_old_confirm'] = '1';
+					$args['old_before']     = $day;
+					$args['old_scope']      = $scope;
+				} elseif ( 'DELETE' !== $confirm ) {
+					$detail = __( 'Type DELETE to confirm the delete. No rows were deleted.', 'checkflow' );
+					$args['cf_old_confirm'] = '1';
+					$args['old_before']     = $day;
+					$args['old_scope']      = $scope;
+				} else {
+					$deleted = Checkflow_Events::delete_events_before( $before, $scope_id );
+					Checkflow_Stats::flush();
+					$msg    = 'purged_old';
+					$detail = sprintf(
+						/* translators: 1: number of events deleted, 2: UTC date, 3: scope */
+						_n( '%1$s event before %2$s UTC in %3$s was deleted.', '%1$s events before %2$s UTC in %3$s were deleted.', $deleted, 'checkflow' ),
+						number_format_i18n( $deleted ),
+						$day,
+						$scope_label
+					);
+				}
+			}
 		}
-		wp_safe_redirect(
-			add_query_arg(
-				array(
-					'page'             => 'checkflow-stats',
-					'funnel_id'        => $funnel_id,
-					'checkflow_msg'    => $msg,
-					'checkflow_detail' => rawurlencode( $detail ),
-				),
-				admin_url( 'admin.php' )
-			)
-		);
+		$args['checkflow_msg']    = $msg;
+		$args['checkflow_detail'] = rawurlencode( $detail );
+		wp_safe_redirect( add_query_arg( $args, admin_url( 'admin.php' ) ) );
 		exit;
 	}
 
@@ -6311,7 +6394,7 @@ class Checkflow_Admin {
 		}
 		$msg    = sanitize_key( wp_unslash( $_GET['checkflow_msg'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$detail = isset( $_GET['checkflow_detail'] ) ? sanitize_text_field( rawurldecode( wp_unslash( $_GET['checkflow_detail'] ) ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Notice text, sanitized with sanitize_text_field().
-		$class  = 'error' === $msg ? 'notice-error' : 'notice-success';
+		$class  = 'error' === $msg ? 'notice-error' : ( 'confirm_old' === $msg ? 'notice-warning' : 'notice-success' );
 		$text   = array(
 			'saved'     => __( 'Saved.', 'checkflow' ),
 			'deleted'   => __( 'Deleted.', 'checkflow' ),
@@ -6320,6 +6403,7 @@ class Checkflow_Admin {
 			'ignored'   => __( 'Test rows ignored.', 'checkflow' ),
 			'cleared'   => __( 'Excluded test rows removed.', 'checkflow' ),
 			'excluded_old' => __( 'Old rows excluded.', 'checkflow' ),
+			'confirm_old' => __( 'Confirm old-row delete.', 'checkflow' ),
 			'purged_old' => __( 'Old rows deleted.', 'checkflow' ),
 			'cleared_old' => __( 'Old rows included again.', 'checkflow' ),
 			'imported'  => __( 'Imported. Review it, then activate when ready.', 'checkflow' ),

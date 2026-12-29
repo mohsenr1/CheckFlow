@@ -30,6 +30,12 @@ class Checkflow_Resolver {
 	/** @var bool */
 	protected static $native_cart = false;
 
+	/** @var bool */
+	protected static $template_preview = false;
+
+	/** @var string */
+	protected static $template_preview_url = '';
+
 	/**
 	 * Register hooks.
 	 *
@@ -51,6 +57,8 @@ class Checkflow_Resolver {
 			return;
 		}
 		self::$resolving = true;
+		self::$template_preview = false;
+		self::$template_preview_url = '';
 
 		$slug = '';
 		$key  = '';
@@ -188,6 +196,46 @@ class Checkflow_Resolver {
 			self::resolve();
 		}
 		return self::$step;
+	}
+
+	/**
+	 * Serve a template preview request with in-memory models.
+	 *
+	 * Nothing is saved to the database. Assets and the step renderer read the
+	 * preview funnel and step through the normal resolver methods.
+	 *
+	 * @param Checkflow_Funnel $funnel       Preview funnel.
+	 * @param Checkflow_Step   $step         Preview step.
+	 * @param string           $preview_url  Signed URL this preview renders, used as the inert form action.
+	 * @return void
+	 */
+	public static function set_preview( $funnel, $step, $preview_url = '' ) {
+		self::$funnel                = $funnel;
+		self::$step                  = $step;
+		self::$resolved              = true;
+		self::$resolving             = false;
+		self::$native_checkout       = false;
+		self::$native_cart           = false;
+		self::$template_preview      = true;
+		self::$template_preview_url  = (string) $preview_url;
+	}
+
+	/**
+	 * Whether this request renders an unsaved template preview.
+	 *
+	 * @return bool
+	 */
+	public static function is_template_preview() {
+		return self::$template_preview;
+	}
+
+	/**
+	 * Signed URL of the current template preview page.
+	 *
+	 * @return string
+	 */
+	public static function template_preview_url() {
+		return self::$template_preview_url;
 	}
 
 	/**

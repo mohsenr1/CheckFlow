@@ -4839,3 +4839,248 @@ a subset.
 `php -l`, the POT generator and the full harness pass on `http://test-84.local`.
 The harness delete check now accepts the global event count while confirming
 that its own old rows are gone and its recent shopper row stays.
+
+## 142. Safer old-row delete in Statistics (0.10.177)
+
+### Change
+
+* `Checkflow_Events::count_events_before( $before, $funnel_id = null )` counts
+  events before a UTC cutoff for one funnel, or for every funnel when the id is
+  `null`. `delete_events_before()` takes the same optional funnel id. Funnel id
+  `0` matches nothing, so a missing funnel cannot turn into "all funnels".
+* The Statistics Maintenance old-row form has a **Delete scope** choice:
+  **This funnel only** (default) and **All funnels**. Excluding rows stays
+  global by date, because the cutoff is stored as one option.
+* The delete button no longer deletes directly. The handler counts the matching
+  rows and redirects back with a warning notice. Maintenance opens with a
+  confirmation form that names the date, scope and row count, and requires
+  typing **DELETE**. The final step re-counts, checks the typed word on the
+  server and deletes only the chosen scope. A Cancel link returns to
+  Statistics.
+* A delete with no matching rows, a missing funnel for funnel scope, or a wrong
+  confirmation word removes nothing and explains why.
+* The delete notice names the scope.
+* Harness covers the count function, scoped delete safety, the preview
+  redirect, the wrong-confirmation refusal and the confirmation form markup.
+
+### Checked
+
+`php -l`, the POT generator and the full harness pass on `http://test-84.local`.
+
+## 143. Correct template page builder badges (0.10.178)
+
+### Problem
+
+Templates store core block markup in Checkflow step settings and render it
+through `do_blocks()` in Checkflow's own step layout. They do not create a page
+assigned to a page builder. Elementor, Divi, Bricks and Beaver Builder edit
+their own elements, not WordPress block markup, so the four builder badges on
+template cards were misleading.
+
+### Change
+
+* `Checkflow_Portability::template_builders()` now defaults to the block editor
+  only. Templates without builder metadata no longer claim every supported
+  builder. A catalogue pack can still list builders in its metadata.
+* The three designed templates list only `block-editor`.
+* The builder list, icons, badge CSS and Templates screen filter stay, so a
+  catalogue pack can declare support for another builder. Built-in templates
+  show only the Block editor badge and the filter hides them under other
+  builders.
+* Docblocks for the designed templates and `template_builders()` no longer
+  claim every page builder can use them.
+* Harness checks that templates default to the block editor, that designed
+templates list only the block editor, that the Templates screen hides them
+under Elementor, and that explicit catalogue builder metadata still filters.
+
+### Checked
+
+`php -l`, the POT generator and the full harness pass on `http://test-84.local`.
+Only Elementor is installed on the test site, and template bodies are not
+builder pages, so the editability check comes from the storage and render path
+and builder documentation, not from editor runs in Divi, Bricks or Beaver
+Builder.
+
+## 144. Preview a template before import (0.10.179)
+
+### Change
+
+* Each template card has a **Preview** button that opens the template on the
+  front end in a new tab. The link is signed with a nonce and needs
+  `manage_woocommerce`.
+* `Checkflow_Portability::preview_funnel()` builds an unsaved funnel and its
+  steps from the template definition, sanitized the same way as an import.
+  The preview never creates a funnel, step or option.
+* `Checkflow_Router::maybe_render_template_preview()` serves the preview on
+  `template_redirect`, sets the step through `Checkflow_Resolver::set_preview()`
+  so the normal step shell, CSS, form and assets render, and exits before the
+  router. It sends no-cache and no-index headers.
+* `Checkflow_Portability::preview_url()` builds the signed preview URL for a
+  template and optional step key.
+* The preview bar names the template, says no funnel is created and forms are
+  disabled, and links to every step so the landing page and confirmation can
+  both be checked. A small inline script blocks form submits in the preview.
+* The template card actions (Preview and Use this template) sit in one row.
+* Harness covers the preview funnel model, its rendered landing page, the
+  signed URL and the Preview button on the Templates screen.
+
+### Checked
+
+`php -l`, the POT generator and the full harness pass on `http://test-84.local`.
+
+## 145. Full-width page layouts in the template preview (0.10.180)
+
+### Change
+
+* `Checkflow_Portability::preview_layouts()` lists three preview page
+  layouts: **Full width**, **Full width without header** and **Full width
+  without header and footer**. `preview_layout()` normalizes the key and
+  `preview_layout_flags()` says whether the header and footer show.
+* `preview_url()` takes an optional layout key and adds `template_layout`.
+  An unknown key adds nothing, so old preview links keep working.
+* The preview route reads `template_layout` (default `full`), passes the
+  layout to the standalone wrapper, and builds step links that keep the
+  selected layout.
+* The preview bar has a **Page layout** row with the three layouts for the
+  current step. The current layout is marked and the other two are links.
+* `templates/standalone.php` adds `checkflow-template-layout--{layout}` to
+  the body, hides the topbar header for the two layouts without a header,
+  and shows a simple page footer with the site name and “Template preview”
+  only in the preview when the layout has a footer. Normal funnel steps keep
+  their current header and no footer.
+* The three full-width layout classes remove the `.checkflow` width cap and
+  center the template card with `margin-inline: auto`, so the page spans the
+  full width while each template keeps its designed card width. The footer
+  style is in `assets/css/checkflow.css`.
+* Harness covers the three layout keys and labels, the signed layout URL,
+  the ignored unknown layout, and the standalone wrapper header and footer
+  for each layout.
+
+### Checked
+
+`php -l`, the POT generator and the full harness pass on `http://test-84.local`.
+
+## 146. Rebuild the template library with human photos and page layouts (0.10.181)
+
+### Change
+
+* Every old starter is removed: single-product checkout, phone gate, upsell,
+  lead capture, webinar, waitlist, Aurora, Atelier and Summit, with their CSS
+  helpers. The template library now has five new templates built from core
+  block markup, step CSS and human photos served from Unsplash.
+* New templates: **Creator course checkout** (cart → checkout → thank-you),
+  **Brand kit landing page** (landing with name and email form → thank-you),
+  **Wellness coaching booking** (booking form with service and date →
+  thank-you), **Fitness challenge waitlist** (waitlist form with goal select →
+  thank-you) and **Team workshop landing page** (workshop form with team
+  size → thank-you). Each adds a lead-notification branch to the store admin,
+  a styled form button, a split hero with a portrait photo and a designed
+  confirmation.
+* `hero_body()`, `landing_body()`, `thanks_body()` and `template_css()` build
+  the block markup and palette CSS, so the five templates share one layout
+  and one form style. `template_css_shell()` keeps the CSS skeleton.
+* `page_layouts()`, `page_layout()` and `page_layout_flags()` now describe a
+  real funnel setting, not only the preview. Each template stores
+  `page_layout` in its funnel settings: full width, full width without header,
+  or full width without header and footer.
+* Funnel settings → General has a **Page layout** select. The save handler
+  stores only a known key, and an empty choice stays empty so existing
+  funnels keep their current page shell.
+* `templates/standalone.php` reads the funnel `page_layout` for normal
+  Checkflow-rendered steps and the preview layout for template previews,
+  then shows or hides the topbar header and the page footer. The footer shows
+  “Template preview” only in the preview.
+* The preview route uses the template page layout as its default and still
+  lets the preview bar switch among the three layouts.
+* Harness covers the five templates, their block markup, CSS, photos, forms,
+  branches, page layouts, import and export, the preview render and layout
+  switch, the standalone footer for a funnel layout, and the funnel settings
+  select.
+
+### Checked
+
+`php -l`, the POT generator and the full harness pass on `http://test-84.local`.
+
+## 147. Make template preview forms inert on the server (0.10.182)
+
+### Problem
+
+A template preview form used the next step URL as its action. Without
+JavaScript, a submit could post to `/checkflow/<slug>/<next-step>/`. If the
+store already imported a funnel with the same slug, that URL belonged to the
+real funnel, so its form handler could capture the data and send a lead email.
+
+### Change
+
+* `Checkflow_Router::template_preview_allowed()` checks the template id, the
+  `manage_woocommerce` capability and the preview nonce in one place.
+* `maybe_render_template_preview()` returns without output when the link is
+  not signed for the current manager. After that check, any method other than
+  `GET` or `HEAD` is refused with a 405 `wp_die()` message and an
+  `Allow: GET, HEAD` header, so no form or funnel handler runs on a POST.
+* `Checkflow_Resolver` now remembers when the current models come from a
+  template preview and the signed preview URL. `set_preview()` takes that URL
+  as its third argument and `resolve()` clears both flags for normal requests.
+* `Checkflow_Forms::next_url()` returns the signed preview URL during a
+  template preview, so a preview form posts back to the preview handler and
+  never to a real funnel step.
+* The preview handler passes the signed preview URL to `set_preview()` before
+  it renders the step.
+* Harness covers the nonce and capability guard, silent refusal of a bad nonce,
+  the 405 refusal of a POST to the preview URL, an unchanged funnel count and
+  no lead mail after that POST, the preview form action pointing at the signed
+  preview URL even when a real funnel uses the same slug, and an unchanged
+  funnel count after building a preview funnel.
+
+### Checked
+
+`php -l`, the POT generator and the full harness pass on `http://test-84.local`.
+
+## 148. Fix the template preview progress step and links (0.10.183)
+
+### Problem
+
+A visual check of the three designed template previews at 1280px and 390px
+found one problem in the Creator course checkout preview. Its progress bar
+marked every step complete and the last step current, and its step links used
+real funnel URLs. Unsaved preview steps all have id 0, so the id match in
+`templates/parts/progress.php` picked the last step.
+
+### Change
+
+* `templates/parts/progress.php` matches the current step by key when both
+  steps have one, and falls back to id. The Creator course preview now marks
+  only the cart step current with a 0% bar, as the step heading says.
+* A completed step link in a template preview is built by adding
+  `template_step` to the signed preview URL, so a preview never links to a
+  real funnel step.
+* Harness covers the preview progress on the first preview step and on a later
+  preview step: the current step, the 0% bar, the signed preview link and the
+  absence of a real funnel path.
+
+### Checked
+
+`php -l`, the POT generator and the full harness pass on `http://test-84.local`.
+Browser check of the three designed template previews at 1280px and 390px:
+all three page layouts show the correct header and footer, no horizontal
+overflow, stacked hero images on phones and loaded photos. The fixes are
+covered by the harness; the progress bar fix was verified in the browser.
+
+## 149. Review the 0.10.177 and 0.10.178 changes (0.10.184)
+
+### Review
+
+* The old-row delete flow matches its plan: the first delete click only counts
+  and redirects to a confirmation form, a wrong word keeps every row, and the
+  final click re-counts, checks the word and deletes only the chosen scope.
+* The harness did not call the final confirmed delete through the handler or
+  test the missing-funnel guard. Both paths are now covered.
+* The five built-in templates repeated `'builders' => array( 'block-editor' )`,
+  which is already the default from `template_builders()`. The variable and
+  the five keys are removed; catalogue pack builder metadata still works.
+* The Templates screen reads the builder label once per badge instead of
+  twice.
+
+### Checked
+
+`php -l`, the POT generator and the full harness pass on `http://test-84.local`.

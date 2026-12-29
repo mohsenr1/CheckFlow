@@ -23,8 +23,10 @@ if ( count( $steps ) < 2 ) {
 	return;
 }
 $current_index = 0;
+$is_preview    = Checkflow_Resolver::is_template_preview();
 foreach ( $steps as $index => $step ) {
-	if ( $step->id === $current->id ) {
+	$found = ( '' !== (string) $step->key && '' !== (string) $current->key ) ? $step->key === $current->key : $step->id === $current->id;
+	if ( $found ) {
 		$current_index = $index;
 	}
 }
@@ -40,7 +42,8 @@ foreach ( $steps as $index => $step ) {
 			?>
 			<li class="<?php echo esc_attr( $state ); ?>"<?php echo 'is-current' === $state ? ' aria-current="step"' : ''; ?>>
 				<?php if ( $index < $current_index ) : ?>
-					<a href="<?php echo esc_url( $step->url() ); ?>" aria-label="<?php echo esc_attr( checkflow_step_string( $step, $step->title ) ); ?>">
+					<?php $step_url = $is_preview ? add_query_arg( 'template_step', $step->key, Checkflow_Resolver::template_preview_url() ) : $step->url(); ?>
+					<a href="<?php echo esc_url( $step_url ); ?>" aria-label="<?php echo esc_attr( checkflow_step_string( $step, $step->title ) ); ?>">
 				<?php else : ?>
 					<span>
 				<?php endif; ?>

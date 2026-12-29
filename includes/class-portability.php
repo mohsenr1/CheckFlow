@@ -223,235 +223,15 @@ class Checkflow_Portability {
 	/**
 	 * Starter funnels offered in the admin.
 	 *
+	 * Every bundled template is built from core block markup with step CSS, a
+	 * human photo and one of the three full-width page layouts. The markup
+	 * renders through do_blocks(), so the block editor can edit it after
+	 * import.
+	 *
 	 * @return array[]
 	 */
 	public static function templates() {
-		$cart = array(
-			'key'      => 'cart',
-			'type'     => 'cart',
-			'title'    => __( 'Your cart', 'checkflow' ),
-			'settings' => array( 'next_step' => 'checkout' ),
-		);
-		$checkout = array(
-			'key'      => 'checkout',
-			'type'     => 'checkout',
-			'title'    => __( 'Checkout', 'checkflow' ),
-			'settings' => array( 'next_step' => 'thankyou' ),
-		);
-		$thankyou = array(
-			'key'      => 'thankyou',
-			'type'     => 'thankyou',
-			'title'    => __( 'Thank you', 'checkflow' ),
-			'settings' => array(),
-		);
-		$control  = array( array( 'label' => __( 'Control', 'checkflow' ), 'weight' => 100, 'settings' => array() ) );
-		$email    = array(
-			'name'        => 'email',
-			'label'       => __( 'Email address', 'checkflow' ),
-			'type'        => 'email',
-			'required'    => 1,
-			'placeholder' => 'you@example.com',
-		);
-
-		$templates = array(
-			'single-product' => array(
-				'label'       => __( 'Single-product checkout', 'checkflow' ),
-				'category'    => 'checkout',
-				'description' => __( 'Cart → checkout → thank you with the progress bar, ready for a one-product store.', 'checkflow' ),
-				'funnel'      => array(
-					'name'     => __( 'Single-product checkout', 'checkflow' ),
-					'slug'     => 'single-product',
-					'settings' => array( 'progress' => 1, 'entry_step' => 'cart' ),
-				),
-				'steps'       => array( $cart, $checkout, $thankyou ),
-			),
-			'phone-gate'     => array(
-				'label'       => __( 'Phone-gated checkout', 'checkflow' ),
-				'category'    => 'checkout',
-				'description' => __( 'Login required before checkout, phone OTP sign-in, email field hidden — the cash-on-delivery pattern.', 'checkflow' ),
-				'funnel'      => array(
-					'name'     => __( 'Phone-gated checkout', 'checkflow' ),
-					'slug'     => 'phone-gate',
-					'settings' => array(
-						'progress'    => 1,
-						'entry_step'  => 'cart',
-						'auth'        => array(
-							'mode'                   => 'required',
-							'providers'              => array( 'phone_otp' ),
-							'require_verified_phone' => 1,
-							'email_policy'           => 'discouraged',
-						),
-					),
-				),
-				'steps'       => array( $cart, $checkout, $thankyou ),
-			),
-			'upsell'         => array(
-				'label'       => __( 'Checkout with post-purchase upsell', 'checkflow' ),
-				'category'    => 'checkout',
-				'description' => __( 'Cart → checkout → offer → thank you, with the offer step placed after the order exists.', 'checkflow' ),
-				'funnel'      => array(
-					'name'     => __( 'Checkout with upsell', 'checkflow' ),
-					'slug'     => 'checkout-upsell',
-					'settings' => array( 'progress' => 1, 'entry_step' => 'cart' ),
-				),
-				'steps'       => array(
-					$cart,
-					array(
-						'key'      => 'checkout',
-						'type'     => 'checkout',
-						'title'    => __( 'Checkout', 'checkflow' ),
-						'settings' => array( 'next_step' => 'offer' ),
-					),
-					array(
-						'key'      => 'offer',
-						'type'     => 'offer',
-						'title'    => __( 'One more thing', 'checkflow' ),
-						'settings' => array(
-							'next_step'     => 'thankyou',
-							'offer_title'   => __( 'Add this at half price', 'checkflow' ),
-							'accept_step'   => 'thankyou',
-							'decline_step'  => 'thankyou',
-						),
-					),
-					$thankyou,
-				),
-			),
-			'lead-capture'   => array(
-				'label'       => __( 'Lead-capture landing page', 'checkflow' ),
-				'category'    => 'lead-capture',
-				'description' => __( 'A landing page with an email form, then a confirmation. No cart or checkout — for guides, waitlists and lead magnets.', 'checkflow' ),
-				'funnel'      => array(
-					'name'     => __( 'Lead capture', 'checkflow' ),
-					'slug'     => 'lead-capture',
-					'settings' => array( 'progress' => 0, 'entry_step' => 'landing' ),
-				),
-				'steps'       => array(
-					array(
-						'key'      => 'landing',
-						'type'     => 'landing',
-						'title'    => __( 'Get the guide', 'checkflow' ),
-						'settings' => array(
-							'next_step'   => 'thankyou',
-							'body'        => '<h2>Get the free guide</h2><p>Tell us where to send it and the download link will arrive by email.</p>',
-							// Keep a copy outside the WooCommerce session: every lead is
-							// emailed to the store admin so a cleared session or browser
-							// does not lose it. A branch with no conditions always matches.
-							'branches'    => array(
-								array(
-									'label'        => __( 'Email every new lead to the store admin', 'checkflow' ),
-									'rules'        => array(),
-									'notify_email' => (string) get_option( 'admin_email' ),
-								),
-							),
-							'form_fields' => array(
-								$email,
-							),
-							'button'      => array(
-								'label'  => __( 'Send me the guide', 'checkflow' ),
-								'method' => 'post',
-							),
-						),
-					),
-					array(
-						'key'      => 'thankyou',
-						'type'     => 'thankyou',
-						'title'    => __( 'Thank you', 'checkflow' ),
-						'settings' => array(
-							'body' => '<h2>Check your inbox</h2><p>The guide is on its way. If it does not arrive, look in the spam or promotions folder.</p>',
-						),
-					),
-				),
-			),
-			'webinar'        => array(
-				'label'       => __( 'Webinar registration', 'checkflow' ),
-				'category'    => 'lead-capture',
-				'description' => __( 'A registration form for a live session, with name and email, followed by a confirmation step.', 'checkflow' ),
-				'funnel'      => array(
-					'name'     => __( 'Webinar registration', 'checkflow' ),
-					'slug'     => 'webinar',
-					'settings' => array( 'progress' => 0, 'entry_step' => 'landing' ),
-				),
-				'steps'       => array(
-					array(
-						'key'      => 'landing',
-						'type'     => 'landing',
-						'title'    => __( 'Save your seat', 'checkflow' ),
-						'settings' => array(
-							'next_step'   => 'thankyou',
-							'body'        => '<h2>Save your seat</h2><p>Join the live session. We will email the joining link before it starts.</p>',
-							'form_fields' => array(
-								array(
-									'name'        => 'name',
-									'label'       => __( 'Your name', 'checkflow' ),
-									'type'        => 'text',
-									'required'    => 1,
-									'placeholder' => '',
-								),
-								$email,
-							),
-							'button'      => array(
-								'label'  => __( 'Register', 'checkflow' ),
-								'method' => 'post',
-							),
-						),
-					),
-					array(
-						'key'      => 'thankyou',
-						'type'     => 'thankyou',
-						'title'    => __( 'You are registered', 'checkflow' ),
-						'settings' => array(
-							'body' => '<h2>You are registered</h2><p>Watch your inbox for the joining link and a reminder on the day.</p>',
-						),
-					),
-				),
-			),
-			'waitlist'       => array(
-				'label'       => __( 'Waitlist with a survey', 'checkflow' ),
-				'category'    => 'lead-capture',
-				'description' => __( 'Collect an email and one multiple-choice answer, then confirm. Handy for a launch waitlist that also tells you what people want.', 'checkflow' ),
-				'funnel'      => array(
-					'name'     => __( 'Waitlist', 'checkflow' ),
-					'slug'     => 'waitlist',
-					'settings' => array( 'progress' => 0, 'entry_step' => 'landing' ),
-				),
-				'steps'       => array(
-					array(
-						'key'      => 'landing',
-						'type'     => 'landing',
-						'title'    => __( 'Join the waitlist', 'checkflow' ),
-						'settings' => array(
-							'next_step'   => 'thankyou',
-							'body'        => '<h2>Join the waitlist</h2><p>Be first through the door when we open.</p>',
-							'form_fields' => array(
-								$email,
-								array(
-									'name'        => 'interest',
-									'label'       => __( 'What are you interested in?', 'checkflow' ),
-									'type'        => 'select',
-									'required'    => 1,
-									'options'     => __( 'Starter, Pro, Team', 'checkflow' ),
-									'placeholder' => '',
-								),
-							),
-							'button'      => array(
-								'label'  => __( 'Join the waitlist', 'checkflow' ),
-								'method' => 'post',
-							),
-						),
-					),
-					array(
-						'key'      => 'thankyou',
-						'type'     => 'thankyou',
-						'title'    => __( 'You are on the list', 'checkflow' ),
-						'settings' => array(
-							'body' => '<h2>You are on the list</h2><p>We will email you the moment the doors open.</p>',
-						),
-					),
-				),
-			),
-		);
-
-		$templates = array_merge( $templates, self::designer_templates() );
+		$templates = self::designed_templates();
 
 		$bundled = $templates;
 		$templates = apply_filters( 'checkflow_funnel_templates', $templates );
@@ -476,24 +256,28 @@ class Checkflow_Portability {
 	}
 
 	/**
-	 * Designer starters built with core block markup and step CSS.
+	 * Bundled block-designed templates.
 	 *
-	 * Each template carries a full landing design: hero header, value points,
-	 * call to action, styled form and a matching confirmation step. The block
-	 * markup renders through do_blocks(), and the step CSS supplies the palette
-	 * and layout, so every page builder and theme gets the same result after
-	 * import.
+	 * Each template has a split hero with a human photo, a working form or
+	 * WooCommerce step, a lead-notification branch, a designed confirmation
+	 * and a full-width page layout.
 	 *
 	 * @return array[]
 	 */
-	protected static function designer_templates() {
-		$builders = array_keys( self::builders() );
+	protected static function designed_templates() {
 		$email = array(
 			'name'        => 'email',
 			'label'       => __( 'Email address', 'checkflow' ),
 			'type'        => 'email',
 			'required'    => 1,
 			'placeholder' => 'you@example.com',
+		);
+		$name  = array(
+			'name'        => 'name',
+			'label'       => __( 'Your name', 'checkflow' ),
+			'type'        => 'text',
+			'required'    => 1,
+			'placeholder' => __( 'Alex Morgan', 'checkflow' ),
 		);
 		$notify = array(
 			array(
@@ -502,261 +286,375 @@ class Checkflow_Portability {
 				'notify_email' => (string) get_option( 'admin_email' ),
 			),
 		);
+		$creator_photo  = 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=900&q=80';
+		$student_photo  = 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=900&q=80';
+		$designer_photo = 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=900&q=80';
+		$coach_photo    = 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=900&q=80';
+		$runner_photo   = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=900&q=80';
+		$team_photo     = 'https://images.unsplash.com/photo-1521737711867-e3b97375f902?auto=format&fit=crop&w=900&q=80';
 
-		$aurora_landing = __(
-			'<!-- wp:group {"className":"cf-aurora cf-aurora--hero"} -->
-<div class="wp-block-group cf-aurora cf-aurora--hero">
-<!-- wp:paragraph {"className":"cf-aurora__eyebrow"} -->
-<p class="cf-aurora__eyebrow">FREE PLAYBOOK · 12 PAGES</p>
-<!-- /wp:paragraph -->
-<!-- wp:heading {"level":1,"className":"cf-aurora__title"} -->
-<h1 class="wp-block-heading cf-aurora__title">Turn first-time buyers into loyal fans</h1>
-<!-- /wp:heading -->
-<!-- wp:paragraph {"className":"cf-aurora__lead"} -->
-<p class="cf-aurora__lead">A practical playbook for running checkout journeys that feel effortless, convert better and bring people back.</p>
-<!-- /wp:paragraph -->
-<!-- wp:buttons {"className":"cf-aurora__cta"} -->
-<div class="wp-block-buttons cf-aurora__cta"><!-- wp:button {"className":"cf-aurora__button"} -->
-<div class="wp-block-button cf-aurora__button"><a class="wp-block-button__link wp-element-button" href="#checkflow-form">Get the playbook free</a></div>
-<!-- /wp:button --></div>
-<!-- /wp:buttons -->
-<!-- wp:paragraph {"className":"cf-aurora__micro"} -->
-<p class="cf-aurora__micro">No spam. Unsubscribe in one click.</p>
-<!-- /wp:paragraph -->
-</div>
-<!-- /wp:group -->
-<!-- wp:group {"className":"cf-aurora cf-aurora--proof"} -->
-<div class="wp-block-group cf-aurora cf-aurora--proof">
-<!-- wp:paragraph -->
-<p>4.9/5 from 2,400+ stores</p>
-<!-- /wp:paragraph -->
-<!-- wp:paragraph -->
-<p>12 ready-to-run templates</p>
-<!-- /wp:paragraph -->
-<!-- wp:paragraph -->
-<p>Instant email delivery</p>
-<!-- /wp:paragraph -->
-</div>
-<!-- /wp:group -->
-<!-- wp:heading {"level":2,"className":"cf-aurora__formtitle"} -->
-<h2 class="wp-block-heading cf-aurora__formtitle">Where should we send your copy?</h2>
-<!-- /wp:heading -->',
-			'checkflow'
+		$creator_css = self::template_css(
+			'creator',
+			array(
+				'hero'         => 'linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%)',
+				'hero_ink'     => '#f8fafc',
+				'hero_muted'   => '#cbd5e1',
+				'accent'       => '#fbbf24',
+				'accent_hover' => '#fcd34d',
+				'button_ink'   => '#0f172a',
+				'form_bg'      => '#ffffff',
+				'ink'          => '#101828',
+				'muted'        => '#475467',
+				'border'       => '#d0d5dd',
+				'input_bg'     => '#ffffff',
+				'input_ink'    => '#101828',
+				'placeholder'  => '#667085',
+				'focus'        => 'rgba(30, 58, 138, 0.25)',
+				'req'          => '#b42318',
+				'error'        => '#b42318',
+			)
 		);
-		$aurora_thanks  = __(
-			'<!-- wp:group {"className":"cf-aurora cf-aurora--thanks"} -->
-<div class="wp-block-group cf-aurora cf-aurora--thanks">
-<!-- wp:paragraph {"className":"cf-aurora__eyebrow"} -->
-<p class="cf-aurora__eyebrow">PLAYBOOK ON THE WAY</p>
-<!-- /wp:paragraph -->
-<!-- wp:heading {"level":1,"className":"cf-aurora__title"} -->
-<h1 class="wp-block-heading cf-aurora__title">Check your inbox</h1>
-<!-- /wp:heading -->
-<!-- wp:paragraph {"className":"cf-aurora__lead"} -->
-<p class="cf-aurora__lead">Your playbook is on its way. If you do not see it in a minute, look in the spam or promotions folder.</p>
-<!-- /wp:paragraph -->
-<!-- wp:paragraph {"className":"cf-aurora__micro"} -->
-<p class="cf-aurora__micro">Next: open the checklist on page 4 and pick one journey to improve this week.</p>
-<!-- /wp:paragraph -->
-</div>
-<!-- /wp:group -->',
-			'checkflow'
+		$brandkit_css = self::template_css(
+			'brandkit',
+			array(
+				'hero'         => 'linear-gradient(135deg, #292524 0%, #9a3412 100%)',
+				'hero_ink'     => '#fffbf5',
+				'hero_muted'   => '#f5e9d9',
+				'accent'       => '#fde68a',
+				'accent_hover' => '#fef3c7',
+				'button_ink'   => '#292524',
+				'form_bg'      => '#fffbf5',
+				'ink'          => '#292524',
+				'muted'        => '#6b5f55',
+				'border'       => '#e2d6c8',
+				'input_bg'     => '#ffffff',
+				'input_ink'    => '#292524',
+				'placeholder'  => '#6b5f55',
+				'focus'        => 'rgba(154, 52, 18, 0.25)',
+				'req'          => '#b42318',
+				'error'        => '#b42318',
+			)
 		);
-
-		$atelier_landing = __(
-			'<!-- wp:group {"className":"cf-atelier cf-atelier--hero"} -->
-<div class="wp-block-group cf-atelier cf-atelier--hero">
-<!-- wp:paragraph {"className":"cf-atelier__eyebrow"} -->
-<p class="cf-atelier__eyebrow">PRIVATE SESSIONS · LIMITED SLOTS</p>
-<!-- /wp:paragraph -->
-<!-- wp:heading {"level":1,"className":"cf-atelier__title"} -->
-<h1 class="wp-block-heading cf-atelier__title">A style session that feels like you</h1>
-<!-- /wp:heading -->
-<!-- wp:paragraph {"className":"cf-atelier__lead"} -->
-<p class="cf-atelier__lead">Work one to one with a stylist to build outfits you love, from the pieces already in your wardrobe to the few that complete it.</p>
-<!-- /wp:paragraph -->
-<!-- wp:list {"className":"cf-atelier__list"} -->
-<ul class="wp-block-list cf-atelier__list"><!-- wp:list-item -->
-<li>A wardrobe plan built around your week</li>
-<!-- /wp:list-item -->
-<!-- wp:list-item -->
-<li>Honest advice on fit, colour and fabric</li>
-<!-- /wp:list-item -->
-<!-- wp:list-item -->
-<li>A session by video or in the studio, your choice</li>
-<!-- /wp:list-item --></ul>
-<!-- /wp:list -->
-<!-- wp:buttons {"className":"cf-atelier__cta"} -->
-<div class="wp-block-buttons cf-atelier__cta"><!-- wp:button {"className":"cf-atelier__button"} -->
-<div class="wp-block-button cf-atelier__button"><a class="wp-block-button__link wp-element-button" href="#checkflow-form">Request my session</a></div>
-<!-- /wp:button --></div>
-<!-- /wp:buttons -->
-</div>
-<!-- /wp:group -->
-<!-- wp:group {"className":"cf-atelier cf-atelier--form"} -->
-<div class="wp-block-group cf-atelier cf-atelier--form">
-<!-- wp:heading {"level":2,"className":"cf-atelier__formtitle"} -->
-<h2 class="wp-block-heading cf-atelier__formtitle">Tell us what you need</h2>
-<!-- /wp:heading -->
-<!-- wp:paragraph {"className":"cf-atelier__note"} -->
-<p class="cf-atelier__note">We reply within one working day with available times and a clear price.</p>
-<!-- /wp:paragraph -->
-</div>
-<!-- /wp:group -->',
-			'checkflow'
+		$wellness_css = self::template_css(
+			'wellness',
+			array(
+				'hero'         => 'linear-gradient(135deg, #134e4a 0%, #0f766e 100%)',
+				'hero_ink'     => '#f0fdfa',
+				'hero_muted'   => '#ccfbf1',
+				'accent'       => '#fde68a',
+				'accent_hover' => '#fef3c7',
+				'button_ink'   => '#134e4a',
+				'form_bg'      => '#f8fafc',
+				'ink'          => '#0f2f2c',
+				'muted'        => '#475569',
+				'border'       => '#cbd5e1',
+				'input_bg'     => '#ffffff',
+				'input_ink'    => '#0f2f2c',
+				'placeholder'  => '#64748b',
+				'focus'        => 'rgba(15, 118, 110, 0.25)',
+				'req'          => '#b42318',
+				'error'        => '#b42318',
+			)
 		);
-		$atelier_thanks  = __(
-			'<!-- wp:group {"className":"cf-atelier cf-atelier--thanks"} -->
-<div class="wp-block-group cf-atelier cf-atelier--thanks">
-<!-- wp:paragraph {"className":"cf-atelier__eyebrow"} -->
-<p class="cf-atelier__eyebrow">REQUEST RECEIVED</p>
-<!-- /wp:paragraph -->
-<!-- wp:heading {"level":1,"className":"cf-atelier__title"} -->
-<h1 class="wp-block-heading cf-atelier__title">Thank you. Your request is in.</h1>
-<!-- /wp:heading -->
-<!-- wp:paragraph {"className":"cf-atelier__lead"} -->
-<p class="cf-atelier__lead">We will email you within one working day with a few times that fit your request. Reply to that email if anything changes.</p>
-<!-- /wp:paragraph -->
-<!-- wp:paragraph {"className":"cf-atelier__note"} -->
-<p class="cf-atelier__note">While you wait, make a list of three outfits you reach for most. It helps us plan the session.</p>
-<!-- /wp:paragraph -->
-</div>
-<!-- /wp:group -->',
-			'checkflow'
+		$fitness_css = self::template_css(
+			'fitness',
+			array(
+				'hero'         => 'linear-gradient(135deg, #18181b 0%, #b91c1c 100%)',
+				'hero_ink'     => '#ffffff',
+				'hero_muted'   => '#fee2e2',
+				'accent'       => '#facc15',
+				'accent_hover' => '#fde047',
+				'button_ink'   => '#18181b',
+				'form_bg'      => '#ffffff',
+				'ink'          => '#18181b',
+				'muted'        => '#52525b',
+				'border'       => '#d4d4d8',
+				'input_bg'     => '#ffffff',
+				'input_ink'    => '#18181b',
+				'placeholder'  => '#71717a',
+				'focus'        => 'rgba(185, 28, 28, 0.25)',
+				'req'          => '#b42318',
+				'error'        => '#b42318',
+			)
+		);
+		$workshop_css = self::template_css(
+			'workshop',
+			array(
+				'hero'         => 'linear-gradient(135deg, #312e81 0%, #6d28d9 55%, #c026d3 100%)',
+				'hero_ink'     => '#ffffff',
+				'hero_muted'   => '#ede9fe',
+				'accent'       => '#fde68a',
+				'accent_hover' => '#fef3c7',
+				'button_ink'   => '#312e81',
+				'form_bg'      => '#ffffff',
+				'ink'          => '#1f1b4b',
+				'muted'        => '#4c4a63',
+				'border'       => '#d8b4fe',
+				'input_bg'     => '#ffffff',
+				'input_ink'    => '#2e1065',
+				'placeholder'  => '#675a82',
+				'focus'        => 'rgba(109, 40, 217, 0.25)',
+				'req'          => '#b42318',
+				'error'        => '#b42318',
+			)
 		);
 
-		$summit_landing = __(
-			'<!-- wp:group {"className":"cf-summit cf-summit--hero"} -->
-<div class="wp-block-group cf-summit cf-summit--hero">
-<!-- wp:paragraph {"className":"cf-summit__eyebrow"} -->
-<p class="cf-summit__eyebrow">EARLY ACCESS · SPRING 2027</p>
-<!-- /wp:paragraph -->
-<!-- wp:heading {"level":1,"className":"cf-summit__title"} -->
-<h1 class="wp-block-heading cf-summit__title">The checkout summit is almost open</h1>
-<!-- /wp:heading -->
-<!-- wp:paragraph {"className":"cf-summit__lead"} -->
-<p class="cf-summit__lead">Join the waitlist for early access, launch pricing and a seat at the first live teardown of real store checkouts.</p>
-<!-- /wp:paragraph -->
-<!-- wp:buttons {"className":"cf-summit__cta"} -->
-<div class="wp-block-buttons cf-summit__cta"><!-- wp:button {"className":"cf-summit__button"} -->
-<div class="wp-block-button cf-summit__button"><a class="wp-block-button__link wp-element-button" href="#checkflow-form">Reserve my spot</a></div>
-<!-- /wp:button --></div>
-<!-- /wp:buttons -->
-</div>
-<!-- /wp:group -->
-<!-- wp:group {"className":"cf-summit cf-summit--stats"} -->
-<div class="wp-block-group cf-summit cf-summit--stats">
-<!-- wp:paragraph -->
-<p><strong>01</strong> Live teardowns</p>
-<!-- /wp:paragraph -->
-<!-- wp:paragraph -->
-<p><strong>02</strong> Launch pricing</p>
-<!-- /wp:paragraph -->
-<!-- wp:paragraph -->
-<p><strong>03</strong> No card needed</p>
-<!-- /wp:paragraph -->
-</div>
-<!-- /wp:group -->
-<!-- wp:quote {"className":"cf-summit__quote"} -->
-<blockquote class="wp-block-quote cf-summit__quote"><!-- wp:paragraph -->
-<p>“We changed one thank-you page from this playbook and recovered a week of revenue.”</p>
-<!-- /wp:paragraph --><cite>Mina, founder of a small ceramics studio</cite></blockquote>
-<!-- /wp:quote -->
-<!-- wp:heading {"level":2,"className":"cf-summit__formtitle"} -->
-<h2 class="wp-block-heading cf-summit__formtitle">Get the first invite</h2>
-<!-- /wp:heading -->',
-			'checkflow'
+		$creator_cart = self::hero_body(
+			'creator',
+			__( 'STEP 1 OF 3', 'checkflow' ),
+			__( 'Your creator course bundle', 'checkflow' ),
+			__( 'You are one step from lifetime access to the lessons, workbook and live coaching calls.', 'checkflow' ),
+			array(
+				__( 'Lifetime access to every lesson', 'checkflow' ),
+				__( 'Downloadable workbook and templates', 'checkflow' ),
+				__( 'Monthly live Q&A with the coach', 'checkflow' ),
+			),
+			'',
+			$creator_photo,
+			__( 'Course creator smiling at her desk', 'checkflow' )
 		);
-		$summit_thanks  = __(
-			'<!-- wp:group {"className":"cf-summit cf-summit--thanks"} -->
-<div class="wp-block-group cf-summit cf-summit--thanks">
-<!-- wp:paragraph {"className":"cf-summit__eyebrow"} -->
-<p class="cf-summit__eyebrow">YOU ARE ON THE LIST</p>
-<!-- /wp:paragraph -->
-<!-- wp:heading {"level":1,"className":"cf-summit__title"} -->
-<h1 class="wp-block-heading cf-summit__title">See you at the summit</h1>
-<!-- /wp:heading -->
-<!-- wp:paragraph {"className":"cf-summit__lead"} -->
-<p class="cf-summit__lead">We will email your early-access link first, before the public launch. Nothing else to do until then.</p>
-<!-- /wp:paragraph -->
-</div>
-<!-- /wp:group -->',
-			'checkflow'
+		$creator_checkout = self::hero_body(
+			'creator',
+			__( 'SECURE CHECKOUT', 'checkflow' ),
+			__( 'Almost yours', 'checkflow' ),
+			__( 'Complete your order below and we will email your course login right away.', 'checkflow' ),
+			array(),
+			'',
+			$student_photo,
+			__( 'Student smiling after finishing the course', 'checkflow' )
+		);
+		$creator_thanks = self::thanks_body(
+			'creator',
+			__( 'WELCOME ABOARD', 'checkflow' ),
+			__( 'Your course is ready', 'checkflow' ),
+			__( 'We emailed your login and the first lesson. Open the workbook and start with lesson one today.', 'checkflow' ),
+			__( 'Need help? Reply to the welcome email and the team will answer within one working day.', 'checkflow' )
+		);
+
+		$brandkit_landing = self::landing_body(
+			'brandkit',
+			self::hero_body(
+				'brandkit',
+				__( 'FREE BRAND KIT · 24 ASSETS', 'checkflow' ),
+				__( 'Build a brand people remember', 'checkflow' ),
+				__( 'Get the colour palette, type pairs, social templates and logo checklists that make a small store look established.', 'checkflow' ),
+				array(
+					__( '24 editable Canva and Figma assets', 'checkflow' ),
+					__( 'A colour palette that passes contrast checks', 'checkflow' ),
+					__( 'A one-page launch checklist', 'checkflow' ),
+				),
+				__( 'Get the brand kit', 'checkflow' ),
+				$designer_photo,
+				__( 'Designer smiling in a bright studio', 'checkflow' )
+			),
+			__( 'Where should we send your brand kit?', 'checkflow' ),
+			__( 'Instant download. No spam, ever.', 'checkflow' )
+		);
+		$brandkit_thanks = self::thanks_body(
+			'brandkit',
+			__( 'KIT ON ITS WAY', 'checkflow' ),
+			__( 'Check your inbox', 'checkflow' ),
+			__( 'Your brand kit is on its way. If you do not see it in a minute, look in the spam or promotions folder.', 'checkflow' ),
+			__( 'Open the palette first and pick the two colours you will use everywhere.', 'checkflow' )
+		);
+
+		$wellness_landing = self::landing_body(
+			'wellness',
+			self::hero_body(
+				'wellness',
+				__( 'ONE TO ONE COACHING', 'checkflow' ),
+				__( 'A calmer week starts with one session', 'checkflow' ),
+				__( 'Work with a certified wellness coach on sleep, energy and simple habits that fit your real schedule.', 'checkflow' ),
+				array(
+					__( 'A 50-minute video session', 'checkflow' ),
+					__( 'A personal habit plan after the call', 'checkflow' ),
+					__( 'A short check-in two weeks later', 'checkflow' ),
+				),
+				__( 'Request my session', 'checkflow' ),
+				$coach_photo,
+				__( 'Wellness coach smiling outdoors', 'checkflow' )
+			),
+			__( 'Tell us what you need', 'checkflow' ),
+			__( 'We reply within one working day with available times.', 'checkflow' )
+		);
+		$wellness_thanks = self::thanks_body(
+			'wellness',
+			__( 'REQUEST RECEIVED', 'checkflow' ),
+			__( 'Thank you. Your request is in.', 'checkflow' ),
+			__( 'We will email you within one working day with a few times that fit your request. Reply to that email if anything changes.', 'checkflow' ),
+			__( 'While you wait, make a list of three habits you want to change first.', 'checkflow' )
+		);
+
+		$fitness_landing = self::landing_body(
+			'fitness',
+			self::hero_body(
+				'fitness',
+				__( 'NEXT CHALLENGE · STARTS SOON', 'checkflow' ),
+				__( 'Six weeks. One stronger you.', 'checkflow' ),
+				__( 'Join the waitlist for the next group challenge: short daily workouts, a coach check-in and a plan for real weeks.', 'checkflow' ),
+				array(
+					__( '20-minute workouts you can do at home', 'checkflow' ),
+					__( 'A weekly plan with one rest day built in', 'checkflow' ),
+					__( 'A private group for questions and wins', 'checkflow' ),
+				),
+				__( 'Join the waitlist', 'checkflow' ),
+				$runner_photo,
+				__( 'Runner smiling after a workout', 'checkflow' )
+			),
+			__( 'Get the first invite', 'checkflow' ),
+			__( 'Early access is limited to the first 200 sign-ups.', 'checkflow' )
+		);
+		$fitness_thanks = self::thanks_body(
+			'fitness',
+			__( 'YOU ARE ON THE LIST', 'checkflow' ),
+			__( 'See you at the start line', 'checkflow' ),
+			__( 'We will email your early-access link first, before the public launch. Nothing else to do until then.', 'checkflow' ),
+			''
+		);
+
+		$workshop_landing = self::landing_body(
+			'workshop',
+			self::hero_body(
+				'workshop',
+				__( 'LIVE TEAM WORKSHOP', 'checkflow' ),
+				__( 'A checkout workshop your team will use', 'checkflow' ),
+				__( 'Book a private session for your team. We walk through real store journeys and leave you with a plan you can run.', 'checkflow' ),
+				array(
+					__( '90 minutes, live by video', 'checkflow' ),
+					__( 'Up to 12 people on the call', 'checkflow' ),
+					__( 'A written action plan the next day', 'checkflow' ),
+				),
+				__( 'Book a workshop call', 'checkflow' ),
+				$team_photo,
+				__( 'Team laughing together around a table', 'checkflow' )
+			),
+			__( 'Book a workshop for your team', 'checkflow' ),
+			__( 'Tell us the team size and we will suggest two times.', 'checkflow' )
+		);
+		$workshop_thanks = self::thanks_body(
+			'workshop',
+			__( 'REQUEST RECEIVED', 'checkflow' ),
+			__( 'We will be in touch', 'checkflow' ),
+			__( 'We will email two suggested times within one working day. Reply with the one that suits your team.', 'checkflow' ),
+			__( 'Send this page to your team lead so everyone saves the same time.', 'checkflow' )
 		);
 
 		return array(
-			'aurora-lead-magnet' => array(
-				'label'       => __( 'Aurora lead magnet', 'checkflow' ),
-				'category'    => 'lead-capture',
-				'builders'    => $builders,
-				'tags'        => array( __( 'lead', 'checkflow' ), __( 'guide', 'checkflow' ), __( 'block design', 'checkflow' ) ),
-				'description' => __( 'A block-designed landing page with a gradient hero, proof strip, styled email form and a matching confirmation.', 'checkflow' ),
+			'creator-course-checkout'      => array(
+				'label'       => __( 'Creator course checkout', 'checkflow' ),
+				'category'    => 'checkout',
+				'tags'        => array( __( 'course', 'checkflow' ), __( 'checkout', 'checkflow' ), __( 'creator', 'checkflow' ) ),
+				'description' => __( 'A full checkout journey for an online course: cart, checkout and a designed thank-you, with a coach hero photo and a student portrait.', 'checkflow' ),
 				'funnel'      => array(
-					'name'     => __( 'Aurora lead magnet', 'checkflow' ),
-					'slug'     => 'aurora-lead-magnet',
-					'settings' => array( 'progress' => 0, 'entry_step' => 'landing' ),
+					'name'     => __( 'Creator course checkout', 'checkflow' ),
+					'slug'     => 'creator-course-checkout',
+					'settings' => array( 'progress' => 1, 'entry_step' => 'cart', 'page_layout' => 'full' ),
 				),
 				'steps'       => array(
 					array(
-						'key'      => 'landing',
-						'type'     => 'landing',
-						'title'    => __( 'Get the playbook', 'checkflow' ),
+						'key'      => 'cart',
+						'type'     => 'cart',
+						'title'    => __( 'Your course bundle', 'checkflow' ),
 						'settings' => array(
-							'next_step'   => 'thankyou',
-							'body'        => $aurora_landing,
-							'custom_css'  => self::aurora_css(),
-							'branches'    => $notify,
-							'form_fields' => array(
-								array( 'name' => 'name', 'label' => __( 'First name', 'checkflow' ), 'type' => 'text', 'required' => 1, 'placeholder' => __( 'Alex', 'checkflow' ) ),
-								$email,
-							),
-							'button'      => array( 'label' => __( 'Send my free playbook', 'checkflow' ), 'method' => 'post' ),
+							'next_step'  => 'checkout',
+							'body'       => $creator_cart,
+							'custom_css' => $creator_css,
+						),
+					),
+					array(
+						'key'      => 'checkout',
+						'type'     => 'checkout',
+						'title'    => __( 'Checkout', 'checkflow' ),
+						'settings' => array(
+							'next_step'  => 'thankyou',
+							'body'       => $creator_checkout,
+							'custom_css' => $creator_css,
 						),
 					),
 					array(
 						'key'      => 'thankyou',
 						'type'     => 'thankyou',
-						'title'    => __( 'Your playbook is on its way', 'checkflow' ),
+						'title'    => __( 'Thank you', 'checkflow' ),
 						'settings' => array(
-							'body'       => $aurora_thanks,
-							'custom_css' => self::aurora_css(),
+							'body'       => $creator_thanks,
+							'custom_css' => $creator_css,
 						),
 					),
 				),
 			),
-			'atelier-booking'    => array(
-				'label'       => __( 'Atelier booking request', 'checkflow' ),
-				'category'    => 'booking',
-				'builders'    => $builders,
-				'tags'        => array( __( 'booking', 'checkflow' ), __( 'service', 'checkflow' ), __( 'block design', 'checkflow' ) ),
-				'description' => __( 'A warm editorial booking page with a serif hero, benefit list, service form and a calm confirmation.', 'checkflow' ),
+			'brand-kit-landing'            => array(
+				'label'       => __( 'Brand kit landing page', 'checkflow' ),
+				'category'    => 'lead-capture',
+				'tags'        => array( __( 'lead magnet', 'checkflow' ), __( 'design', 'checkflow' ), __( 'block design', 'checkflow' ) ),
+				'description' => __( 'A landing page for a free brand kit: split hero with a designer photo, benefit list and email form, then a designed confirmation.', 'checkflow' ),
 				'funnel'      => array(
-					'name'     => __( 'Atelier booking request', 'checkflow' ),
-					'slug'     => 'atelier-booking',
-					'settings' => array( 'progress' => 0, 'entry_step' => 'landing' ),
+					'name'     => __( 'Brand kit landing page', 'checkflow' ),
+					'slug'     => 'brand-kit-landing',
+					'settings' => array( 'progress' => 0, 'entry_step' => 'landing', 'page_layout' => 'full-no-header-footer' ),
 				),
 				'steps'       => array(
 					array(
 						'key'      => 'landing',
 						'type'     => 'landing',
-						'title'    => __( 'Request a styling session', 'checkflow' ),
+						'title'    => __( 'Get the brand kit', 'checkflow' ),
 						'settings' => array(
 							'next_step'   => 'thankyou',
-							'body'        => $atelier_landing,
-							'custom_css'  => self::atelier_css(),
+							'body'        => $brandkit_landing,
+							'custom_css'  => $brandkit_css,
+							'branches'    => $notify,
+							'form_fields' => array( $name, $email ),
+							'button'      => array( 'label' => __( 'Send my brand kit', 'checkflow' ), 'method' => 'post' ),
+						),
+					),
+					array(
+						'key'      => 'thankyou',
+						'type'     => 'thankyou',
+						'title'    => __( 'Check your inbox', 'checkflow' ),
+						'settings' => array(
+							'body'       => $brandkit_thanks,
+							'custom_css' => $brandkit_css,
+						),
+					),
+				),
+			),
+			'wellness-coaching-booking'    => array(
+				'label'       => __( 'Wellness coaching booking', 'checkflow' ),
+				'category'    => 'booking',
+				'tags'        => array( __( 'booking', 'checkflow' ), __( 'wellness', 'checkflow' ), __( 'block design', 'checkflow' ) ),
+				'description' => __( 'A booking request page with a calming coach photo, service picker and date field, then a warm confirmation.', 'checkflow' ),
+				'funnel'      => array(
+					'name'     => __( 'Wellness coaching booking', 'checkflow' ),
+					'slug'     => 'wellness-coaching-booking',
+					'settings' => array( 'progress' => 0, 'entry_step' => 'landing', 'page_layout' => 'full-no-header' ),
+				),
+				'steps'       => array(
+					array(
+						'key'      => 'landing',
+						'type'     => 'landing',
+						'title'    => __( 'Request a coaching session', 'checkflow' ),
+						'settings' => array(
+							'next_step'   => 'thankyou',
+							'body'        => $wellness_landing,
+							'custom_css'  => $wellness_css,
 							'branches'    => $notify,
 							'form_fields' => array(
-								array( 'name' => 'name', 'label' => __( 'Your name', 'checkflow' ), 'type' => 'text', 'required' => 1, 'placeholder' => '' ),
+								$name,
 								$email,
 								array(
 									'name'        => 'service',
 									'label'       => __( 'Session type', 'checkflow' ),
 									'type'        => 'select',
 									'required'    => 1,
-									'options'     => __( 'Wardrobe edit, Personal shopping, Event styling', 'checkflow' ),
+									'options'     => __( 'Starter session, Six-week reset, Group workshop', 'checkflow' ),
 									'placeholder' => '',
 								),
-								array( 'name' => 'about', 'label' => __( 'What would you like help with?', 'checkflow' ), 'type' => 'textarea', 'required' => 0, 'placeholder' => __( 'A new role, a trip, a fresh start…', 'checkflow' ) ),
+								array(
+									'name'        => 'preferred_date',
+									'label'       => __( 'Preferred date', 'checkflow' ),
+									'type'        => 'text',
+									'required'    => 0,
+									'placeholder' => __( 'e.g. 2027-01-15', 'checkflow' ),
+								),
 							),
 							'button'      => array( 'label' => __( 'Request my session', 'checkflow' ), 'method' => 'post' ),
 						),
@@ -766,45 +664,45 @@ class Checkflow_Portability {
 						'type'     => 'thankyou',
 						'title'    => __( 'Request received', 'checkflow' ),
 						'settings' => array(
-							'body'       => $atelier_thanks,
-							'custom_css' => self::atelier_css(),
+							'body'       => $wellness_thanks,
+							'custom_css' => $wellness_css,
 						),
 					),
 				),
 			),
-			'summit-waitlist'    => array(
-				'label'       => __( 'Summit waitlist', 'checkflow' ),
+			'fitness-challenge-waitlist'   => array(
+				'label'       => __( 'Fitness challenge waitlist', 'checkflow' ),
 				'category'    => 'waitlist',
-				'builders'    => $builders,
-				'tags'        => array( __( 'waitlist', 'checkflow' ), __( 'launch', 'checkflow' ), __( 'block design', 'checkflow' ) ),
-				'description' => __( 'A dark launch waitlist with a bold hero, stat strip, quote, interest form and a bright confirmation.', 'checkflow' ),
+				'tags'        => array( __( 'waitlist', 'checkflow' ), __( 'fitness', 'checkflow' ), __( 'block design', 'checkflow' ) ),
+				'description' => __( 'A bold launch waitlist for a fitness challenge, with a runner photo, goal picker and email form, then a bright confirmation.', 'checkflow' ),
 				'funnel'      => array(
-					'name'     => __( 'Summit waitlist', 'checkflow' ),
-					'slug'     => 'summit-waitlist',
-					'settings' => array( 'progress' => 0, 'entry_step' => 'landing' ),
+					'name'     => __( 'Fitness challenge waitlist', 'checkflow' ),
+					'slug'     => 'fitness-challenge-waitlist',
+					'settings' => array( 'progress' => 0, 'entry_step' => 'landing', 'page_layout' => 'full-no-header-footer' ),
 				),
 				'steps'       => array(
 					array(
 						'key'      => 'landing',
 						'type'     => 'landing',
-						'title'    => __( 'Join the summit waitlist', 'checkflow' ),
+						'title'    => __( 'Join the challenge waitlist', 'checkflow' ),
 						'settings' => array(
 							'next_step'   => 'thankyou',
-							'body'        => $summit_landing,
-							'custom_css'  => self::summit_css(),
+							'body'        => $fitness_landing,
+							'custom_css'  => $fitness_css,
 							'branches'    => $notify,
 							'form_fields' => array(
+								$name,
 								$email,
 								array(
 									'name'        => 'interest',
-									'label'       => __( 'I would like to', 'checkflow' ),
+									'label'       => __( 'What is your goal?', 'checkflow' ),
 									'type'        => 'select',
 									'required'    => 1,
-									'options'     => __( 'Get early access, Watch a live teardown, Partner with the summit', 'checkflow' ),
+									'options'     => __( 'Lose weight, Build strength, Run my first 5K', 'checkflow' ),
 									'placeholder' => '',
 								),
 							),
-							'button'      => array( 'label' => __( 'Reserve my spot', 'checkflow' ), 'method' => 'post' ),
+							'button'      => array( 'label' => __( 'Save my spot', 'checkflow' ), 'method' => 'post' ),
 						),
 					),
 					array(
@@ -812,8 +710,54 @@ class Checkflow_Portability {
 						'type'     => 'thankyou',
 						'title'    => __( 'You are on the list', 'checkflow' ),
 						'settings' => array(
-							'body'       => $summit_thanks,
-							'custom_css' => self::summit_css(),
+							'body'       => $fitness_thanks,
+							'custom_css' => $fitness_css,
+						),
+					),
+				),
+			),
+			'team-workshop-landing'        => array(
+				'label'       => __( 'Team workshop landing page', 'checkflow' ),
+				'category'    => 'lead-capture',
+				'tags'        => array( __( 'workshop', 'checkflow' ), __( 'b2b', 'checkflow' ), __( 'block design', 'checkflow' ) ),
+				'description' => __( 'A lead page for a team workshop: a wide team photo, clear outcomes and a short form with team size, then a confirmation.', 'checkflow' ),
+				'funnel'      => array(
+					'name'     => __( 'Team workshop landing page', 'checkflow' ),
+					'slug'     => 'team-workshop-landing',
+					'settings' => array( 'progress' => 0, 'entry_step' => 'landing', 'page_layout' => 'full' ),
+				),
+				'steps'       => array(
+					array(
+						'key'      => 'landing',
+						'type'     => 'landing',
+						'title'    => __( 'Book a workshop', 'checkflow' ),
+						'settings' => array(
+							'next_step'   => 'thankyou',
+							'body'        => $workshop_landing,
+							'custom_css'  => $workshop_css,
+							'branches'    => $notify,
+							'form_fields' => array(
+								$name,
+								$email,
+								array(
+									'name'        => 'team_size',
+									'label'       => __( 'Team size', 'checkflow' ),
+									'type'        => 'select',
+									'required'    => 1,
+									'options'     => __( '1–5, 6–20, 21–100', 'checkflow' ),
+									'placeholder' => '',
+								),
+							),
+							'button'      => array( 'label' => __( 'Book a workshop call', 'checkflow' ), 'method' => 'post' ),
+						),
+					),
+					array(
+						'key'      => 'thankyou',
+						'type'     => 'thankyou',
+						'title'    => __( 'Request received', 'checkflow' ),
+						'settings' => array(
+							'body'       => $workshop_thanks,
+							'custom_css' => $workshop_css,
 						),
 					),
 				),
@@ -822,128 +766,199 @@ class Checkflow_Portability {
 	}
 
 	/**
-	 * Step CSS for the Aurora lead-magnet template.
+	 * Split hero with copy on one side and a human photo on the other.
 	 *
+	 * @param string $slug    Class prefix without "cf-".
+	 * @param string $eyebrow Small text above the title.
+	 * @param string $title   Hero heading.
+	 * @param string $lead    Hero paragraph.
+	 * @param array  $points  Short benefit points.
+	 * @param string $cta     Button label, or empty for no button.
+	 * @param string $image   Image URL.
+	 * @param string $alt     Image alt text.
 	 * @return string
 	 */
-	protected static function aurora_css() {
-		return <<<'CSS'
-.checkflow--landing .checkflow__inner { max-width: 980px; border: 0; border-radius: 28px; padding: 0; background: radial-gradient(120% 120% at 85% 0%, #f3e8ff 0%, #ffffff 48%, #eef2ff 100%); box-shadow: 0 30px 80px rgba(76, 29, 149, 0.18); overflow: hidden; }
-.checkflow--landing .checkflow__content { margin: 0; }
-.checkflow--landing .checkflow-step__body { margin: 0; }
-.cf-aurora--hero, .cf-aurora--thanks { padding: 56px 40px 32px; background: linear-gradient(135deg, #312e81 0%, #6d28d9 55%, #c026d3 100%); color: #fff; }
-.cf-aurora--thanks { padding-bottom: 52px; }
-.cf-aurora__eyebrow { margin: 0 0 14px; color: #fde68a; font-size: 12px; font-weight: 700; letter-spacing: 0.16em; }
-.cf-aurora__title { margin: 0 0 16px; color: #fff; font-size: 44px; font-weight: 800; line-height: 1.08; letter-spacing: -0.03em; }
-.cf-aurora__lead { max-width: 620px; margin: 0 0 26px; color: #ede9fe; font-size: 18px; line-height: 1.55; }
-.cf-aurora__cta { margin: 0 0 14px; }
-.cf-aurora__button .wp-block-button__link { display: inline-block; padding: 14px 26px; border-radius: 999px; background: #fde68a; color: #312e81; font-weight: 800; text-decoration: none; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.2); }
-.cf-aurora__button .wp-block-button__link:hover { background: #fef3c7; }
-.cf-aurora__micro { margin: 0; color: #ffffff; font-size: 13px; }
-.cf-aurora--proof { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 22px 36px; background: #faf5ff; border-bottom: 1px solid #ede9fe; }
-.cf-aurora--proof p { margin: 0; text-align: center; color: #4c1d95; font-size: 13px; font-weight: 700; }
-.cf-aurora__formtitle { margin: 0; padding: 28px 36px 0; color: #2e1065; font-size: 22px; }
-.checkflow--landing .checkflow-form { display: grid; gap: 14px; padding: 16px 36px 40px; }
-.checkflow--landing .checkflow-form__row > label { display: block; margin-bottom: 6px; color: #4c1d95; font-size: 13px; font-weight: 700; }
-.checkflow--landing .checkflow-form input[type="text"], .checkflow--landing .checkflow-form input[type="email"], .checkflow--landing .checkflow-form select, .checkflow--landing .checkflow-form textarea { width: 100%; padding: 13px 14px; border: 1px solid #d8b4fe; border-radius: 12px; background: #fff; color: #2e1065; font-size: 15px; }
-.checkflow--landing .checkflow-form input:focus, .checkflow--landing .checkflow-form select:focus, .checkflow--landing .checkflow-form textarea:focus { outline: 3px solid rgba(109, 40, 217, 0.25); border-color: #7c3aed; }
-.checkflow--landing .checkflow-form input::placeholder, .checkflow--landing .checkflow-form textarea::placeholder { color: #675a82; opacity: 1; }
-.checkflow--landing .checkflow-form__req { color: #b42318; }
-.checkflow--landing .checkflow-form .checkflow-btn--primary { width: 100%; padding: 15px 22px; border: 0; border-radius: 999px; background: linear-gradient(135deg, #6d28d9, #c026d3); color: #fff; font-size: 16px; font-weight: 800; box-shadow: 0 14px 30px rgba(109, 40, 217, 0.3); }
-.checkflow--landing .checkflow-form .checkflow-btn--primary:hover { filter: brightness(1.08); }
-@media (max-width: 640px) {
-	.cf-aurora--hero, .cf-aurora--thanks { padding: 36px 22px 24px; }
-	.cf-aurora__title { font-size: 32px; }
-	.cf-aurora--proof { grid-template-columns: 1fr; padding: 16px 22px; }
-	.cf-aurora__formtitle { padding: 22px 22px 0; }
-	.checkflow--landing .checkflow-form { padding: 14px 22px 28px; }
-}
-CSS;
+	protected static function hero_body( $slug, $eyebrow, $title, $lead, $points, $cta, $image, $alt ) {
+		$class = 'cf-' . sanitize_key( (string) $slug );
+		$html  = '<!-- wp:group {"className":"' . $class . ' ' . $class . '--hero"} -->' . "\n";
+		$html .= '<div class="wp-block-group ' . $class . ' ' . $class . '--hero">' . "\n";
+		$html .= '<!-- wp:group {"className":"' . $class . '__copy"} -->' . "\n";
+		$html .= '<div class="wp-block-group ' . $class . '__copy">' . "\n";
+		$html .= '<!-- wp:paragraph {"className":"' . $class . '__eyebrow"} -->' . "\n";
+		$html .= '<p class="' . $class . '__eyebrow">' . esc_html( $eyebrow ) . '</p>' . "\n";
+		$html .= '<!-- /wp:paragraph -->' . "\n";
+		$html .= '<!-- wp:heading {"level":1,"className":"' . $class . '__title"} -->' . "\n";
+		$html .= '<h1 class="wp-block-heading ' . $class . '__title">' . esc_html( $title ) . '</h1>' . "\n";
+		$html .= '<!-- /wp:heading -->' . "\n";
+		$html .= '<!-- wp:paragraph {"className":"' . $class . '__lead"} -->' . "\n";
+		$html .= '<p class="' . $class . '__lead">' . esc_html( $lead ) . '</p>' . "\n";
+		$html .= '<!-- /wp:paragraph -->' . "\n";
+		if ( $points ) {
+			$html .= '<!-- wp:list {"className":"' . $class . '__list"} -->' . "\n";
+			$html .= '<ul class="wp-block-list ' . $class . '__list">';
+			foreach ( $points as $point ) {
+				$html .= '<!-- wp:list-item -->' . "\n" . '<li>' . esc_html( $point ) . '</li>' . "\n" . '<!-- /wp:list-item -->' . "\n";
+			}
+			$html .= '</ul>' . "\n" . '<!-- /wp:list -->' . "\n";
+		}
+		if ( '' !== $cta ) {
+			$html .= '<!-- wp:buttons {"className":"' . $class . '__cta"} -->' . "\n";
+			$html .= '<div class="wp-block-buttons ' . $class . '__cta"><!-- wp:button {"className":"' . $class . '__button"} -->' . "\n";
+			$html .= '<div class="wp-block-button ' . $class . '__button"><a class="wp-block-button__link wp-element-button" href="#checkflow-form">' . esc_html( $cta ) . '</a></div>' . "\n";
+			$html .= '<!-- /wp:button --></div>' . "\n" . '<!-- /wp:buttons -->' . "\n";
+		}
+		$html .= '</div>' . "\n" . '<!-- /wp:group -->' . "\n";
+		$html .= '<!-- wp:image {"className":"' . $class . '__portrait"} -->' . "\n";
+		$html .= '<figure class="wp-block-image ' . $class . '__portrait"><img src="' . esc_url( $image ) . '" alt="' . esc_attr( $alt ) . '" loading="lazy" width="900" height="1100"/></figure>' . "\n";
+		$html .= '<!-- /wp:image -->' . "\n";
+		$html .= '</div>' . "\n" . '<!-- /wp:group -->';
+		return $html;
 	}
 
 	/**
-	 * Step CSS for the Atelier booking template.
+	 * Landing body: the hero followed by the form heading and note.
 	 *
+	 * @param string $slug       Class prefix without "cf-".
+	 * @param string $hero       Hero markup.
+	 * @param string $form_title Heading above the form.
+	 * @param string $form_note  One line under the heading.
 	 * @return string
 	 */
-	protected static function atelier_css() {
-		return <<<'CSS'
-.checkflow--landing .checkflow__inner { max-width: 1000px; padding: 0; border: 1px solid #e7dccb; border-radius: 20px; background: #fbf7f0; box-shadow: 0 24px 60px rgba(68, 46, 22, 0.12); overflow: hidden; }
-.checkflow--landing .checkflow__content { margin: 0; }
-.checkflow--landing .checkflow-step__body { margin: 0; }
-.cf-atelier--hero { padding: 52px 48px 36px; background: linear-gradient(180deg, #f4ecdf 0%, #fbf7f0 100%); border-bottom: 1px solid #e7dccb; }
-.cf-atelier--thanks { padding: 52px 48px; }
-.cf-atelier__eyebrow { margin: 0 0 14px; color: #9a5b2b; font-size: 12px; font-weight: 700; letter-spacing: 0.18em; }
-.cf-atelier__title { max-width: 720px; margin: 0 0 16px; color: #2f3a2f; font-family: Georgia, "Times New Roman", serif; font-size: 46px; font-weight: 500; line-height: 1.08; letter-spacing: -0.02em; }
-.cf-atelier__lead { max-width: 600px; margin: 0 0 22px; color: #5d5a4f; font-size: 17px; line-height: 1.6; }
-.cf-atelier__list { margin: 0 0 26px; padding-inline-start: 20px; color: #3d4638; }
-.cf-atelier__list li { margin-bottom: 8px; }
-.cf-atelier__cta { margin: 0; }
-.cf-atelier__button .wp-block-button__link { display: inline-block; padding: 13px 24px; border-radius: 6px; background: #2f6f4e; color: #fff; font-weight: 700; text-decoration: none; }
-.cf-atelier__button .wp-block-button__link:hover { background: #245a3e; }
-.cf-atelier--form { padding: 30px 48px 0; }
-.cf-atelier__formtitle { margin: 0 0 6px; color: #2f3a2f; font-family: Georgia, "Times New Roman", serif; font-size: 26px; font-weight: 500; }
-.cf-atelier__note { margin: 0; color: #77715f; font-size: 14px; }
-.checkflow--landing .checkflow-form { display: grid; gap: 14px; padding: 18px 48px 46px; }
-.checkflow--landing .checkflow-form__row > label { display: block; margin-bottom: 6px; color: #3d4638; font-size: 13px; font-weight: 700; }
-.checkflow--landing .checkflow-form input[type="text"], .checkflow--landing .checkflow-form input[type="email"], .checkflow--landing .checkflow-form select, .checkflow--landing .checkflow-form textarea { width: 100%; padding: 12px 13px; border: 1px solid #d6c8b4; border-radius: 6px; background: #fffdf9; color: #2f3a2f; font-size: 15px; }
-.checkflow--landing .checkflow-form input:focus, .checkflow--landing .checkflow-form select:focus, .checkflow--landing .checkflow-form textarea:focus { outline: 3px solid rgba(47, 111, 78, 0.18); border-color: #2f6f4e; }
-.checkflow--landing .checkflow-form input::placeholder, .checkflow--landing .checkflow-form textarea::placeholder { color: #6b6557; opacity: 1; }
-.checkflow--landing .checkflow-form__req { color: #b42318; }
-.checkflow--landing .checkflow-form .checkflow-btn--primary { justify-self: start; padding: 13px 26px; border: 0; border-radius: 6px; background: #b45309; color: #fff; font-size: 15px; font-weight: 700; }
-.checkflow--landing .checkflow-form .checkflow-btn--primary:hover { background: #92400e; }
-@media (max-width: 640px) {
-	.cf-atelier--hero, .cf-atelier--thanks { padding: 34px 22px 24px; }
-	.cf-atelier__title { font-size: 34px; }
-	.cf-atelier--form { padding: 24px 22px 0; }
-	.checkflow--landing .checkflow-form { padding: 16px 22px 30px; }
-}
-CSS;
+	protected static function landing_body( $slug, $hero, $form_title, $form_note ) {
+		$class = 'cf-' . sanitize_key( (string) $slug );
+		$html  = $hero . "\n";
+		$html .= '<!-- wp:heading {"level":2,"className":"' . $class . '__formtitle"} -->' . "\n";
+		$html .= '<h2 class="wp-block-heading ' . $class . '__formtitle">' . esc_html( $form_title ) . '</h2>' . "\n";
+		$html .= '<!-- /wp:heading -->' . "\n";
+		$html .= '<!-- wp:paragraph {"className":"' . $class . '__note"} -->' . "\n";
+		$html .= '<p class="' . $class . '__note">' . esc_html( $form_note ) . '</p>' . "\n";
+		$html .= '<!-- /wp:paragraph -->';
+		return $html;
 	}
 
 	/**
-	 * Step CSS for the Summit waitlist template.
+	 * Designed confirmation body.
+	 *
+	 * @param string $slug    Class prefix without "cf-".
+	 * @param string $eyebrow Small text above the title.
+	 * @param string $title   Confirmation heading.
+	 * @param string $lead    Confirmation paragraph.
+	 * @param string $note    Small note, or empty.
+	 * @return string
+	 */
+	protected static function thanks_body( $slug, $eyebrow, $title, $lead, $note ) {
+		$class = 'cf-' . sanitize_key( (string) $slug );
+		$html  = '<!-- wp:group {"className":"' . $class . ' ' . $class . '--thanks"} -->' . "\n";
+		$html .= '<div class="wp-block-group ' . $class . ' ' . $class . '--thanks">' . "\n";
+		$html .= '<!-- wp:paragraph {"className":"' . $class . '__eyebrow"} -->' . "\n";
+		$html .= '<p class="' . $class . '__eyebrow">' . esc_html( $eyebrow ) . '</p>' . "\n";
+		$html .= '<!-- /wp:paragraph -->' . "\n";
+		$html .= '<!-- wp:heading {"level":1,"className":"' . $class . '__title"} -->' . "\n";
+		$html .= '<h1 class="wp-block-heading ' . $class . '__title">' . esc_html( $title ) . '</h1>' . "\n";
+		$html .= '<!-- /wp:heading -->' . "\n";
+		$html .= '<!-- wp:paragraph {"className":"' . $class . '__lead"} -->' . "\n";
+		$html .= '<p class="' . $class . '__lead">' . esc_html( $lead ) . '</p>' . "\n";
+		$html .= '<!-- /wp:paragraph -->' . "\n";
+		if ( '' !== $note ) {
+			$html .= '<!-- wp:paragraph {"className":"' . $class . '__note"} -->' . "\n";
+			$html .= '<p class="' . $class . '__note">' . esc_html( $note ) . '</p>' . "\n";
+			$html .= '<!-- /wp:paragraph -->' . "\n";
+		}
+		$html .= '</div>' . "\n" . '<!-- /wp:group -->';
+		return $html;
+	}
+
+	/**
+	 * Step CSS for one template, filled with its palette.
+	 *
+	 * @param string $slug    Class prefix without "cf-".
+	 * @param array  $palette Palette values.
+	 * @return string
+	 */
+	protected static function template_css( $slug, $palette ) {
+		$palette = array_merge(
+			array(
+				'hero'         => 'linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%)',
+				'hero_ink'     => '#f8fafc',
+				'hero_muted'   => '#cbd5e1',
+				'accent'       => '#fbbf24',
+				'accent_hover' => '#fcd34d',
+				'button_ink'   => '#0f172a',
+				'form_bg'      => '#ffffff',
+				'ink'          => '#101828',
+				'muted'        => '#475467',
+				'border'       => '#d0d5dd',
+				'input_bg'     => '#ffffff',
+				'input_ink'    => '#101828',
+				'placeholder'  => '#667085',
+				'focus'        => 'rgba(30, 58, 138, 0.25)',
+				'req'          => '#b42318',
+				'error'        => '#b42318',
+			),
+			(array) $palette
+		);
+		$tokens  = array( '{slug}' => sanitize_key( (string) $slug ) );
+		foreach ( $palette as $key => $value ) {
+			$tokens[ '{' . $key . '}' ] = (string) $value;
+		}
+		return strtr( self::template_css_shell(), $tokens );
+	}
+
+	/**
+	 * Shared CSS skeleton for the designed templates.
 	 *
 	 * @return string
 	 */
-	protected static function summit_css() {
+	protected static function template_css_shell() {
 		return <<<'CSS'
-.checkflow--landing .checkflow__inner { max-width: 1000px; padding: 0; border: 1px solid #1e293b; border-radius: 24px; background: #0f172a; box-shadow: 0 30px 80px rgba(15, 23, 42, 0.4); overflow: hidden; }
-.checkflow--landing .checkflow__content { margin: 0; }
-.checkflow--landing .checkflow-step__body { margin: 0; }
-.cf-summit--hero, .cf-summit--thanks { padding: 54px 42px 34px; background: radial-gradient(90% 100% at 100% 0%, #164e63 0%, #0f172a 60%); }
-.cf-summit--thanks { padding-bottom: 54px; }
-.cf-summit__eyebrow { margin: 0 0 14px; color: #a3e635; font-size: 12px; font-weight: 700; letter-spacing: 0.18em; }
-.cf-summit__title { margin: 0 0 16px; color: #f8fafc; font-size: 46px; font-weight: 800; line-height: 1.04; letter-spacing: -0.03em; }
-.cf-summit__lead { max-width: 590px; margin: 0 0 26px; color: #cbd5e1; font-size: 18px; line-height: 1.55; }
-.cf-summit__cta { margin: 0; }
-.cf-summit__button .wp-block-button__link { display: inline-block; padding: 14px 26px; border-radius: 10px; background: #a3e635; color: #0f172a; font-weight: 800; text-decoration: none; box-shadow: 0 14px 34px rgba(163, 230, 53, 0.28); }
-.cf-summit__button .wp-block-button__link:hover { background: #bef264; }
-.cf-summit--stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 20px 42px; background: #111c33; border-top: 1px solid #1e293b; border-bottom: 1px solid #1e293b; }
-.cf-summit--stats p { margin: 0; color: #cbd5e1; font-size: 13px; }
-.cf-summit--stats strong { display: block; margin-bottom: 4px; color: #a3e635; font-size: 20px; }
-.cf-summit__quote { margin: 0; padding: 26px 42px; border: 0; background: #0f172a; color: #e2e8f0; }
-.cf-summit__quote p { margin: 0 0 8px; font-size: 18px; line-height: 1.5; }
-.cf-summit__quote cite { color: #94a3b8; font-size: 13px; font-style: normal; }
-.cf-summit__formtitle { margin: 0; padding: 6px 42px 0; color: #f8fafc; font-size: 24px; }
-.checkflow--landing .checkflow-form { display: grid; gap: 14px; padding: 16px 42px 42px; }
-.checkflow--landing .checkflow-form__row > label { display: block; margin-bottom: 6px; color: #e2e8f0; font-size: 13px; font-weight: 700; }
-.checkflow--landing .checkflow-form input[type="text"], .checkflow--landing .checkflow-form input[type="email"], .checkflow--landing .checkflow-form select, .checkflow--landing .checkflow-form textarea { width: 100%; padding: 13px 14px; border: 1px solid #334155; border-radius: 10px; background: #1e293b; color: #f8fafc; font-size: 15px; }
-.checkflow--landing .checkflow-form input:focus, .checkflow--landing .checkflow-form select:focus, .checkflow--landing .checkflow-form textarea:focus { outline: 3px solid rgba(163, 230, 53, 0.25); border-color: #a3e635; }
-.checkflow--landing .checkflow-form input::placeholder, .checkflow--landing .checkflow-form textarea::placeholder { color: #94a3b8; opacity: 1; }
-.checkflow--landing .checkflow-form select option { background: #1e293b; color: #f8fafc; }
-.checkflow--landing .checkflow-form__req { color: #fca5a5; }
-.checkflow--landing .checkflow-form__error-text { color: #fecaca; }
-.checkflow--landing .checkflow-form [aria-invalid="true"] { border-color: #fca5a5; }
-.checkflow--landing .checkflow-form .checkflow-btn--primary { width: 100%; padding: 15px 22px; border: 0; border-radius: 10px; background: #a3e635; color: #0f172a; font-size: 16px; font-weight: 800; }
-.checkflow--landing .checkflow-form .checkflow-btn--primary:hover { background: #bef264; }
-@media (max-width: 640px) {
-	.cf-summit--hero, .cf-summit--thanks { padding: 36px 22px 24px; }
-	.cf-summit__title { font-size: 34px; }
-	.cf-summit--stats { grid-template-columns: 1fr; padding: 16px 22px; }
-	.cf-summit__quote { padding: 20px 22px; }
-	.cf-summit__formtitle { padding: 4px 22px 0; }
-	.checkflow--landing .checkflow-form { padding: 14px 22px 28px; }
+.checkflow .checkflow__inner { max-width: 1060px; margin-inline: auto; padding: 0; border: 0; border-radius: 28px; background: #ffffff; box-shadow: 0 30px 80px rgba(15, 23, 42, 0.16); overflow: hidden; }
+.checkflow .checkflow__content { margin: 0; }
+.checkflow .checkflow-step__body { margin: 0; }
+.checkflow .checkflow-progress { padding: 24px 36px 0; }
+.checkflow .checkflow-commerce { padding: 24px 36px 36px; }
+.checkflow .checkflow-thankyou, .checkflow .checkflow-actions { padding: 24px 36px 36px; }
+.checkflow .checkflow__secure { justify-content: center; margin-top: 0; padding: 0 36px 28px; }
+.cf-{slug}--hero { display: grid; grid-template-columns: 1.05fr 0.95fr; align-items: stretch; background: {hero}; color: {hero_ink}; }
+.cf-{slug}__copy { display: flex; flex-direction: column; justify-content: center; padding: 56px 48px; }
+.cf-{slug}__eyebrow { margin: 0 0 14px; color: {accent}; font-size: 12px; font-weight: 700; letter-spacing: 0.16em; }
+.cf-{slug}__title { margin: 0 0 16px; color: {hero_ink}; font-size: 42px; font-weight: 800; line-height: 1.06; letter-spacing: -0.03em; }
+.cf-{slug}__lead { max-width: 560px; margin: 0 0 22px; color: {hero_muted}; font-size: 18px; line-height: 1.55; }
+.cf-{slug}__list { margin: 0 0 26px; padding-inline-start: 20px; color: {hero_muted}; }
+.cf-{slug}__list li { margin-bottom: 8px; }
+.cf-{slug}__cta { margin: 0; }
+.cf-{slug}__button .wp-block-button__link { display: inline-block; padding: 14px 26px; border-radius: 999px; background: {accent}; color: {button_ink}; font-weight: 800; text-decoration: none; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.16); }
+.cf-{slug}__button .wp-block-button__link:hover { background: {accent_hover}; }
+.cf-{slug}__portrait { margin: 0; min-height: 100%; }
+.cf-{slug}__portrait img { display: block; width: 100%; height: 100%; min-height: 440px; max-height: 640px; object-fit: cover; }
+.cf-{slug}__formtitle { margin: 0; padding: 30px 48px 0; background: {form_bg}; color: {ink}; font-size: 24px; }
+.cf-{slug}__note { margin: 6px 0 0; padding: 0 48px; background: {form_bg}; color: {muted}; font-size: 14px; }
+.checkflow .checkflow-form { display: grid; gap: 14px; padding: 16px 48px 44px; background: {form_bg}; }
+.checkflow .checkflow-form__row > label { display: block; margin-bottom: 6px; color: {ink}; font-size: 13px; font-weight: 700; }
+.checkflow .checkflow-form input[type="text"], .checkflow .checkflow-form input[type="email"], .checkflow .checkflow-form input[type="tel"], .checkflow .checkflow-form select, .checkflow .checkflow-form textarea { width: 100%; padding: 13px 14px; border: 1px solid {border}; border-radius: 12px; background: {input_bg}; color: {input_ink}; font-size: 15px; }
+.checkflow .checkflow-form input:focus, .checkflow .checkflow-form select:focus, .checkflow .checkflow-form textarea:focus { outline: 3px solid {focus}; border-color: {accent}; }
+.checkflow .checkflow-form input::placeholder, .checkflow .checkflow-form textarea::placeholder { color: {placeholder}; opacity: 1; }
+.checkflow .checkflow-form select option { background: {input_bg}; color: {input_ink}; }
+.checkflow .checkflow-form__req { color: {req}; }
+.checkflow .checkflow-form__error-text { color: {error}; }
+.checkflow .checkflow-form [aria-invalid="true"] { border-color: {error}; }
+.checkflow .checkflow-form .checkflow-btn--primary { width: 100%; padding: 15px 22px; border: 0; border-radius: 999px; background: {accent}; color: {button_ink}; font-size: 16px; font-weight: 800; box-shadow: 0 14px 30px rgba(0, 0, 0, 0.14); }
+.checkflow .checkflow-form .checkflow-btn--primary:hover { background: {accent_hover}; }
+.cf-{slug}--thanks { padding: 56px 48px; background: {hero}; color: {hero_ink}; text-align: center; }
+.cf-{slug}--thanks .cf-{slug}__title { max-width: 660px; margin-inline: auto; }
+.cf-{slug}--thanks .cf-{slug}__lead { max-width: 620px; margin-inline: auto; margin-bottom: 0; }
+.cf-{slug}--thanks .cf-{slug}__note { max-width: 560px; margin: 14px auto 0; padding: 0; background: transparent; color: {hero_muted}; }
+@media (max-width: 780px) {
+	.cf-{slug}--hero { grid-template-columns: 1fr; }
+	.cf-{slug}__portrait img { min-height: 240px; max-height: 320px; }
+	.cf-{slug}__copy { padding: 34px 22px 28px; }
+	.cf-{slug}__title { font-size: 32px; }
+	.cf-{slug}__formtitle { padding: 24px 22px 0; }
+	.cf-{slug}__note { padding: 0 22px; }
+	.checkflow .checkflow-form { padding: 14px 22px 30px; }
+	.checkflow .checkflow-progress { padding: 18px 18px 0; }
+	.checkflow .checkflow-commerce, .checkflow .checkflow-thankyou, .checkflow .checkflow-actions { padding: 18px 18px 26px; }
+	.checkflow .checkflow__secure { padding: 0 18px 22px; }
+	.cf-{slug}--thanks { padding: 40px 22px; }
 }
 CSS;
 	}
@@ -1044,15 +1059,16 @@ CSS;
 	/**
 	 * Page builders one template can work with.
 	 *
-	 * Checkflow renders template steps itself, so a template without its own
-	 * builder list works with every supported builder.
+	 * Template bodies are core block markup rendered by Checkflow, so the block
+	 * editor is the default and only builder that can edit them. A catalogue
+	 * pack can declare another builder list in its metadata.
 	 *
 	 * @param array $template Template definition.
 	 * @return string[]
 	 */
 	public static function template_builders( $template ) {
 		$builders = is_array( $template ) && isset( $template['builders'] ) ? self::normalize_builders( $template['builders'] ) : array();
-		return $builders ? $builders : array_keys( self::builders() );
+		return $builders ? $builders : array( 'block-editor' );
 	}
 
 	/**
@@ -1506,6 +1522,126 @@ CSS;
 		}
 
 		return true;
+	}
+
+	/**
+	 * Build an unsaved funnel from a template for the preview page.
+	 *
+	 * The models live in memory only, so previewing never creates a funnel,
+	 * a step or an option.
+	 *
+	 * @param string $id Template id.
+	 * @return Checkflow_Funnel|null
+	 */
+	public static function preview_funnel( $id ) {
+		$templates = self::templates();
+		$id        = sanitize_key( (string) $id );
+		if ( '' === $id || ! isset( $templates[ $id ] ) || ! is_array( $templates[ $id ] ) ) {
+			return null;
+		}
+		$template = $templates[ $id ];
+		if ( empty( $template['steps'] ) || ! is_array( $template['steps'] ) ) {
+			return null;
+		}
+		$funnel           = new Checkflow_Funnel();
+		$funnel->id       = 0;
+		$funnel->slug     = isset( $template['funnel']['slug'] ) ? sanitize_title( $template['funnel']['slug'] ) : $id;
+		$funnel->name     = isset( $template['funnel']['name'] ) ? sanitize_text_field( $template['funnel']['name'] ) : ( isset( $template['label'] ) ? sanitize_text_field( $template['label'] ) : $id );
+		$funnel->status   = 'draft';
+		$funnel->settings = isset( $template['funnel']['settings'] ) && is_array( $template['funnel']['settings'] ) ? self::sanitize_settings( $template['funnel']['settings'] ) : array();
+		$position         = 0;
+		foreach ( $template['steps'] as $row ) {
+			if ( ! is_array( $row ) ) {
+				continue;
+			}
+			$key = isset( $row['key'] ) ? sanitize_key( $row['key'] ) : '';
+			if ( '' === $key || isset( $funnel->steps[ $key ] ) ) {
+				continue;
+			}
+			$type             = isset( $row['type'] ) ? sanitize_key( $row['type'] ) : 'custom';
+			$step             = new Checkflow_Step();
+			$step->id         = 0;
+			$step->funnel_id  = 0;
+			$step->key        = $key;
+			$step->type       = Checkflow_Step_Types::exists( $type ) ? $type : 'custom';
+			$step->title      = isset( $row['title'] ) ? sanitize_text_field( $row['title'] ) : '';
+			$step->page_id    = 0;
+			$step->position   = $position++;
+			$step->settings   = self::sanitize_settings( isset( $row['settings'] ) && is_array( $row['settings'] ) ? $row['settings'] : array() );
+			$step->funnel     = $funnel;
+			$funnel->steps[ $key ] = $step;
+		}
+		return $funnel->steps ? $funnel : null;
+	}
+
+	/**
+	 * Full-width page layouts a funnel or a template can use.
+	 *
+	 * @return array<string,string> Layout key and label.
+	 */
+	public static function page_layouts() {
+		return array(
+			'full'                  => __( 'Full width', 'checkflow' ),
+			'full-no-header'        => __( 'Full width without header', 'checkflow' ),
+			'full-no-header-footer' => __( 'Full width without header and footer', 'checkflow' ),
+		);
+	}
+
+	/**
+	 * Normalize a page layout key.
+	 *
+	 * @param string $layout  Layout key.
+	 * @param string $default Value when the key is empty or unknown.
+	 * @return string
+	 */
+	public static function page_layout( $layout, $default = 'full' ) {
+		$layout  = sanitize_key( (string) $layout );
+		$layouts = self::page_layouts();
+		if ( isset( $layouts[ $layout ] ) ) {
+			return $layout;
+		}
+		return isset( $layouts[ $default ] ) ? $default : '';
+	}
+
+	/**
+	 * Whether a page layout shows the page header and footer.
+	 *
+	 * @param string $layout Layout key.
+	 * @return array{show_header:bool,show_footer:bool}
+	 */
+	public static function page_layout_flags( $layout ) {
+		$layout = self::page_layout( $layout );
+		return array(
+			'show_header' => ! in_array( $layout, array( 'full-no-header', 'full-no-header-footer' ), true ),
+			'show_footer' => ! in_array( $layout, array( 'full-no-header-footer' ), true ),
+		);
+	}
+
+	/**
+	 * Front-end preview URL for a template.
+	 *
+	 * @param string $id       Template id.
+	 * @param string $step_key Optional step key.
+	 * @param string $layout   Optional page layout key.
+	 * @return string
+	 */
+	public static function preview_url( $id, $step_key = '', $layout = '' ) {
+		$id = sanitize_key( (string) $id );
+		if ( '' === $id ) {
+			return '';
+		}
+		$args = array(
+			'checkflow_template_preview' => $id,
+			'cf_tpl_nonce'               => wp_create_nonce( 'checkflow_template_preview_' . $id ),
+		);
+		if ( '' !== $step_key ) {
+			$args['template_step'] = sanitize_key( (string) $step_key );
+		}
+		$layout = sanitize_key( (string) $layout );
+		if ( '' !== $layout && isset( self::page_layouts()[ $layout ] ) ) {
+			$args['template_layout'] = $layout;
+		}
+		return add_query_arg( $args, home_url( '/' ) );
 	}
 
 	/**

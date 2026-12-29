@@ -21,6 +21,7 @@ class Checkflow_Router {
 		add_action( 'init', array( __CLASS__, 'rewrites' ) );
 		add_action( 'init', array( __CLASS__, 'maybe_flush_rewrites' ), 99 );
 		add_filter( 'query_vars', array( __CLASS__, 'query_vars' ) );
+		add_action( 'template_redirect', array( __CLASS__, 'maybe_render_template_preview' ), 0 );
 		add_action( 'template_redirect', array( __CLASS__, 'maybe_redirect_funnel_steps' ), 1 );
 		add_action( 'template_redirect', array( __CLASS__, 'maybe_redirect_variant_page' ), 3 );
 		add_action( 'template_redirect', array( __CLASS__, 'maybe_render' ), 20 );
@@ -151,6 +152,114 @@ class Checkflow_Router {
 		$args['cf_step']   = $step->key;
 
 		wp_safe_redirect( add_query_arg( $args, $target ), 302 );
+		exit;
+	}
+
+	/**
+	 * Whether a template preview link is signed for a manager.
+	 *
+	 * @param string $id    Template id.
+	 * @param string $nonce Preview nonce.
+	 * @return bool
+	 */
+	public static function template_preview_allowed( $id, $nonce ) {
+		$id    = sanitize_key( (string) $id );
+		$nonce = sanitize_text_field( (string) $nonce );
+		return '' !== $id && current_user_can( 'manage_woocommerce' ) && (bool) wp_verify_nonce( $nonce, 'checkflow_template_preview_' . $id );
+	}
+
+	/**
+	 * Render a template preview for a signed-in manager.
+	 *
+	 * The preview uses in-memory funnel and step models, so it never creates
+	 * a funnel or writes to the database. Only GET and HEAD render the page;
+	 * any other method is refused before a form or funnel handler can run.
+	 *
+	 * @return void
+	 */
+	public static function maybe_render_template_preview() {
+		if ( self::is_bypassed_request() ) {
+			return;
+		}
+		if ( ! isset( $_GET['checkflow_template_preview'] ) || ! is_scalar( $_GET['checkflow_template_preview'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			return;
+		}
+		$id    = sanitize_key( wp_unslash( $_GET['checkflow_template_preview'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$nonce = isset( $_GET['cf_tpl_nonce'] ) && is_scalar( $_GET['cf_tpl_nonce'] ) ? sanitize_text_field( wp_unslash( $_GET['cf_tpl_nonce'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( ! self::template_preview_allowed( $id, $nonce ) ) {
+			return;
+		}
+		$method = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : 'GET';
+		if ( ! in_array( $method, array( 'GET', 'HEAD' ), true ) ) {
+			if ( ! headers_sent() ) {
+				header( 'Allow: GET, HEAD', true );
+			}
+			wp_die(
+				esc_html__( 'Template preview forms do not submit. Open the preview from the Templates screen to try it again.', 'checkflow' ),
+				'',
+				array( 'response' => 405 )
+			);
+		}
+		$funnel = Checkflow_Portability::preview_funnel( $id );
+		if ( ! $funnel ) {
+			status_header( 404 );
+			wp_die( esc_html__( 'Unknown template.', 'checkflow' ) );
+		}
+		$step_key = isset( $_GET['template_step'] ) && is_scalar( $_GET['template_step'] ) ? sanitize_key( wp_unslash( $_GET['template_step'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$step     = $step_key ? $funnel->step( $step_key ) : null;
+		if ( ! $step ) {
+			$step = $funnel->entry_step();
+		}
+		if ( ! $step ) {
+			status_header( 404 );
+			wp_die( esc_html__( 'That template has no steps.', 'checkflow' ) );
+		}
+		if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+			define( 'DONOTCACHEPAGE', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Core caching convention constant.
+		}
+		nocache_headers();
+		if ( ! headers_sent() ) {
+			header( 'X-Robots-Tag: noindex, nofollow, noarchive', true );
+		}
+		$requested_layout = isset( $_GET['template_layout'] ) && is_scalar( $_GET['template_layout'] ) ? sanitize_key( wp_unslash( $_GET['template_layout'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$layout           = Checkflow_Portability::page_layout( '' !== $requested_layout ? $requested_layout : $funnel->setting( 'page_layout', 'full' ) );
+		$preview_action   = Checkflow_Portability::preview_url( $id, $step->key, $layout );
+		Checkflow_Resolver::set_preview( $funnel, $step, $preview_action );
+		$links            = array();
+		foreach ( $funnel->steps as $item ) {
+			$links[] = array(
+				'label'   => '' !== $item->title ? $item->title : $item->key,
+				'url'     => Checkflow_Portability::preview_url( $id, $item->key, $layout ),
+				'current' => $item->key === $step->key,
+			);
+		}
+		$layout_links = array();
+		foreach ( Checkflow_Portability::page_layouts() as $layout_key => $layout_label ) {
+			$layout_links[] = array(
+				'label'   => $layout_label,
+				'url'     => Checkflow_Portability::preview_url( $id, $step->key, $layout_key ),
+				'current' => $layout_key === $layout,
+			);
+		}
+		add_action(
+			'wp_enqueue_scripts',
+			function () {
+				wp_add_inline_script( 'checkflow', "document.addEventListener('submit',function(event){if(event.target.closest('.checkflow')){event.preventDefault();}});" );
+			},
+			110
+		);
+		$args = array(
+			'html'             => Checkflow_Steps::render( $funnel, $step ),
+			'funnel'           => $funnel,
+			'step'             => $step,
+			'template_preview' => array(
+				'label'        => $funnel->name,
+				'links'        => $links,
+				'layout'       => $layout,
+				'layout_links' => $layout_links,
+			),
+		);
+		include CHECKFLOW_DIR . 'templates/standalone.php';
 		exit;
 	}
 

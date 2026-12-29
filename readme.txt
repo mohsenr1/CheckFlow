@@ -3,7 +3,7 @@ Contributors: virtualwave
 Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.2
-Stable tag: 0.10.176
+Stable tag: 0.10.184
 Requires PHP: 7.4
 License: GPLv2 or later
 
@@ -32,7 +32,7 @@ Checkflow turns the WooCommerce cart → checkout → thank-you flow into an edi
 * **Branch email destinations** — a branch can email the lead to your CRM or inbox as well as post a webhook, with `{{step}}`, `{{funnel}}` and `{{data.key}}` tokens in the subject and body; the same tokens feed both.
 * **Rule tester** — “Test show rules” and “Test skip rules” in a step’s Conditions evaluate the rules you are editing against the current request, before the funnel is saved.
 * **Scheduled variants** — give an A/B variant a start and end date so a test can run for a fixed window.
-* **Funnel export and import** — move a journey between staging and live as one JSON file, or start from the template library: three checkout starters plus lead-capture, webinar and waitlist starters, with a filter template packs use to add their own, or a template-pack URL that is fetched, validated and cached. Checkflow → Templates lets you search and filter those starters, add-on templates and catalogue packs by category and source.
+* **Funnel export and import** — move a journey between staging and live as one JSON file, or start from the template library: five block-designed starters for checkout, lead capture, booking and waitlist journeys, each with a human photo and a full-width page layout. A filter lets template packs add their own, or a template-pack URL is fetched, validated and cached. Checkflow → Templates lets you search and filter those starters, add-on templates and catalogue packs by category and source.
 * **Traffic-source attribution** — the first visit's `utm_source`/`utm_medium` or external referrer is remembered for 30 days, recorded on every event, reported as revenue per source, and available to rules as `visitor.source`.
 * **Calendar-aware date fields** — form date fields and custom checkout date fields can use the Gregorian, Persian (Solar Hijri), Hijri or Chinese lunar calendar, with the browser picker or the built-in Checkflow picker in classic, compact or dark style. Each date field also has localization options: picker language, digits (including Chinese numerals), first day of the week and date display format. The saved value is always the standard `YYYY-MM-DD` date; other calendars convert it only for display and picking, including the order edit screen, customer order details, emails and invoices.
 
@@ -73,6 +73,30 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.184 =
+* Fix: built-in templates now rely on the default block editor builder list instead of repeating the same builder metadata. Harness also covers the confirmed old-row delete path and the missing-funnel guard.
+
+= 0.10.183 =
+* Fix: template preview progress matches the current step by key, so unsaved preview steps no longer all count as complete. Progress links in a template preview point to signed preview URLs, not to real funnel steps.
+
+= 0.10.182 =
+* Fix: template preview forms are inert on the server. A preview form posts only to its signed preview URL, never to a real funnel, and the preview handler refuses any non-GET request before a form or funnel handler can run.
+
+= 0.10.181 =
+* New: the template library is rebuilt from scratch with five block-designed templates. Each one has a human photo, a working form or checkout, a designed confirmation and one of the full-width page layouts. Funnels also get a Page layout setting in Funnel settings.
+
+= 0.10.180 =
+* New: template previews have three full-width page layouts: Full width, Full width without header, and Full width without header and footer. The preview bar switches layout, and the step links keep it.
+
+= 0.10.179 =
+* New: each template card has a Preview button. It opens the template landing page and its other steps on the front end without creating a funnel. Forms are disabled in the preview.
+
+= 0.10.178 =
+* Fix: template cards now show only the Block editor badge. Templates store core block markup inside Checkflow steps and render through Checkflow, so Elementor, Divi, Bricks and Beaver Builder can show the page but cannot edit its blocks.
+
+= 0.10.177 =
+* Fix: deleting old rows in Statistics now shows how many events match first and requires typing DELETE to confirm. Delete can target the current funnel only, which is the default, or all funnels.
 
 = 0.10.176 =
 * Fix: old-row deletion counts show the full number, invalid old-row actions explain that both an action and a date are needed, and the old-row date check is shared. Template badge markup is simpler.

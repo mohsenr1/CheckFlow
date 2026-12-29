@@ -1194,6 +1194,46 @@
 	color: inherit;
 	text-underline-offset: 2px;
 }
+.checkflow-previewbar__links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.checkflow-previewbar__links a,
+.checkflow-previewbar__layouts a {
+	color: inherit;
+	text-underline-offset: 2px;
+}
+.checkflow-previewbar__layouts {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+/* Template preview page layouts: the page spans the full width. */
+.checkflow-template-layout--full .checkflow,
+.checkflow-template-layout--full-no-header .checkflow,
+.checkflow-template-layout--full-no-header-footer .checkflow {
+	max-width: none;
+}
+.checkflow-template-layout--full .checkflow__inner,
+.checkflow-template-layout--full-no-header .checkflow__inner,
+.checkflow-template-layout--full-no-header-footer .checkflow__inner {
+	margin-inline: auto;
+}
+.checkflow-footer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	max-width: 1120px;
+	margin: 0 auto;
+	padding: 4px 24px 40px;
+	color: #475467;
+	font-size: 13px;
+}
 .checkflow-previewnote {
 	margin-block: 16px 0;
 	margin-inline: 16px;
