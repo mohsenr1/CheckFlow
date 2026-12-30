@@ -169,7 +169,7 @@ if ( $funnels ) {
 
 $template_id = Checkflow_Portability::create_from_template( 'creator-course-checkout' );
 $template    = is_int( $template_id ) ? Checkflow_Repository::get( $template_id ) : null;
-cf_test_assert( 'starter template creates a funnel with its steps', $template && count( $template->steps ) === 3, 'steps=' . ( $template ? count( $template->steps ) : 0 ) );
+cf_test_assert( 'starter template creates a funnel with its steps', $template && count( $template->steps ) === 5, 'steps=' . ( $template ? count( $template->steps ) : 0 ) );
 cf_test_assert( 'a checkout step keeps the secure-checkout footer', $template && Checkflow_Steps::shows_secure_footer( $template, $template->steps['checkout'] ) );
 if ( $template ) {
 	Checkflow_Repository::delete( $template_id );
@@ -3997,17 +3997,29 @@ if ( $cf_render_bad_page && ! is_wp_error( $cf_render_bad_page ) && $cf_render_c
 	$cf_health_pages->setAccessible( true );
 	$cf_pages_result = $cf_health_pages->invoke( null );
 	$cf_pages_detail = isset( $cf_pages_result['detail'] ) ? (string) $cf_pages_result['detail'] : '';
+	$cf_pages_affected = isset( $cf_pages_result['affected'] ) && is_array( $cf_pages_result['affected'] ) ? $cf_pages_result['affected'] : array();
+	$cf_pages_missing = '';
+	$cf_pages_checkout_listed = false;
+	foreach ( $cf_pages_affected as $cf_pages_row ) {
+		$cf_pages_name = isset( $cf_pages_row['name'] ) ? (string) $cf_pages_row['name'] : '';
+		$cf_pages_text = isset( $cf_pages_row['detail'] ) ? (string) $cf_pages_row['detail'] : '';
+		if ( false !== strpos( $cf_pages_text, 'Harness missing step shortcode' ) ) {
+			$cf_pages_missing = $cf_pages_text;
+		}
+		if ( false !== strpos( $cf_pages_text, 'Harness checkout form page' ) || false !== strpos( $cf_pages_text, 'Harness checkout block page' ) ) {
+			$cf_pages_checkout_listed = true;
+		}
+	}
 	cf_test_assert(
 		'Health warns about a page that lacks [checkflow_step]',
 		'fail' === $cf_pages_result['status']
-		&& false !== strpos( $cf_pages_detail, 'Harness missing step shortcode' )
-		&& false !== strpos( $cf_pages_detail, '[checkflow_step]' ),
+			&& '' !== $cf_pages_missing
+			&& false !== strpos( $cf_pages_missing, '[checkflow_step]' ),
 		$cf_pages_detail
 	);
 	cf_test_assert(
 		'Health accepts the checkout form on a checkout step page',
-		false === strpos( $cf_pages_detail, 'Harness checkout form page' )
-		&& false === strpos( $cf_pages_detail, 'Harness checkout block page' ),
+		! $cf_pages_checkout_listed,
 		$cf_pages_detail
 	);
 	// The editor asks for fresh page states when its tab regains focus.
@@ -10898,7 +10910,7 @@ Checkflow_Repository::delete( $cf_des_lead_id );
 Checkflow_Repository::flush_cache();
 
 $cf_des_more = array(
-	'creator-course-checkout'    => array( 'cf-creator__title', '.cf-creator--hero', 3 ),
+	'creator-course-checkout'    => array( 'cf-creator__title', '.cf-creator--hero', 5 ),
 	'wellness-coaching-booking'  => array( 'cf-wellness__title', '.cf-wellness--hero', 2 ),
 	'fitness-challenge-waitlist' => array( 'cf-fitness__title', '.cf-fitness--hero', 2 ),
 	'team-workshop-landing'      => array( 'cf-workshop__title', '.cf-workshop--hero', 2 ),
@@ -11265,9 +11277,64 @@ cf_test_assert(
 		&& false !== strpos( $cf_prev_bar_checkout, 'template_step=cart' )
 		&& false !== strpos( $cf_prev_bar_checkout, 'checkflow_template_preview=creator-course-checkout' )
 		&& false !== strpos( $cf_prev_bar_checkout, 'cf_tpl_nonce=' )
-		&& false !== strpos( $cf_prev_bar_checkout, 'width:50%' )
+		&& false !== strpos( $cf_prev_bar_checkout, 'width:25%' )
 		&& false === strpos( $cf_prev_bar_checkout, '/checkflow/creator-course-checkout' ),
 	$cf_prev_bar_checkout
+);
+
+$cf_prev_render_step = function ( $funnel, $step, $url ) {
+	$vars = array();
+	foreach ( array( 'resolved', 'funnel', 'step', 'resolving', 'native_checkout', 'native_cart', 'template_preview', 'template_preview_url' ) as $prop ) {
+		$ref = new ReflectionProperty( 'Checkflow_Resolver', $prop );
+		$ref->setAccessible( true );
+		$vars[ $prop ] = $ref->getValue();
+	}
+	try {
+		Checkflow_Resolver::set_preview( $funnel, $step, $url );
+		return Checkflow_Steps::render( $funnel, $step );
+	} finally {
+		foreach ( $vars as $prop => $value ) {
+			$ref = new ReflectionProperty( 'Checkflow_Resolver', $prop );
+			$ref->setAccessible( true );
+			$ref->setValue( null, $value );
+		}
+	}
+};
+$cf_prev_cart_html     = '';
+$cf_prev_checkout_html = '';
+$cf_prev_thanks_html   = '';
+$cf_prev_upsell_html   = '';
+if ( $cf_prev_creator && $cf_prev_cart && $cf_prev_checkout ) {
+	$cf_prev_cart_html     = $cf_prev_render_step( $cf_prev_creator, $cf_prev_cart, Checkflow_Portability::preview_url( 'creator-course-checkout', 'cart', 'full' ) );
+	$cf_prev_checkout_html = $cf_prev_render_step( $cf_prev_creator, $cf_prev_checkout, Checkflow_Portability::preview_url( 'creator-course-checkout', 'checkout', 'full' ) );
+	$cf_prev_thanks         = $cf_prev_creator->step( 'thankyou' );
+	$cf_prev_upsell         = $cf_prev_creator->step( 'upsell' );
+	if ( $cf_prev_thanks ) {
+		$cf_prev_thanks_html = $cf_prev_render_step( $cf_prev_creator, $cf_prev_thanks, Checkflow_Portability::preview_url( 'creator-course-checkout', 'thankyou', 'full' ) );
+	}
+	if ( $cf_prev_upsell ) {
+		$cf_prev_upsell_html = $cf_prev_render_step( $cf_prev_creator, $cf_prev_upsell, Checkflow_Portability::preview_url( 'creator-course-checkout', 'upsell', 'full' ) );
+	}
+}
+cf_test_assert(
+	'template preview cart and checkout show dummy cart items and an order bump',
+	false !== strpos( $cf_prev_cart_html, 'Sample product' )
+		&& false !== strpos( $cf_prev_cart_html, 'Sample add-on' )
+		&& false !== strpos( $cf_prev_cart_html, 'template_step=checkout' )
+		&& false !== strpos( $cf_prev_checkout_html, 'checkflow-bump' )
+		&& false !== strpos( $cf_prev_checkout_html, 'Course workbook bundle' )
+		&& false !== strpos( $cf_prev_checkout_html, 'data-checkflow-bump-total="19"' )
+		&& false !== strpos( $cf_prev_checkout_html, 'template_step=thankyou' ),
+	substr( $cf_prev_checkout_html, 0, 500 )
+);
+cf_test_assert(
+	'template preview thank-you and upsell steps show a sample order and dummy offer',
+	false !== strpos( $cf_prev_thanks_html, 'Sample order #PREVIEW-1001' )
+		&& false !== strpos( $cf_prev_thanks_html, 'Dummy data' )
+		&& false !== strpos( $cf_prev_thanks_html, 'template_step=upsell' )
+		&& false !== strpos( $cf_prev_upsell_html, 'One private coaching call' )
+		&& false !== strpos( $cf_prev_upsell_html, 'template_step=downsell' ),
+	substr( $cf_prev_upsell_html, 0, 500 )
 );
 
 $cf_prev_die_filter = function () {

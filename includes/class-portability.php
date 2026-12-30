@@ -401,7 +401,7 @@ class Checkflow_Portability {
 
 		$creator_cart = self::hero_body(
 			'creator',
-			__( 'STEP 1 OF 3', 'checkflow' ),
+			__( 'STEP 1 OF 5', 'checkflow' ),
 			__( 'Your creator course bundle', 'checkflow' ),
 			__( 'You are one step from lifetime access to the lessons, workbook and live coaching calls.', 'checkflow' ),
 			array(
@@ -569,6 +569,16 @@ class Checkflow_Portability {
 							'next_step'  => 'thankyou',
 							'body'       => $creator_checkout,
 							'custom_css' => $creator_css,
+							'bumps'      => array(
+								array(
+									'id'          => 'course-workbook',
+									'product_id'  => 0,
+									'title'       => __( 'Course workbook bundle', 'checkflow' ),
+									'description' => __( 'Printable worksheets and lesson checklists.', 'checkflow' ),
+									'price'       => '19',
+									'quantity'    => 1,
+								),
+							),
 						),
 					),
 					array(
@@ -576,8 +586,48 @@ class Checkflow_Portability {
 						'type'     => 'thankyou',
 						'title'    => __( 'Thank you', 'checkflow' ),
 						'settings' => array(
+							'next_step'  => 'upsell',
 							'body'       => $creator_thanks,
 							'custom_css' => $creator_css,
+						),
+					),
+					array(
+						'key'      => 'upsell',
+						'type'     => 'offer',
+						'title'    => __( 'Coaching call', 'checkflow' ),
+						'settings' => array(
+							'custom_css' => $creator_css,
+							'offers'     => array(
+								array(
+									'id'           => 'coaching-call',
+									'product_id'   => 0,
+									'title'        => __( 'One private coaching call', 'checkflow' ),
+									'description'  => __( 'A 60-minute call to plan your launch and course schedule.', 'checkflow' ),
+									'price'        => '69',
+									'accept_step'  => 'downsell',
+									'decline_step' => Checkflow_Funnel::END_ROUTE,
+								),
+							),
+						),
+					),
+					array(
+						'key'      => 'downsell',
+						'type'     => 'offer',
+						'title'    => __( 'Workbook offer', 'checkflow' ),
+						'settings' => array(
+							'next_step'  => Checkflow_Funnel::END_ROUTE,
+							'custom_css' => $creator_css,
+							'offers'     => array(
+								array(
+									'id'           => 'workbook-downsell',
+									'product_id'   => 0,
+									'title'        => __( 'Course workbook only', 'checkflow' ),
+									'description'  => __( 'The workbook and lesson checklists at a lower price.', 'checkflow' ),
+									'price'        => '19',
+									'accept_step'  => Checkflow_Funnel::END_ROUTE,
+									'decline_step' => Checkflow_Funnel::END_ROUTE,
+								),
+							),
 						),
 					),
 				),

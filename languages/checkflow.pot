@@ -2,7 +2,7 @@
 # This file is distributed under the GPL-2.0-or-later license.
 msgid ""
 msgstr ""
-"Project-Id-Version: Checkflow 0.10.186\n"
+"Project-Id-Version: Checkflow 0.10.188\n"
 "Report-Msgid-Bugs-To: https://virtualwave.dev/checkflow\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -68,7 +68,7 @@ msgid "%1$s (%2$s)"
 msgstr ""
 
 #: includes/class-admin.php:4238
-#: tests/harness.php:10501
+#: tests/harness.php:10513
 msgid "%1$s drop-off (%2$s%%)"
 msgstr ""
 
@@ -183,7 +183,7 @@ msgstr ""
 msgid "(not available)"
 msgstr ""
 
-#: includes/class-portability.php:747
+#: includes/class-portability.php:797
 msgid "1–5, 6–20, 21–100"
 msgstr ""
 
@@ -201,6 +201,10 @@ msgstr ""
 
 #: includes/class-portability.php:469
 msgid "A 50-minute video session"
+msgstr ""
+
+#: includes/class-portability.php:605
+msgid "A 60-minute call to plan your launch and course schedule."
 msgstr ""
 
 #: includes/class-conditions.php:615
@@ -448,7 +452,7 @@ msgid "Add the first step to decide where the journey starts."
 msgstr ""
 
 #: includes/class-blocks.php:100
-#: includes/class-bumps.php:144
+#: includes/class-bumps.php:160
 msgid "Add to your order"
 msgstr ""
 
@@ -456,7 +460,7 @@ msgstr ""
 msgid "Add variant"
 msgstr ""
 
-#: includes/class-portability.php:996
+#: includes/class-portability.php:1046
 msgid "Add-on"
 msgstr ""
 
@@ -631,7 +635,7 @@ msgstr ""
 msgid "Bahman"
 msgstr ""
 
-#: includes/class-portability.php:1013
+#: includes/class-portability.php:1063
 msgid "Beaver Builder"
 msgstr ""
 
@@ -715,7 +719,7 @@ msgstr ""
 msgid "Billing: state"
 msgstr ""
 
-#: includes/class-portability.php:1009
+#: includes/class-portability.php:1059
 msgid "Block editor"
 msgstr ""
 
@@ -723,12 +727,12 @@ msgstr ""
 msgid "Book a private session for your team. We walk through real store journeys and leave you with a plan you can run."
 msgstr ""
 
-#: includes/class-portability.php:733
+#: includes/class-portability.php:783
 msgid "Book a workshop"
 msgstr ""
 
 #: includes/class-portability.php:527
-#: includes/class-portability.php:751
+#: includes/class-portability.php:801
 msgid "Book a workshop call"
 msgstr ""
 
@@ -736,7 +740,7 @@ msgstr ""
 msgid "Book a workshop for your team"
 msgstr ""
 
-#: includes/class-portability.php:980
+#: includes/class-portability.php:1030
 msgid "Booking"
 msgstr ""
 
@@ -766,16 +770,16 @@ msgstr ""
 msgid "Branches: %d"
 msgstr ""
 
-#: includes/class-portability.php:586
-#: includes/class-portability.php:591
+#: includes/class-portability.php:636
+#: includes/class-portability.php:641
 msgid "Brand kit landing page"
 msgstr ""
 
-#: includes/class-portability.php:1012
+#: includes/class-portability.php:1062
 msgid "Bricks"
 msgstr ""
 
-#: includes/class-steps.php:142
+#: includes/class-steps.php:150
 msgid "Browse products"
 msgstr ""
 
@@ -792,11 +796,11 @@ msgstr ""
 msgid "Build a brand people remember"
 msgstr ""
 
-#: includes/class-portability.php:677
+#: includes/class-portability.php:727
 msgid "Build a waitlist and ask each participant about their fitness goal."
 msgstr ""
 
-#: includes/class-portability.php:995
+#: includes/class-portability.php:1045
 msgid "Built in"
 msgstr ""
 
@@ -868,7 +872,7 @@ msgstr ""
 msgid "Cart total"
 msgstr ""
 
-#: includes/class-portability.php:997
+#: includes/class-portability.php:1047
 msgid "Catalogue"
 msgstr ""
 
@@ -918,7 +922,7 @@ msgid "Check the store’s mail transport (SMTP) and the recipient address, then
 msgstr ""
 
 #: includes/class-portability.php:456
-#: includes/class-portability.php:612
+#: includes/class-portability.php:662
 msgid "Check your inbox"
 msgstr ""
 
@@ -940,7 +944,7 @@ msgstr ""
 msgid "Checkflow calendar"
 msgstr ""
 
-#: includes/class-offers.php:768
+#: includes/class-offers.php:801
 msgid "Checkflow could not email the customer about offer %2$s on order %1$d (%3$s): %4$s"
 msgstr ""
 
@@ -970,7 +974,7 @@ msgstr ""
 msgid "Checkflow needs WooCommerce to be installed and active."
 msgstr ""
 
-#: includes/class-offers.php:330
+#: includes/class-offers.php:363
 msgid "Checkflow offer \"%s\" was accepted after purchase; a gateway charge was requested."
 msgstr ""
 
@@ -1009,7 +1013,7 @@ msgstr ""
 
 #: includes/class-admin.php:1998
 #: includes/class-portability.php:567
-#: includes/class-portability.php:978
+#: includes/class-portability.php:1028
 #: includes/class-schema.php:381
 #: includes/class-step-types.php:42
 msgid "Checkout"
@@ -1115,7 +1119,11 @@ msgstr ""
 msgid "Close"
 msgstr ""
 
-#: includes/class-portability.php:589
+#: includes/class-portability.php:597
+msgid "Coaching call"
+msgstr ""
+
+#: includes/class-portability.php:639
 msgid "Collect names and email addresses from visitors who want your free brand kit."
 msgstr ""
 
@@ -1186,7 +1194,7 @@ msgstr ""
 msgid "Continue shopping"
 msgstr ""
 
-#: includes/class-steps.php:277
+#: includes/class-steps.php:322
 msgid "Continue to %s"
 msgstr ""
 
@@ -1195,7 +1203,7 @@ msgstr ""
 #: includes/class-admin.php:4940
 #: includes/class-models.php:383
 #: includes/class-portability.php:171
-#: includes/class-portability.php:1669
+#: includes/class-portability.php:1719
 msgid "Control"
 msgstr ""
 
@@ -1233,6 +1241,14 @@ msgstr ""
 
 #: includes/class-portability.php:414
 msgid "Course creator smiling at her desk"
+msgstr ""
+
+#: includes/class-portability.php:576
+msgid "Course workbook bundle"
+msgstr ""
+
+#: includes/class-portability.php:624
+msgid "Course workbook only"
 msgstr ""
 
 #: includes/class-admin.php:4485
@@ -1534,7 +1550,7 @@ msgstr ""
 msgid "Discount %"
 msgstr ""
 
-#: includes/class-portability.php:1011
+#: includes/class-portability.php:1061
 msgid "Divi"
 msgstr ""
 
@@ -1593,6 +1609,22 @@ msgstr ""
 msgid "Drop-off follows each step’s real route, including branches, skipped steps and “End of journey here”. It counts sessions that viewed the step but did not view any next step on that route."
 msgstr ""
 
+#: includes/class-preview-data.php:111
+msgid "Dummy add-on for the template preview."
+msgstr ""
+
+#: includes/class-steps.php:279
+msgid "Dummy data: this is a sample order for the template preview. No payment was taken and no order was created."
+msgstr ""
+
+#: includes/class-preview-data.php:105
+msgid "Dummy item for the template preview."
+msgstr ""
+
+#: templates/standalone.php:53
+msgid "Dummy products, cart items and a sample order are shown. No funnel or order is created and forms are disabled."
+msgstr ""
+
 #: includes/class-admin.php:2995
 msgid "Duplicate"
 msgstr ""
@@ -1618,7 +1650,7 @@ msgstr ""
 msgid "Edit"
 msgstr ""
 
-#: includes/class-portability.php:1010
+#: includes/class-portability.php:1060
 msgid "Elementor"
 msgstr ""
 
@@ -1851,8 +1883,8 @@ msgstr ""
 msgid "First touch, 30-day cookie"
 msgstr ""
 
-#: includes/class-portability.php:674
-#: includes/class-portability.php:679
+#: includes/class-portability.php:724
+#: includes/class-portability.php:729
 msgid "Fitness challenge waitlist"
 msgstr ""
 
@@ -1892,15 +1924,15 @@ msgstr ""
 msgid "Form fields (rendered by [checkflow_form] or on a landing step)"
 msgstr ""
 
-#: includes/class-portability.php:1584
+#: includes/class-portability.php:1634
 msgid "Full width"
 msgstr ""
 
-#: includes/class-portability.php:1585
+#: includes/class-portability.php:1635
 msgid "Full width without header"
 msgstr ""
 
-#: includes/class-portability.php:1586
+#: includes/class-portability.php:1636
 msgid "Full width without header and footer"
 msgstr ""
 
@@ -1984,7 +2016,7 @@ msgid "Get started"
 msgstr ""
 
 #: includes/class-portability.php:446
-#: includes/class-portability.php:599
+#: includes/class-portability.php:649
 msgid "Get the brand kit"
 msgstr ""
 
@@ -2206,7 +2238,7 @@ msgstr ""
 msgid "Item"
 msgstr ""
 
-#: includes/class-portability.php:687
+#: includes/class-portability.php:737
 msgid "Join the challenge waitlist"
 msgstr ""
 
@@ -2298,7 +2330,7 @@ msgstr ""
 msgid "Latin (123)"
 msgstr ""
 
-#: includes/class-portability.php:979
+#: includes/class-portability.php:1029
 msgid "Lead capture"
 msgstr ""
 
@@ -2338,7 +2370,7 @@ msgstr ""
 msgid "Leave this field empty"
 msgstr ""
 
-#: includes/class-portability.php:624
+#: includes/class-portability.php:674
 msgid "Let clients choose a coaching service and request a preferred date."
 msgstr ""
 
@@ -2384,7 +2416,7 @@ msgstr ""
 msgid "Long text"
 msgstr ""
 
-#: includes/class-portability.php:701
+#: includes/class-portability.php:751
 msgid "Lose weight, Build strength, Run my first 5K"
 msgstr ""
 
@@ -2657,10 +2689,6 @@ msgstr ""
 msgid "No full-page cache detected. Funnel steps send nocache_headers(), which is enough here."
 msgstr ""
 
-#: templates/standalone.php:53
-msgid "No funnel is created. Forms are disabled in the preview."
-msgstr ""
-
 #: includes/class-health.php:126
 msgid "No funnel replaces checkout, so the store is running the native WooCommerce checkout. That is correct if you use Checkflow only for offers or landing steps."
 msgstr ""
@@ -2705,7 +2733,7 @@ msgstr ""
 msgid "No templates match these filters."
 msgstr ""
 
-#: includes/class-offers.php:891
+#: includes/class-offers.php:935
 msgid "No thanks"
 msgstr ""
 
@@ -2837,6 +2865,10 @@ msgstr ""
 msgid "On a touch screen: drag a card to move it, and pan the diagram with one finger on the empty background."
 msgstr ""
 
+#: includes/class-portability.php:604
+msgid "One private coaching call"
+msgstr ""
+
 #: includes/class-admin.php:1561
 msgid "Only Live funnels are served to shoppers."
 msgstr ""
@@ -2921,7 +2953,7 @@ msgstr ""
 msgid "Order"
 msgstr ""
 
-#: includes/class-steps.php:232
+#: includes/class-steps.php:243
 msgid "Order #%s"
 msgstr ""
 
@@ -2931,6 +2963,10 @@ msgstr ""
 
 #: includes/class-admin.php:2617
 msgid "Order bumps"
+msgstr ""
+
+#: includes/class-steps.php:283
+msgid "Order details"
 msgstr ""
 
 #: includes/class-admin.php:2387
@@ -2957,7 +2993,7 @@ msgstr ""
 msgid "Ordibehesht"
 msgstr ""
 
-#: includes/class-portability.php:982
+#: includes/class-portability.php:1032
 msgid "Other"
 msgstr ""
 
@@ -3124,7 +3160,7 @@ msgstr ""
 #: includes/class-privacy.php:103
 #: includes/class-privacy.php:127
 #: templates/parts/login.php:57
-#: tests/harness.php:5498
+#: tests/harness.php:5510
 msgid "Phone number"
 msgstr ""
 
@@ -3169,7 +3205,7 @@ msgstr ""
 msgid "Please check the form and try again."
 msgstr ""
 
-#: includes/class-portability.php:653
+#: includes/class-portability.php:703
 msgid "Preferred date"
 msgstr ""
 
@@ -3193,15 +3229,15 @@ msgstr ""
 msgid "Preview a funnel or select a template to create a draft. You decide when to make it live."
 msgstr ""
 
-#: includes/class-router.php:480
+#: includes/class-router.php:534
 msgid "Preview mode is on, so nothing was ordered or paid. <a href=\"%s\">Turn preview off</a> to check out for real."
 msgstr ""
 
-#: includes/class-steps.php:280
+#: includes/class-steps.php:327
 msgid "Preview mode places no order. Continue to the next step of the saved journey instead."
 msgstr ""
 
-#: includes/class-router.php:508
+#: includes/class-router.php:562
 msgid "Preview: no order is placed"
 msgstr ""
 
@@ -3215,6 +3251,10 @@ msgstr ""
 #: includes/class-invoice.php:533
 #: includes/class-invoice.php:534
 msgid "Price"
+msgstr ""
+
+#: includes/class-portability.php:577
+msgid "Printable worksheets and lesson checklists."
 msgstr ""
 
 #: includes/class-admin.php:766
@@ -3232,6 +3272,7 @@ msgstr ""
 
 #: includes/class-admin.php:2911
 #: includes/class-admin.php:2940
+#: includes/class-steps.php:284
 msgid "Product"
 msgstr ""
 
@@ -3259,6 +3300,10 @@ msgstr ""
 #: includes/class-invoice.php:533
 #: includes/class-invoice.php:534
 msgid "Qty"
+msgstr ""
+
+#: includes/class-steps.php:290
+msgid "Quantity: %d"
 msgstr ""
 
 #: includes/class-admin.php:3330
@@ -3440,7 +3485,7 @@ msgstr ""
 msgid "Request"
 msgstr ""
 
-#: includes/class-portability.php:634
+#: includes/class-portability.php:684
 msgid "Request a coaching session"
 msgstr ""
 
@@ -3449,12 +3494,12 @@ msgid "Request body template"
 msgstr ""
 
 #: includes/class-portability.php:473
-#: includes/class-portability.php:659
+#: includes/class-portability.php:709
 msgid "Request my session"
 msgstr ""
 
-#: includes/class-portability.php:665
-#: includes/class-portability.php:757
+#: includes/class-portability.php:715
+#: includes/class-portability.php:807
 msgid "Request received"
 msgstr ""
 
@@ -3612,11 +3657,29 @@ msgid "SSO / API verification"
 msgstr ""
 
 #: includes/class-portability.php:404
-msgid "STEP 1 OF 3"
+msgid "STEP 1 OF 5"
 msgstr ""
 
 #: includes/class-calendar.php:274
 msgid "Safar"
+msgstr ""
+
+#: includes/class-bumps.php:81
+#: includes/class-preview-data.php:110
+msgid "Sample add-on"
+msgstr ""
+
+#: includes/class-offers.php:61
+#: includes/class-offers.php:100
+msgid "Sample offer"
+msgstr ""
+
+#: includes/class-steps.php:282
+msgid "Sample order #PREVIEW-1001"
+msgstr ""
+
+#: includes/class-preview-data.php:104
+msgid "Sample product"
 msgstr ""
 
 #: includes/class-calendar.php:96
@@ -3628,7 +3691,7 @@ msgstr ""
 msgid "Save changes"
 msgstr ""
 
-#: includes/class-portability.php:705
+#: includes/class-portability.php:755
 msgid "Save my spot"
 msgstr ""
 
@@ -3705,7 +3768,7 @@ msgstr ""
 msgid "Send code"
 msgstr ""
 
-#: includes/class-portability.php:606
+#: includes/class-portability.php:656
 msgid "Send my brand kit"
 msgstr ""
 
@@ -3725,7 +3788,7 @@ msgstr ""
 msgid "Sending…"
 msgstr ""
 
-#: includes/class-portability.php:645
+#: includes/class-portability.php:695
 msgid "Session type"
 msgstr ""
 
@@ -3881,7 +3944,7 @@ msgstr ""
 msgid "Show this step only when…"
 msgstr ""
 
-#: includes/class-portability.php:723
+#: includes/class-portability.php:773
 msgid "Show workshop outcomes and collect team sizes before a discovery call."
 msgstr ""
 
@@ -3910,7 +3973,7 @@ msgstr ""
 #: includes/class-auth.php:271
 #: includes/class-auth.php:292
 #: includes/class-auth.php:313
-#: includes/class-steps.php:73
+#: includes/class-steps.php:78
 msgid "Sign in to continue to checkout."
 msgstr ""
 
@@ -4050,7 +4113,7 @@ msgstr ""
 msgid "Start step"
 msgstr ""
 
-#: includes/class-portability.php:648
+#: includes/class-portability.php:698
 msgid "Starter session, Six-week reset, Group workshop"
 msgstr ""
 
@@ -4227,12 +4290,12 @@ msgstr ""
 msgid "Team laughing together around a table"
 msgstr ""
 
-#: includes/class-portability.php:744
+#: includes/class-portability.php:794
 msgid "Team size"
 msgstr ""
 
-#: includes/class-portability.php:720
-#: includes/class-portability.php:725
+#: includes/class-portability.php:770
+#: includes/class-portability.php:775
 msgid "Team workshop landing page"
 msgstr ""
 
@@ -4256,8 +4319,12 @@ msgstr ""
 msgid "Template preview"
 msgstr ""
 
-#: includes/class-router.php:363
+#: includes/class-router.php:417
 msgid "Template preview forms do not submit. Open the preview from the Templates screen to try it again."
+msgstr ""
+
+#: includes/class-steps.php:326
+msgid "Template preview uses dummy data and places no order. Continue to the next preview step instead."
 msgstr ""
 
 #: templates/standalone.php:52
@@ -4300,7 +4367,7 @@ msgid "Text changed"
 msgstr ""
 
 #: includes/class-admin.php:1999
-#: includes/class-portability.php:577
+#: includes/class-portability.php:587
 #: includes/class-schema.php:389
 #: includes/class-step-types.php:43
 msgid "Thank you"
@@ -4310,7 +4377,8 @@ msgstr ""
 msgid "Thank you for shopping at %s"
 msgstr ""
 
-#: includes/class-steps.php:231
+#: includes/class-steps.php:242
+#: includes/class-steps.php:281
 msgid "Thank you. Your order is confirmed."
 msgstr ""
 
@@ -4318,7 +4386,7 @@ msgstr ""
 msgid "Thank you. Your request is in."
 msgstr ""
 
-#: includes/class-portability.php:1403
+#: includes/class-portability.php:1453
 msgid "That URL is not a version 1 Checkflow template pack."
 msgstr ""
 
@@ -4363,8 +4431,8 @@ msgstr ""
 msgid "That template has no steps."
 msgstr ""
 
-#: includes/class-portability.php:1661
-#: includes/class-portability.php:1666
+#: includes/class-portability.php:1711
+#: includes/class-portability.php:1716
 msgid "That template is not complete."
 msgstr ""
 
@@ -4462,7 +4530,7 @@ msgstr ""
 
 #: includes/class-admin.php:909
 #: includes/class-admin.php:4601
-#: includes/class-portability.php:1317
+#: includes/class-portability.php:1367
 msgid "The catalogue could not be loaded."
 msgstr ""
 
@@ -4526,7 +4594,7 @@ msgstr ""
 msgid "The log gateway is active: codes are written to the WooCommerce log and never reach a phone."
 msgstr ""
 
-#: includes/class-offers.php:287
+#: includes/class-offers.php:320
 msgid "The offer product is unavailable."
 msgstr ""
 
@@ -4546,14 +4614,14 @@ msgstr ""
 msgid "The page could not be published."
 msgstr ""
 
-#: includes/class-offers.php:384
-#: includes/class-offers.php:408
+#: includes/class-offers.php:417
+#: includes/class-offers.php:441
 msgid "The payment for this offer could not be completed."
 msgstr ""
 
-#: includes/class-offers.php:280
-#: includes/class-offers.php:293
-#: includes/class-offers.php:373
+#: includes/class-offers.php:313
+#: includes/class-offers.php:326
+#: includes/class-offers.php:406
 msgid "The payment for this offer is still being confirmed."
 msgstr ""
 
@@ -4577,19 +4645,19 @@ msgstr ""
 msgid "The template catalogue could not be loaded: %s"
 msgstr ""
 
-#: includes/class-portability.php:1484
+#: includes/class-portability.php:1534
 msgid "The template catalogue has no valid templates."
 msgstr ""
 
-#: includes/class-portability.php:1389
+#: includes/class-portability.php:1439
 msgid "The template catalogue is not valid JSON."
 msgstr ""
 
-#: includes/class-portability.php:1384
+#: includes/class-portability.php:1434
 msgid "The template catalogue is too large."
 msgstr ""
 
-#: includes/class-portability.php:1376
+#: includes/class-portability.php:1426
 msgid "The template catalogue returned HTTP %d."
 msgstr ""
 
@@ -4599,6 +4667,10 @@ msgstr ""
 
 #: includes/class-admin.php:1553
 msgid "The web address of this funnel."
+msgstr ""
+
+#: includes/class-portability.php:625
+msgid "The workbook and lesson checklists at a lower price."
 msgstr ""
 
 #: includes/class-admin.php:2255
@@ -4690,6 +4762,10 @@ msgstr ""
 msgid "This funnel replaces the cart"
 msgstr ""
 
+#: includes/class-offers.php:109
+msgid "This is a sample offer shown in the template preview."
+msgstr ""
+
 #: templates/standalone.php:85
 msgid "This is the saved journey, so unsaved editor changes are not shown. No order is created and no payment is taken."
 msgstr ""
@@ -4702,15 +4778,15 @@ msgstr ""
 msgid "This link would skip “%s”."
 msgstr ""
 
-#: includes/class-offers.php:142
+#: includes/class-offers.php:175
 msgid "This offer is already being applied. Please reload the page."
 msgstr ""
 
-#: includes/class-offers.php:116
+#: includes/class-offers.php:149
 msgid "This offer is no longer available."
 msgstr ""
 
-#: includes/class-offers.php:282
+#: includes/class-offers.php:315
 msgid "This offer was already applied to the order."
 msgstr ""
 
@@ -4826,6 +4902,7 @@ msgstr ""
 #: includes/class-invoice.php:533
 #: includes/class-invoice.php:534
 #: includes/class-invoice.php:612
+#: includes/class-steps.php:284
 msgid "Total"
 msgstr ""
 
@@ -4896,7 +4973,7 @@ msgstr ""
 msgid "Unknown sign-in method."
 msgstr ""
 
-#: includes/class-portability.php:1657
+#: includes/class-portability.php:1707
 msgid "Unknown starter funnel."
 msgstr ""
 
@@ -5050,19 +5127,19 @@ msgstr ""
 msgid "WELCOME ABOARD"
 msgstr ""
 
-#: includes/class-portability.php:981
+#: includes/class-portability.php:1031
 msgid "Waitlist"
 msgstr ""
 
-#: includes/class-offers.php:855
+#: includes/class-offers.php:888
 msgid "We could not charge for that offer, so it was not added to the order. Nothing extra was charged."
 msgstr ""
 
-#: includes/class-offers.php:857
+#: includes/class-offers.php:890
 msgid "We could not confirm the payment for that offer. It was removed from your order while we check with the payment provider; if the payment completes, we will add it and email your updated order."
 msgstr ""
 
-#: includes/class-steps.php:222
+#: includes/class-steps.php:233
 msgid "We could not find that order. If you just paid, check your email for the receipt."
 msgstr ""
 
@@ -5106,8 +5183,8 @@ msgstr ""
 msgid "Wellness coach smiling outdoors"
 msgstr ""
 
-#: includes/class-portability.php:621
-#: includes/class-portability.php:626
+#: includes/class-portability.php:671
+#: includes/class-portability.php:676
 msgid "Wellness coaching booking"
 msgstr ""
 
@@ -5115,7 +5192,7 @@ msgstr ""
 msgid "What Checkflow can see about this store right now. Start here when a funnel does not behave the way the editor says it should."
 msgstr ""
 
-#: includes/class-portability.php:698
+#: includes/class-portability.php:748
 msgid "What is your goal?"
 msgstr ""
 
@@ -5228,6 +5305,10 @@ msgstr ""
 msgid "Work with a certified wellness coach on sleep, energy and simple habits that fit your real schedule."
 msgstr ""
 
+#: includes/class-portability.php:616
+msgid "Workbook offer"
+msgstr ""
+
 #: includes/class-copy.php:150
 msgid "Write %1$d alternative versions of the copy on this %2$s step of a store checkout."
 msgstr ""
@@ -5254,7 +5335,7 @@ msgstr ""
 msgid "Yes"
 msgstr ""
 
-#: includes/class-offers.php:890
+#: includes/class-offers.php:934
 msgid "Yes, add this"
 msgstr ""
 
@@ -5286,7 +5367,7 @@ msgstr ""
 msgid "You are not signed in."
 msgstr ""
 
-#: includes/class-portability.php:711
+#: includes/class-portability.php:761
 msgid "You are on the list"
 msgstr ""
 
@@ -5315,7 +5396,7 @@ msgstr ""
 msgid "Your cart"
 msgstr ""
 
-#: includes/class-steps.php:142
+#: includes/class-steps.php:150
 msgid "Your cart is empty."
 msgstr ""
 
@@ -5359,7 +5440,7 @@ msgstr ""
 msgid "apply coupon"
 msgstr ""
 
-#: includes/class-portability.php:722
+#: includes/class-portability.php:772
 msgid "b2b"
 msgstr ""
 
@@ -5367,14 +5448,14 @@ msgstr ""
 msgid "between"
 msgstr ""
 
-#: includes/class-portability.php:588
-#: includes/class-portability.php:623
-#: includes/class-portability.php:676
-#: includes/class-portability.php:722
+#: includes/class-portability.php:638
+#: includes/class-portability.php:673
+#: includes/class-portability.php:726
+#: includes/class-portability.php:772
 msgid "block design"
 msgstr ""
 
-#: includes/class-portability.php:623
+#: includes/class-portability.php:673
 msgid "booking"
 msgstr ""
 
@@ -5427,7 +5508,7 @@ msgstr ""
 msgid "creator"
 msgstr ""
 
-#: includes/class-portability.php:588
+#: includes/class-portability.php:638
 msgid "design"
 msgstr ""
 
@@ -5435,7 +5516,7 @@ msgstr ""
 msgid "does not contain"
 msgstr ""
 
-#: includes/class-portability.php:656
+#: includes/class-portability.php:706
 msgid "e.g. 2027-01-15"
 msgstr ""
 
@@ -5456,7 +5537,7 @@ msgstr ""
 msgid "field visibility"
 msgstr ""
 
-#: includes/class-portability.php:676
+#: includes/class-portability.php:726
 msgid "fitness"
 msgstr ""
 
@@ -5492,7 +5573,7 @@ msgstr ""
 msgid "is one of"
 msgstr ""
 
-#: includes/class-portability.php:588
+#: includes/class-portability.php:638
 msgid "lead magnet"
 msgstr ""
 
@@ -5681,11 +5762,11 @@ msgstr ""
 msgid "views"
 msgstr ""
 
-#: includes/class-portability.php:676
+#: includes/class-portability.php:726
 msgid "waitlist"
 msgstr ""
 
-#: includes/class-portability.php:623
+#: includes/class-portability.php:673
 msgid "wellness"
 msgstr ""
 
@@ -5693,7 +5774,7 @@ msgstr ""
 msgid "when"
 msgstr ""
 
-#: includes/class-portability.php:722
+#: includes/class-portability.php:772
 msgid "workshop"
 msgstr ""
 

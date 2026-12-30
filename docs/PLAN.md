@@ -5163,3 +5163,65 @@ malformed JSON in wp-admin. Run the Local harness for ability permissions,
 the WordPress AI Client resolver, template imports and step page reporting.
 The resolver tests use local function calls without contacting a model
 provider. The readme includes the WP-CLI commands.
+
+## 152. Dummy commerce data in template previews (0.10.187)
+
+A template preview used the visitor's real cart, which is often empty. The
+cart and checkout steps showed an empty state, the thank-you step warned that
+no order was found, and offers and bumps without products disappeared.
+
+* `Checkflow_Preview_Data` creates in-memory sample products, cart items and
+totals for a preview render, then restores the live cart. Nothing is written
+to the database or session.
+* Cart and checkout previews show two dummy items and a totals summary. Every
+preview commerce step links to the next preview step, including the cart.
+* Checkout previews show configured order bumps with dummy products. Offer
+steps, including upsell and downsell steps, show configured offers with dummy
+products. Preview offer buttons move between preview steps instead of using
+real accept and decline URLs.
+* The thank-you step in a commerce preview shows a sample order with item
+table and total, a dummy-data note, any configured offers and the next preview
+step link.
+* The preview bar tells managers that dummy products, cart items and a sample
+order are shown and that no funnel or order is created.
+* Template previews dequeue the WooCommerce cart, checkout and cart-fragment
+scripts. Those scripts refreshed the real session and replaced the dummy
+checkout with "session has expired". Preview links inside Checkflow are inert,
+except the cart checkout button, which moves to the next preview step.
+* Preview products return a local illustration instead of the WooCommerce
+placeholder image, and the offer grid caps wide cards so the image is not
+cropped on desktop.
+* Order bumps render a div wrapper instead of invalid table rows inside the
+WooCommerce place-order form row, so the bump keeps its horizontal layout.
+* Mobile progress items use smaller icons and labels so the current step label
+is not clipped.
+* The creator course checkout template now includes a sample order bump and
+upsell and downsell offer steps. Imported drafts keep the structure and the
+manager selects real products.
+
+### Checks
+
+`php -l` every changed PHP file, the POT generator and the Local harness on
+`http://test-84.local`.
+
+## 153. Interactive dummy bump totals in template previews (0.10.188)
+
+A manager ticking the dummy order bump in a template preview checkout could
+not see how the bump changes the order total, because the preview checkout
+scripts are dequeued and no order is processed.
+
+* The template preview bump checkbox now updates the review-order total in the
+  browser. Every ticked bump adds its line total, so more than one bump sums
+  correctly, and unticking restores the sample cart total.
+* Bump checkboxes carry their line total as a data attribute. The preview
+  script uses the store currency format and separators and the sample cart
+  total from `Checkflow_Preview_Data`, so it does not parse currency text.
+  The script runs only when the template preview bar is present.
+* The change stays in the preview browser view: no cart, session, order or
+  database record is written.
+
+### Checks
+
+`php -l` every changed PHP file, the POT generator and the Local harness on
+`http://test-84.local`.
+

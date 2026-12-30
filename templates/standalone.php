@@ -50,7 +50,7 @@ $body_class   = 'checkflow-standalone' . ( '' !== $template_layout ? ' checkflow
 	<div class="checkflow-previewbar checkflow-library-preview">
 		<div class="checkflow-library-preview__top">
 			<strong><?php echo esc_html( sprintf( /* translators: %s template name */ __( 'Template preview: %s', 'checkflow' ), $template_preview['label'] ?? '' ) ); ?></strong>
-			<span><?php esc_html_e( 'No funnel is created. Forms are disabled in the preview.', 'checkflow' ); ?></span>
+			<span><?php esc_html_e( 'Dummy products, cart items and a sample order are shown. No funnel or order is created and forms are disabled.', 'checkflow' ); ?></span>
 			<?php if ( ! empty( $template_preview['library_url'] ) ) : ?>
 				<a href="<?php echo esc_url( $template_preview['library_url'] ); ?>"><?php esc_html_e( 'View in template library', 'checkflow' ); ?></a>
 			<?php endif; ?>

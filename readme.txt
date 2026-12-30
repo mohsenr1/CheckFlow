@@ -3,7 +3,7 @@ Contributors: virtualwave
 Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.2
-Stable tag: 0.10.186
+Stable tag: 0.10.188
 Requires PHP: 7.4
 License: GPLv2 or later
 
@@ -79,6 +79,14 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.188 =
+* Ticking or unticking a dummy order bump in the template preview checkout now updates the preview order total.
+
+= 0.10.187 =
+* Template previews now show dummy products, cart items, an order bump, offers and a sample order so cart, checkout, upsell, downsell and thank-you steps can be reviewed. The preview bar labels all of it as dummy data.
+* Preview checkouts no longer load WooCommerce cart and checkout scripts that refresh the empty session, and preview products use a local illustration. Order bump layout and mobile progress labels are fixed.
+* The creator course checkout template includes a sample order bump plus upsell and downsell steps.
 
 = 0.10.186 =
 * Browse illustrated templates, preview individual steps and name a draft before importing it. Import JSON directly from Funnels or Templates.

@@ -68,37 +68,45 @@ class Checkflow_Steps {
 			$body = checkflow_step_string( $step, $body, 'body', $body_variant );
 		}
 
-		$content = '';
-		if ( Checkflow_Auth::step_blocked( $funnel, $step ) ) {
-			$content = self::auth_screen( $funnel, $step, __( 'Sign in to continue to checkout.', 'checkflow' ) );
-		} elseif ( 'login' === $step->type ) {
-			$content = self::auth_screen( $funnel, $step, $body );
-		} else {
-			if ( '' !== $body ) {
-				$content .= '<div class="checkflow-step__body">' . self::render_content( $body ) . '</div>';
-			}
-			// hide_default only hides WooCommerce components; a landing step's
-			// own form or button is its content, not a default component.
-			$commerce = Checkflow_Step_Types::uses_commerce( $step->type );
-			if ( empty( $settings['hide_default'] ) || ! $commerce ) {
-				$content .= self::default_content( $step, $funnel, $settings, $order );
-			}
+		$cart_backup = null;
+		if ( Checkflow_Resolver::is_template_preview() && in_array( $step->type, array( 'cart', 'checkout', 'thankyou', 'offer' ), true ) ) {
+			$cart_backup = Checkflow_Preview_Data::seed_cart();
 		}
+		try {
+			$content = '';
+			if ( Checkflow_Auth::step_blocked( $funnel, $step ) ) {
+				$content = self::auth_screen( $funnel, $step, __( 'Sign in to continue to checkout.', 'checkflow' ) );
+			} elseif ( 'login' === $step->type ) {
+				$content = self::auth_screen( $funnel, $step, $body );
+			} else {
+				if ( '' !== $body ) {
+					$content .= '<div class="checkflow-step__body">' . self::render_content( $body ) . '</div>';
+				}
+				// hide_default only hides WooCommerce components; a landing step's
+				// own form or button is its content, not a default component.
+				$commerce = Checkflow_Step_Types::uses_commerce( $step->type );
+				if ( empty( $settings['hide_default'] ) || ! $commerce ) {
+					$content .= self::default_content( $step, $funnel, $settings, $order );
+				}
+			}
 
-		$show_progress = (bool) $funnel->setting( 'progress', 1 ) && 'thankyou' !== $step->type && 'login' !== $step->type;
+			$show_progress = (bool) $funnel->setting( 'progress', 1 ) && 'thankyou' !== $step->type && 'login' !== $step->type;
 
-		return self::template(
-			'shell.php',
-			array(
-				'funnel'   => $funnel,
-				'step'     => $step,
-				'variant'  => $variant,
-				'settings' => $settings,
-				'content'  => $content,
-				'order'    => $order,
-				'progress' => $show_progress,
-			)
-		);
+			return self::template(
+				'shell.php',
+				array(
+					'funnel'   => $funnel,
+					'step'     => $step,
+					'variant'  => $variant,
+					'settings' => $settings,
+					'content'  => $content,
+					'order'    => $order,
+					'progress' => $show_progress,
+				)
+			);
+		} finally {
+			Checkflow_Preview_Data::restore_cart( $cart_backup );
+		}
 	}
 
 	/**
@@ -135,7 +143,7 @@ class Checkflow_Steps {
 
 		switch ( $step->type ) {
 			case 'cart':
-				return '<div class="checkflow-commerce checkflow-cart">' . do_shortcode( '[woocommerce_cart]' ) . '</div>';
+				return '<div class="checkflow-commerce checkflow-cart">' . do_shortcode( '[woocommerce_cart]' ) . '</div>' . ( Checkflow_Resolver::is_template_preview() ? self::preview_continue( $step, $funnel ) : '' );
 
 			case 'checkout':
 				if ( ! WC()->cart || WC()->cart->is_empty() ) {
@@ -213,6 +221,9 @@ class Checkflow_Steps {
 		$body     = isset( $settings['body'] ) ? (string) $settings['body'] : '';
 		$next     = preg_match( '/\[\s*checkflow_continue\b/', $body ) ? '' : Checkflow_Forms::button( $step );
 		$continue = '' === $next ? '' : '<div class="checkflow-actions">' . $next . '</div>';
+		if ( ! $order && Checkflow_Resolver::is_template_preview() && $funnel && $funnel->step_of_type( 'checkout' ) ) {
+			return self::preview_thankyou_content( $step, $funnel );
+		}
 		if ( ! $order ) {
 			// A funnel without a checkout step never creates an order, so its
 			// confirmation is a lead receipt rather than a missing order.
@@ -255,6 +266,39 @@ class Checkflow_Steps {
 	}
 
 	/**
+	 * Sample order details for a commerce template preview.
+	 *
+	 * @param Checkflow_Step   $step   Step.
+	 * @param Checkflow_Funnel $funnel Funnel.
+	 * @return string
+	 */
+	protected static function preview_thankyou_content( $step, $funnel ) {
+		$items = Checkflow_Preview_Data::items();
+		$total = 0.0;
+		$html  = '<div class="checkflow-thankyou checkflow-thankyou--preview">';
+		$html .= '<div class="checkflow-previewnote" role="status">' . esc_html__( 'Dummy data: this is a sample order for the template preview. No payment was taken and no order was created.', 'checkflow' ) . '</div>';
+		$html .= '<div class="checkflow-thankyou__badge"><span class="dashicons dashicons-yes-alt" aria-hidden="true"></span></div>';
+		$html .= '<h2 class="checkflow-thankyou__title">' . esc_html__( 'Thank you. Your order is confirmed.', 'checkflow' ) . '</h2>';
+		$html .= '<p class="checkflow-thankyou__meta">' . esc_html__( 'Sample order #PREVIEW-1001', 'checkflow' ) . '</p>';
+		$html .= '<section class="woocommerce-order-details"><h2 class="woocommerce-order-details__title">' . esc_html__( 'Order details', 'checkflow' ) . '</h2>';
+		$html .= '<table class="woocommerce-table woocommerce-table--order-details shop_table order_details"><thead><tr><th class="woocommerce-table__product-name product-name">' . esc_html__( 'Product', 'checkflow' ) . '</th><th class="woocommerce-table__product-table product-total">' . esc_html__( 'Total', 'checkflow' ) . '</th></tr></thead><tbody>';
+		foreach ( $items as $item ) {
+			$line   = (float) $item['price'] * max( 1, (int) $item['quantity'] );
+			$total += $line;
+			$html  .= '<tr class="woocommerce-table__line-item order_item"><td class="woocommerce-table__product-name product-name">' . esc_html( $item['name'] ) . ' <strong class="product-quantity">' . esc_html( sprintf(
+				/* translators: %d item quantity. */
+				__( 'Quantity: %d', 'checkflow' ),
+				max( 1, (int) $item['quantity'] )
+			) ) . '</strong><br><span class="checkflow-preview-dummy">' . esc_html( $item['description'] ) . '</span></td><td class="woocommerce-table__product-total product-total">' . wp_kses_post( checkflow_price( $line ) ) . '</td></tr>';
+		}
+		$html .= '</tbody><tfoot><tr><th scope="row">' . esc_html__( 'Total', 'checkflow' ) . '</th><td>' . wp_kses_post( checkflow_price( $total ) ) . '</td></tr></tfoot></table></section>';
+		$html .= Checkflow_Offers::render( $step, null );
+		$html .= self::preview_continue( $step, $funnel );
+		$html .= '</div>';
+		return $html;
+	}
+
+	/**
 	 * In preview no order can be placed, so the checkout step offers its
 	 * configured next step as a plain link. The journey list and diagram
 	 * promise that route, and the saved-journey walk has to be able to
@@ -265,7 +309,8 @@ class Checkflow_Steps {
 	 * @return string
 	 */
 	protected static function preview_continue( $step, $funnel ) {
-		if ( ! checkflow_is_preview_request() ) {
+		$template_preview = Checkflow_Resolver::is_template_preview();
+		if ( ! checkflow_is_preview_request() && ! $template_preview ) {
 			return '';
 		}
 		$next = $funnel->next_step( $step );
@@ -277,7 +322,11 @@ class Checkflow_Steps {
 			esc_html__( 'Continue to %s', 'checkflow' ),
 			esc_html( checkflow_step_string( $next, $next->title ) )
 		);
-		return '<div class="checkflow-preview-next"><p>' . esc_html__( 'Preview mode places no order. Continue to the next step of the saved journey instead.', 'checkflow' ) . '</p><a class="checkflow-btn" href="' . esc_url( $next->url() ) . '">' . $label . '</a></div>';
+		$message = $template_preview
+			? __( 'Template preview uses dummy data and places no order. Continue to the next preview step instead.', 'checkflow' )
+			: __( 'Preview mode places no order. Continue to the next step of the saved journey instead.', 'checkflow' );
+		$url = $template_preview ? Checkflow_Resolver::template_preview_step_url( $next->key ) : $next->url();
+		return '<div class="checkflow-preview-next"><p>' . esc_html( $message ) . '</p><a class="checkflow-btn" href="' . esc_url( $url ) . '">' . $label . '</a></div>';
 	}
 
 	/**

@@ -54,7 +54,23 @@ class Checkflow_Offers {
 
 		$context = Checkflow_Conditions::context();
 		$active  = array();
+		$preview = Checkflow_Resolver::is_template_preview();
 		foreach ( $offers as $index => $offer ) {
+			$offer['id'] = isset( $offer['id'] ) && $offer['id'] ? sanitize_key( $offer['id'] ) : 'offer-' . ( $index + 1 );
+			if ( $preview ) {
+				$title   = '' !== (string) ( isset( $offer['title'] ) ? $offer['title'] : '' ) ? $offer['title'] : __( 'Sample offer', 'checkflow' );
+				$price   = '' !== (string) ( isset( $offer['price'] ) ? $offer['price'] : '' ) ? (float) $offer['price'] : 29.00;
+				$product = Checkflow_Preview_Data::product( $title, $price );
+				if ( ! $product ) {
+					continue;
+				}
+				$offer['product']     = $product;
+				$offer['title']       = $title;
+				$offer['price']       = $price;
+				$offer['description'] = isset( $offer['description'] ) ? (string) $offer['description'] : '';
+				$active[]             = $offer;
+				continue;
+			}
 			$product_id = isset( $offer['product_id'] ) ? (int) $offer['product_id'] : 0;
 			$product    = $product_id ? wc_get_product( $product_id ) : null;
 			if ( ! $product ) {
@@ -63,7 +79,6 @@ class Checkflow_Offers {
 			if ( ! empty( $offer['rules'] ) && ! Checkflow_Conditions::evaluate( $offer['rules'], $context ) ) {
 				continue;
 			}
-			$offer['id']      = isset( $offer['id'] ) && $offer['id'] ? sanitize_key( $offer['id'] ) : 'offer-' . ( $index + 1 );
 			$offer['product'] = $product;
 			$offer['title']   = '' !== (string) ( isset( $offer['title'] ) ? $offer['title'] : '' ) ? $offer['title'] : $product->get_name();
 			$fixed            = '' !== (string) ( isset( $offer['price'] ) ? $offer['price'] : '' );
@@ -80,6 +95,24 @@ class Checkflow_Offers {
 				$offer['price'] = (float) $product->get_price();
 			}
 			$active[]         = $offer;
+		}
+		if ( $preview && ! $active && 'offer' === $step->type ) {
+			$title   = isset( $settings['offer_title'] ) && '' !== $settings['offer_title'] ? $settings['offer_title'] : __( 'Sample offer', 'checkflow' );
+			$price   = isset( $settings['offer_price'] ) && '' !== $settings['offer_price'] ? (float) $settings['offer_price'] : 29.00;
+			$product = Checkflow_Preview_Data::product( $title, $price );
+			if ( $product ) {
+				$active[] = array(
+					'id'          => 'preview-offer',
+					'product_id'  => 0,
+					'product'     => $product,
+					'title'       => $title,
+					'description' => isset( $settings['offer_description'] ) ? (string) $settings['offer_description'] : __( 'This is a sample offer shown in the template preview.', 'checkflow' ),
+					'price'       => $price,
+					'quantity'    => 1,
+					'accept_step' => isset( $settings['accept_step'] ) ? $settings['accept_step'] : '',
+					'decline_step' => isset( $settings['decline_step'] ) ? $settings['decline_step'] : '',
+				);
+			}
 		}
 		return $active;
 	}
@@ -856,27 +889,38 @@ class Checkflow_Offers {
 		} elseif ( 'charge_unconfirmed' === $notice ) {
 			$html .= '<p class="checkflow-offers__notice" role="status">' . esc_html__( 'We could not confirm the payment for that offer. It was removed from your order while we check with the payment provider; if the payment completes, we will add it and email your updated order.', 'checkflow' ) . '</p>';
 		}
+		$preview = Checkflow_Resolver::is_template_preview();
 		foreach ( $offers as $offer ) {
 			$product = $offer['product'];
-			$args    = array(
-				'cf_offer' => $offer['id'],
-				'cf_do'    => 'accept',
-			);
-			if ( $order ) {
-				$args['cf_order'] = $order->get_id();
-				$args['key']      = $order->get_order_key();
-			}
-			$accept  = wp_nonce_url( add_query_arg( $args, $step->url() ), 'checkflow_offer_' . $offer['id'] );
-			$decline = wp_nonce_url(
-				add_query_arg(
-					array_merge(
-						$args,
-						array( 'cf_do' => 'decline' )
+			if ( $preview ) {
+				$funnel      = $step->funnel;
+				$accept_key  = isset( $offer['accept_step'] ) ? (string) $offer['accept_step'] : '';
+				$decline_key = isset( $offer['decline_step'] ) ? (string) $offer['decline_step'] : '';
+				$accept      = ( '' !== $accept_key && $funnel && $funnel->step( $accept_key ) ) ? Checkflow_Resolver::template_preview_step_url( $accept_key ) : Checkflow_Resolver::template_preview_url();
+				$decline     = ( '' !== $decline_key && $funnel && $funnel->step( $decline_key ) ) ? Checkflow_Resolver::template_preview_step_url( $decline_key ) : Checkflow_Resolver::template_preview_url();
+				$accept      = '' !== $accept ? $accept : '#';
+				$decline     = '' !== $decline ? $decline : '#';
+			} else {
+				$args = array(
+					'cf_offer' => $offer['id'],
+					'cf_do'    => 'accept',
+				);
+				if ( $order ) {
+					$args['cf_order'] = $order->get_id();
+					$args['key']      = $order->get_order_key();
+				}
+				$accept  = wp_nonce_url( add_query_arg( $args, $step->url() ), 'checkflow_offer_' . $offer['id'] );
+				$decline = wp_nonce_url(
+					add_query_arg(
+						array_merge(
+							$args,
+							array( 'cf_do' => 'decline' )
+						),
+						$step->url()
 					),
-					$step->url()
-				),
-				'checkflow_offer_' . $offer['id']
-			);
+					'checkflow_offer_' . $offer['id']
+				);
+			}
 
 			$html .= '<div class="checkflow-offer">';
 			$html .= '<div class="checkflow-offer__media">' . wp_kses_post( $product->get_image( 'medium' ) ) . '</div>';

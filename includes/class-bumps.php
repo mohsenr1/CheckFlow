@@ -73,8 +73,24 @@ class Checkflow_Bumps {
 		$active   = array();
 
 		$in_cart = self::cart_product_ids();
+		$preview = Checkflow_Resolver::is_template_preview();
 
 		foreach ( $bumps as $index => $bump ) {
+			if ( $preview ) {
+				$bump['id'] = isset( $bump['id'] ) && $bump['id'] ? sanitize_key( $bump['id'] ) : 'bump-' . ( $index + 1 );
+				$title      = isset( $bump['title'] ) && '' !== $bump['title'] ? $bump['title'] : __( 'Sample add-on', 'checkflow' );
+				$price      = isset( $bump['price'] ) && '' !== $bump['price'] && null !== $bump['price'] ? (float) $bump['price'] : 19.00;
+				$product    = Checkflow_Preview_Data::product( $title, $price );
+				if ( ! $product ) {
+					continue;
+				}
+				$bump['title']         = $title;
+				$bump['quantity']      = isset( $bump['quantity'] ) ? max( 1, (int) $bump['quantity'] ) : 1;
+				$bump['price']         = $price;
+				$bump['product']       = $product;
+				$active[ $bump['id'] ] = $bump;
+				continue;
+			}
 			$product_id = isset( $bump['product_id'] ) ? (int) $bump['product_id'] : 0;
 			if ( ! $product_id ) {
 				continue;
@@ -140,16 +156,17 @@ class Checkflow_Bumps {
 		}
 		$selected = self::selected_ids();
 
-		echo '<tr class="checkflow-bumps"><td colspan="2">';
+		echo '<div class="checkflow-bumps">';
 		echo '<div class="checkflow-bumps__list"><p class="checkflow-bumps__title"><span class="dashicons dashicons-plus-alt2" aria-hidden="true"></span> ' . esc_html__( 'Add to your order', 'checkflow' ) . '</p>';
 
 		foreach ( $active as $id => $bump ) {
 			$product   = $bump['product'];
 			$checked   = in_array( $id, $selected, true );
 			$checkbox  = sprintf(
-				'<input type="checkbox" name="checkflow_bumps[]" value="%1$s" id="checkflow-bump-%1$s" %2$s data-checkflow-bump="1">',
+				'<input type="checkbox" name="checkflow_bumps[]" value="%1$s" id="checkflow-bump-%1$s" %2$s data-checkflow-bump="1" data-checkflow-bump-total="%3$s">',
 				esc_attr( $id ),
-				checked( $checked, true, false )
+				checked( $checked, true, false ),
+				esc_attr( (string) ( (float) $bump['price'] * (int) $bump['quantity'] ) )
 			);
 			$image = $product->get_image( 'woocommerce_thumbnail' );
 
@@ -168,7 +185,7 @@ class Checkflow_Bumps {
 			echo '</label>';
 		}
 
-		echo '</div></td></tr>';
+		echo '</div></div>';
 	}
 
 	/**

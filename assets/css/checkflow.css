@@ -157,6 +157,7 @@
 }
 
 .checkflow-progress__label {
+	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
@@ -398,6 +399,10 @@
 }
 
 /* Bumps */
+.checkflow-bumps {
+	margin-bottom: 12px;
+}
+
 .checkflow-bumps__list {
 	border: 1px solid var(--cf-line);
 	border-radius: 12px;
@@ -415,17 +420,22 @@
 	font-size: 14px;
 }
 
-.checkflow-bump {
+.checkflow .checkflow-bumps label.checkflow-bump {
 	display: flex;
 	align-items: center;
-	gap: 12px;
+	gap: 10px;
 	padding: 10px 8px;
 	border-radius: 10px;
 	cursor: pointer;
 }
 
-.checkflow-bump:hover {
+.checkflow .checkflow-bumps label.checkflow-bump:hover {
 	background: #fff;
+}
+
+.checkflow-bump__image {
+	display: inline-flex;
+	flex: 0 0 auto;
 }
 
 .checkflow-bump input[type="checkbox"] {
@@ -466,6 +476,7 @@
 .checkflow-offers {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+	justify-items: center;
 	gap: 16px;
 	margin-top: 24px;
 }
@@ -484,6 +495,8 @@
 .checkflow-offer {
 	display: flex;
 	flex-direction: column;
+	width: 100%;
+	max-width: 560px;
 	border: 1px solid var(--cf-line);
 	border-radius: 14px;
 	overflow: hidden;
@@ -770,8 +783,30 @@
 	}
 	.checkflow-progress li > a,
 	.checkflow-progress li > span {
-		padding: 8px;
+		gap: 6px;
+		padding: 6px;
 		font-size: 12px;
+	}
+	.checkflow-progress__icon {
+		width: 22px;
+		height: 22px;
+		flex-basis: 22px;
+	}
+	.checkflow-progress__icon .dashicons {
+		font-size: 14px;
+		width: 14px;
+		height: 14px;
+	}
+	.checkflow .checkflow-bumps label.checkflow-bump {
+		gap: 8px;
+		padding-inline: 4px;
+	}
+	.checkflow-bump__image img {
+		width: 36px;
+		height: 36px;
+	}
+	.checkflow-bump__body {
+		min-width: 0;
 	}
 	/* Icons alone are ambiguous on a phone, so the current label stays
 	   visible; the others stay in the accessibility tree. */
@@ -790,9 +825,11 @@
 		position: static;
 		width: auto;
 		height: auto;
+		min-width: 0;
 		margin: 0;
-		overflow: visible;
+		overflow: hidden;
 		clip: auto;
+		text-overflow: ellipsis;
 	}
 	.checkflow .woocommerce table.cart td.actions .coupon .input-text {
 		flex: 0 0 100%;
@@ -1292,6 +1329,7 @@
 	color: #6b5a00;
 	font-size: 14px;
 	line-height: 1.5;
+	text-align: start;
 }
 .checkflow-preview-next {
 	margin: 20px 0;

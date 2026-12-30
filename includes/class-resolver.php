@@ -239,6 +239,21 @@ class Checkflow_Resolver {
 	}
 
 	/**
+	 * Signed URL of another step in the current template preview.
+	 *
+	 * @param string $step_key Step key.
+	 * @return string
+	 */
+	public static function template_preview_step_url( $step_key ) {
+		if ( '' === (string) self::$template_preview_url ) {
+			return '';
+		}
+		$url = remove_query_arg( 'template_step', (string) self::$template_preview_url );
+		$step_key = sanitize_key( (string) $step_key );
+		return '' !== $step_key ? add_query_arg( 'template_step', $step_key, $url ) : $url;
+	}
+
+	/**
 	 * Force checkout conditionals on funnel checkout steps so gateways and
 	 * WooCommerce scripts behave as on a native checkout page.
 	 *

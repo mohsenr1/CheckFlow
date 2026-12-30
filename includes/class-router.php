@@ -231,7 +231,61 @@ class Checkflow_Router {
 		add_action(
 			'wp_enqueue_scripts',
 			function () {
-				wp_add_inline_script( 'checkflow', "document.addEventListener('submit',function(event){if(event.target.closest('.checkflow')){event.preventDefault();}});" );
+				foreach ( array( 'wc-checkout', 'wc-cart', 'wc-cart-fragments', 'wc-add-to-cart', 'jquery-blockui' ) as $handle ) {
+					wp_dequeue_script( $handle );
+				}
+				$preview_totals = Checkflow_Preview_Data::totals( Checkflow_Preview_Data::cart_contents() );
+				$symbol         = function_exists( 'get_woocommerce_currency_symbol' ) ? html_entity_decode( (string) get_woocommerce_currency_symbol(), ENT_QUOTES, 'UTF-8' ) : '';
+				$format         = function_exists( 'get_woocommerce_price_format' ) ? (string) get_woocommerce_price_format() : '%1$s%2$s';
+				$format         = str_replace( '%1$s', '<span class="woocommerce-Price-currencySymbol">' . esc_html( $symbol ) . '</span>', $format );
+				$preview_script = '(function () {' . "\n\tvar config = " . wp_json_encode(
+					array(
+						'priceFormat'       => $format,
+						'decimals'          => function_exists( 'wc_get_price_decimals' ) ? (int) wc_get_price_decimals() : 2,
+						'decimalSeparator'  => function_exists( 'wc_get_price_decimal_separator' ) ? (string) wc_get_price_decimal_separator() : '.',
+						'thousandSeparator' => function_exists( 'wc_get_price_thousand_separator' ) ? (string) wc_get_price_thousand_separator() : ',',
+						'baseTotal'         => (float) $preview_totals['total'],
+					)
+				) . ';' . <<<'JS'
+	if ( ! document.querySelector( '.checkflow-library-preview' ) ) {
+		return;
+	}
+	var total = document.querySelector( '.checkflow .woocommerce-checkout-review-order-table .order-total .woocommerce-Price-amount' );
+	if ( ! total ) {
+		return;
+	}
+	var format = String( config.priceFormat || '%2$s' );
+	var decimals = Math.max( 0, parseInt( config.decimals, 10 ) || 0 );
+	var decimalSeparator = String( config.decimalSeparator === undefined ? '.' : config.decimalSeparator );
+	var thousandSeparator = String( config.thousandSeparator === undefined ? ',' : config.thousandSeparator );
+
+	function updateTotal() {
+		var added = 0;
+		var inputs = document.querySelectorAll( '.checkflow .checkflow-bump input[data-checkflow-bump]' );
+		Array.prototype.forEach.call( inputs, function ( input ) {
+			if ( input.checked ) {
+				added += parseFloat( input.getAttribute( 'data-checkflow-bump-total' ) ) || 0;
+			}
+		} );
+		var fixed = ( Number( config.baseTotal || 0 ) + added ).toFixed( decimals );
+		var parts = fixed.split( '.' );
+		parts[ 0 ] = parts[ 0 ].replace( /\B(?=(\d{3})+(?!\d))/g, thousandSeparator );
+		var number = decimals > 0 && parts[ 1 ] ? parts[ 0 ] + decimalSeparator + parts[ 1 ] : parts[ 0 ];
+		total.innerHTML = '<bdi>' + format.replace( '%2$s', number ) + '</bdi>';
+	}
+
+	document.addEventListener( 'change', function ( event ) {
+		var input = event.target;
+		if ( input && input.matches && input.matches( '.checkflow .checkflow-bump input[data-checkflow-bump]' ) ) {
+			updateTotal();
+		}
+	} );
+
+	updateTotal();
+})();
+JS;
+				$preview_script .= "\ndocument.addEventListener('submit',function(event){if(event.target.closest('.checkflow')){event.preventDefault();}});document.addEventListener('click',function(event){var link=event.target.closest('.checkflow a');if(!link||link.href.indexOf('checkflow_template_preview=')!==-1){return;}event.preventDefault();if(link.classList.contains('checkout-button')){var next=document.querySelector('.checkflow .checkflow-preview-next a');if(next){window.location.href=next.href;}}});";
+				wp_add_inline_script( 'checkflow', $preview_script );
 			},
 			110
 		);
@@ -502,7 +556,7 @@ class Checkflow_Router {
 	 * @return string
 	 */
 	public static function preview_order_button( $html ) {
-		if ( ! checkflow_is_preview_request() ) {
+		if ( ! checkflow_is_preview_request() && ! Checkflow_Resolver::is_template_preview() ) {
 			return $html;
 		}
 		return '<button type="button" class="button alt checkflow-preview-place" disabled aria-disabled="true">' . esc_html__( 'Preview: no order is placed', 'checkflow' ) . '</button>';
