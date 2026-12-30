@@ -3,7 +3,7 @@ Contributors: virtualwave
 Tags: woocommerce, checkout, funnel, upsell, a-b testing
 Requires at least: 6.2
 Tested up to: 7.2
-Stable tag: 0.10.185
+Stable tag: 0.10.186
 Requires PHP: 7.4
 License: GPLv2 or later
 
@@ -56,6 +56,12 @@ Checkflow turns the WooCommerce cart → checkout → thank-you flow into an edi
 
 == Frequently Asked Questions ==
 
+= Can an agent start a funnel for me? =
+
+An agent with access to WordPress abilities can use `checkflow/list-templates` to find starters and `checkflow/create-draft` to import one by template ID with an optional name. Both require the manage_woocommerce capability. When setting up an agent, enable these tools in its allowed abilities. Review the draft in Checkflow before making it live.
+
+You can also run `wp checkflow templates list --search=booking --user=admin` and `wp checkflow templates create wellness-coaching-booking --name="Spring sessions" --user=admin`. Replace admin with your store manager login. The commands return JSON. Each successful create call produces a new draft.
+
 = Does it work with the Checkout Block? =
 The funnel checkout renders the classic WooCommerce checkout form, which every gateway and extension supports. Conditional shipping/payment rules and bumps also run on the block checkout through the Store API filter surface; bump toggling from block UI requires the block integration (see docs/PLAN.md). Fields you add under Checkout fields are registered with the Checkout block through the Additional Fields API, so they render there under Order information and their conditional rules validate in both checkouts; hiding or requiring WooCommerce's own fields stays with the classic checkout, because the API can only add fields.
 
@@ -73,6 +79,11 @@ Only the ones you configure. Checkflow itself contacts no third party: it sends 
 Checkflow stores an anonymous visitor identifier, funnel and variant assignments, analytics events, and — when the corresponding features are enabled — phone numbers, one-time codes (hashed), captured checkout carts and the submitted values of lead emails the site's mailer rejected. The suggested privacy policy text is registered with WordPress under Settings → Privacy, and personal data can be exported and erased from Tools. Analytics events are deleted after the retention period configured under Checkflow → Settings.
 
 == Changelog ==
+
+= 0.10.186 =
+* Browse illustrated templates, preview individual steps and name a draft before importing it. Import JSON directly from Funnels or Templates.
+* WordPress abilities and WP-CLI commands let store managers find templates and create drafts.
+* Health groups step page problems by funnel, with links to the editor.
 
 = 0.10.185 =
 * Fix: template preview POST requests are refused on plugins_loaded, before WooCommerce form handlers on wp_loaded and wp can act on them.

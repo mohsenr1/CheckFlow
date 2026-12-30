@@ -92,6 +92,11 @@ class Checkflow_Admin {
 			'checkflow-admin',
 			'CheckflowAdmin',
 			array(
+				'importEmpty'   => __( 'Choose a JSON file or paste a Checkflow export.', 'checkflow' ),
+				'importBoth'    => __( 'Choose one source. Clear the pasted JSON or remove the file.', 'checkflow' ),
+				'importLarge'   => __( 'Choose a file smaller than 1 MB.', 'checkflow' ),
+				'importInvalid' => __( 'Check the JSON syntax and try again.', 'checkflow' ),
+				'importShape'   => __( 'Use a funnel export from Checkflow.', 'checkflow' ),
 				'confirmDelete' => __( 'Delete this funnel and all of its steps?', 'checkflow' ),
 				'ajaxUrl'       => admin_url( 'admin-ajax.php' ),
 				'testRuleNonce' => wp_create_nonce( 'checkflow_test_rule' ),
@@ -741,8 +746,9 @@ class Checkflow_Admin {
 				<span class="dashicons dashicons-networking" aria-hidden="true"></span>
 				<?php esc_html_e( 'Funnels', 'checkflow' ); ?>
 				<a href="<?php echo esc_url( checkflow_admin_url( array( 'view' => 'edit' ) ) ); ?>" class="page-title-action"><?php esc_html_e( 'Add funnel', 'checkflow' ); ?></a>
+				<a href="<?php echo esc_url( checkflow_admin_url( array( 'page' => 'checkflow-templates' ) ) ); ?>" class="page-title-action"><?php esc_html_e( 'Browse templates', 'checkflow' ); ?></a>
 			</h1>
-			<p class="description"><?php esc_html_e( 'A funnel is a journey of steps: a landing page and form, or cart → checkout → thank you, with optional offer steps. Assign any page built with any builder to a step, or let Checkflow render it.', 'checkflow' ); ?></p>
+			<?php self::import_panel(); ?>
 
 			<?php if ( empty( $funnels ) ) : ?>
 				<div class="checkflow-empty">
@@ -810,29 +816,33 @@ class Checkflow_Admin {
 				</table>
 				</div>
 			<?php endif; ?>
+		</div>
+		<?php
+	}
 
-			<div class="checkflow-card">
-				<h2><span class="dashicons dashicons-layout" aria-hidden="true"></span> <?php esc_html_e( 'Start from a template', 'checkflow' ); ?></h2>
-				<p class="description"><?php esc_html_e( 'Browse built-in starters and any templates from the configured catalogue. Each template creates a new draft funnel with its steps, copy and settings in place.', 'checkflow' ); ?></p>
-				<p><a class="button button-primary" href="<?php echo esc_url( checkflow_admin_url( array( 'page' => 'checkflow-templates' ) ) ); ?>"><?php esc_html_e( 'Browse templates', 'checkflow' ); ?></a></p>
-			</div>
-
-			<div class="checkflow-card">
-				<h2><span class="dashicons dashicons-download" aria-hidden="true"></span> <?php esc_html_e( 'Import a funnel', 'checkflow' ); ?></h2>
-				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" enctype="multipart/form-data">
-					<?php wp_nonce_field( 'checkflow_import_funnel' ); ?>
-					<input type="hidden" name="action" value="checkflow_import_funnel">
-					<label><?php esc_html_e( 'Export file (.json)', 'checkflow' ); ?>
+	/**
+	 * Import a Checkflow export from either starting screen.
+	 */
+	protected static function import_panel() {
+		?>
+		<details class="checkflow-import">
+			<summary><span class="dashicons dashicons-upload" aria-hidden="true"></span><?php esc_html_e( 'Import a funnel', 'checkflow' ); ?></summary>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" enctype="multipart/form-data">
+				<?php wp_nonce_field( 'checkflow_import_funnel' ); ?>
+				<input type="hidden" name="action" value="checkflow_import_funnel">
+				<div class="checkflow-import__inputs">
+					<label><?php esc_html_e( 'Checkflow export (.json, under 1 MB)', 'checkflow' ); ?>
 						<input type="file" name="checkflow_file" accept="application/json,.json">
 					</label>
-					<label class="checkflow-textarea"><?php esc_html_e( '…or paste the JSON', 'checkflow' ); ?>
-						<textarea name="checkflow_json" rows="4" class="checkflow-mono" placeholder='{"format":1,"funnel":{…},"steps":[…]}'></textarea>
+					<label><?php esc_html_e( 'Or paste the exported JSON', 'checkflow' ); ?>
+						<textarea name="checkflow_json" rows="3" class="checkflow-mono" placeholder='{"format":1,"funnel":{…},"steps":[…]}'></textarea>
 					</label>
-					<p class="checkflow-submit"><button class="button button-primary" type="submit"><?php esc_html_e( 'Import as a new draft funnel', 'checkflow' ); ?></button></p>
-					<p class="description"><?php esc_html_e( 'An import always creates a new funnel and never takes the cart or checkout override, so it cannot disturb the funnels that are live now. Steps keep their keys and settings; a page that does not exist in this store is dropped and that step falls back to Checkflow’s own rendering.', 'checkflow' ); ?></p>
-				</form>
-			</div>
-		</div>
+				</div>
+				<p class="description"><?php esc_html_e( 'Imports create a draft and keep your current cart and checkout settings.', 'checkflow' ); ?></p>
+				<p class="checkflow-import__error" role="alert" hidden></p>
+				<button class="button button-primary" type="submit"><?php esc_html_e( 'Import as draft', 'checkflow' ); ?></button>
+			</form>
+		</details>
 		<?php
 	}
 
@@ -877,6 +887,7 @@ class Checkflow_Admin {
 		$clear_url       = checkflow_admin_url( array( 'page' => 'checkflow-templates' ) );
 		$settings_url    = checkflow_admin_url( array( 'page' => 'checkflow-settings' ) ) . '#checkflow-set-content';
 		$catalogue_url   = trim( (string) checkflow_setting( 'template_catalogue_url', '' ) );
+		$covers          = array( 'creator-course-checkout', 'brand-kit-landing', 'wellness-coaching-booking', 'fitness-challenge-waitlist', 'team-workshop-landing' );
 		$catalogue_state = $catalogue_url ? Checkflow_Portability::catalogue_status() : null;
 		?>
 		<div class="wrap checkflow-admin">
@@ -885,14 +896,10 @@ class Checkflow_Admin {
 				<span class="dashicons dashicons-layout" aria-hidden="true"></span>
 				<?php esc_html_e( 'Templates', 'checkflow' ); ?>
 			</h1>
-			<p class="description"><?php esc_html_e( 'Browse the template library. Each template creates a new draft funnel with its steps, copy and settings in place. Nothing goes live until you publish it.', 'checkflow' ); ?></p>
+			<p class="description"><?php esc_html_e( 'Preview a funnel or select a template to create a draft. You decide when to make it live.', 'checkflow' ); ?></p>
+			<?php self::import_panel(); ?>
 
-			<?php if ( '' === $catalogue_url ) : ?>
-				<p class="description checkflow-template-catalogue-note">
-					<?php esc_html_e( 'Using built-in templates only.', 'checkflow' ); ?>
-					<a href="<?php echo esc_url( $settings_url ); ?>"><?php esc_html_e( 'Add a template catalogue URL in Settings', 'checkflow' ); ?></a>
-				</p>
-			<?php elseif ( $catalogue_state && 'error' === $catalogue_state['state'] ) : ?>
+			<?php if ( $catalogue_state && 'error' === $catalogue_state['state'] ) : ?>
 				<p class="description checkflow-template-catalogue-note checkflow-template-catalogue-note--error">
 					<?php
 					echo esc_html(
@@ -982,43 +989,70 @@ class Checkflow_Admin {
 
 			<?php if ( $filtered ) : ?>
 				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-					<?php wp_nonce_field( 'checkflow_import_funnel' ); ?>
+					<input type="hidden" name="_wpnonce" value="<?php echo esc_attr( wp_create_nonce( 'checkflow_import_funnel' ) ); ?>">
 					<input type="hidden" name="action" value="checkflow_import_funnel">
 					<div class="checkflow-grid checkflow-template-grid">
 						<?php foreach ( $filtered as $template_id => $template ) : ?>
 							<?php
-							$template_source = isset( $template['source'] ) ? (string) $template['source'] : 'bundled';
+							$label      = $template['label'] ?? $template_id;
+							$source_key = $template['source'] ?? 'bundled';
+							$preview    = Checkflow_Portability::preview_url( $template_id );
+							$cover      = in_array( $template_id, $covers, true ) ? $template_id : 'funnel';
+							$count      = count( (array) ( $template['steps'] ?? array() ) );
 							?>
-							<div class="checkflow-template">
-								<?php echo self::template_thumbnail( $template ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-								<h3><?php echo esc_html( isset( $template['label'] ) ? $template['label'] : $template_id ); ?></h3>
-								<p class="checkflow-template-meta">
-									<span class="checkflow-pill"><?php echo esc_html( Checkflow_Portability::template_category_label( $template ) ); ?></span>
-									<span class="checkflow-pill"><?php echo esc_html( Checkflow_Portability::source_label( $template_source ) ); ?></span>
-								</p>
-								<p class="description"><?php echo esc_html( isset( $template['description'] ) ? $template['description'] : '' ); ?></p>
-								<p class="checkflow-mono"><?php echo esc_html( self::template_steps( $template ) ); ?></p>
-								<?php if ( ! empty( $template['tags'] ) && is_array( $template['tags'] ) ) : ?>
-									<p class="checkflow-template-tags"><?php echo esc_html( implode( ', ', array_map( 'strval', $template['tags'] ) ) ); ?></p>
-								<?php endif; ?>
-								<?php $template_builders = Checkflow_Portability::template_builders( $template ); ?>
-								<p class="checkflow-template-builders">
-									<span class="checkflow-template-builders__label"><?php esc_html_e( 'Works with', 'checkflow' ); ?></span>
-									<?php foreach ( $template_builders as $builder_key ) : ?>
-										<?php $builder_label = Checkflow_Portability::builder_label( $builder_key ); ?>
-										<span class="checkflow-builder-badge checkflow-builder-badge--<?php echo esc_attr( $builder_key ); ?>" title="<?php echo esc_attr( $builder_label ); ?>">
-											<?php echo self::builder_icon( $builder_key ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-											<span class="screen-reader-text"><?php echo esc_html( $builder_label ); ?></span>
-										</span>
-									<?php endforeach; ?>
-								</p>
-								<p class="checkflow-template__actions">
-									<a class="button" href="<?php echo esc_url( Checkflow_Portability::preview_url( $template_id ) ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Preview', 'checkflow' ); ?></a>
-									<button class="button" type="submit" name="checkflow_template" value="<?php echo esc_attr( $template_id ); ?>"><?php esc_html_e( 'Use this template', 'checkflow' ); ?></button>
-								</p>
-							</div>
+							<article class="checkflow-template" id="template-<?php echo esc_attr( $template_id ); ?>">
+								<a class="checkflow-cover" href="<?php echo esc_url( $preview ); ?>" target="_blank" rel="noopener"
+									aria-label="<?php echo esc_attr( sprintf( /* translators: %s: template name. */ __( 'Preview %s in a new tab', 'checkflow' ), $label ) ); ?>">
+									<img src="<?php echo esc_url( CHECKFLOW_URL . 'assets/images/templates/' . $cover . '.svg' ); ?>" width="400" height="160" loading="lazy" alt="">
+								</a>
+								<div class="checkflow-template__body">
+									<div class="checkflow-template-meta">
+										<span><?php echo esc_html( Checkflow_Portability::template_category_label( $template ) ); ?></span>
+										<span><?php echo esc_html( sprintf( /* translators: %d: number of steps. */ _n( '%d step', '%d steps', $count, 'checkflow' ), $count ) ); ?></span>
+									</div>
+									<h2><?php echo esc_html( $label ); ?></h2>
+									<p class="description"><?php echo esc_html( $template['description'] ?? '' ); ?></p>
+									<?php echo self::template_thumbnail( $template, $template_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+									<div class="checkflow-template-builders">
+										<?php foreach ( Checkflow_Portability::template_builders( $template ) as $builder_key ) : ?>
+											<?php $builder_label = Checkflow_Portability::builder_label( $builder_key ); ?>
+											<span class="checkflow-builder-badge checkflow-builder-badge--<?php echo esc_attr( $builder_key ); ?>" title="<?php echo esc_attr( $builder_label ); ?>">
+												<?php echo self::builder_icon( $builder_key ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+												<?php echo esc_html( $builder_label ); ?>
+											</span>
+										<?php endforeach; ?>
+										<span><?php echo esc_html( Checkflow_Portability::source_label( $source_key ) ); ?></span>
+									</div>
+								</div>
+								<div class="checkflow-template__actions">
+									<a class="button" href="<?php echo esc_url( $preview ); ?>" target="_blank" rel="noopener"><span><?php esc_html_e( 'Preview', 'checkflow' ); ?></span><span class="dashicons dashicons-external" aria-hidden="true"></span><span class="screen-reader-text"><?php esc_html_e( ' (opens in a new tab)', 'checkflow' ); ?></span></a>
+									<button class="button button-primary" type="submit" name="checkflow_template" value="<?php echo esc_attr( $template_id ); ?>" data-name="<?php echo esc_attr( $template['funnel']['name'] ?? $label ); ?>"><?php esc_html_e( 'Use this template', 'checkflow' ); ?></button>
+								</div>
+							</article>
 						<?php endforeach; ?>
 					</div>
+				</form>
+				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+					<input type="hidden" name="action" value="checkflow_import_funnel">
+					<input type="hidden" name="_wpnonce" value="<?php echo esc_attr( wp_create_nonce( 'checkflow_import_funnel' ) ); ?>">
+					<dialog class="checkflow-review" aria-labelledby="checkflow-review-title">
+						<header>
+							<h2 id="checkflow-review-title"><?php esc_html_e( 'Create a draft funnel', 'checkflow' ); ?></h2>
+							<button type="button" class="button-link" data-cancel aria-label="<?php esc_attr_e( 'Close', 'checkflow' ); ?>"><span class="dashicons dashicons-no-alt" aria-hidden="true"></span></button>
+						</header>
+						<div class="checkflow-review__body">
+							<strong data-review-template></strong>
+							<ol></ol>
+							<label><?php esc_html_e( 'Funnel name', 'checkflow' ); ?>
+								<input type="text" name="checkflow_draft_name" maxlength="190" pattern=".*\S.*" disabled required autofocus>
+							</label>
+							<p class="description"><?php esc_html_e( 'Your draft opens in the editor. Your live cart and checkout stay unchanged.', 'checkflow' ); ?></p>
+						</div>
+						<footer>
+							<button class="button" type="button" data-cancel><?php esc_html_e( 'Cancel', 'checkflow' ); ?></button>
+							<button class="button button-primary" type="submit" name="checkflow_template" disabled data-busy="<?php esc_attr_e( 'Creating draft…', 'checkflow' ); ?>"><?php esc_html_e( 'Create draft', 'checkflow' ); ?></button>
+						</footer>
+					</dialog>
 				</form>
 			<?php else : ?>
 				<div class="checkflow-empty">
@@ -1030,58 +1064,31 @@ class Checkflow_Admin {
 
 			<p class="description">
 				<a href="<?php echo esc_url( checkflow_admin_url( array( 'page' => 'checkflow' ) ) ); ?>"><?php esc_html_e( 'Back to funnels', 'checkflow' ); ?></a>
+				· <a href="<?php echo esc_url( $settings_url ); ?>"><?php esc_html_e( 'Template catalogue settings', 'checkflow' ); ?></a>
 			</p>
 		</div>
 		<?php
 	}
 
 	/**
-	 * One-line journey preview for a starter template.
+	 * Step icons share one sprite across the library, funnel list and editor.
 	 *
-	 * @param array $template Template definition.
-	 * @return string
-	 */
-	protected static function template_steps( $template ) {
-		$rows = isset( $template['steps'] ) ? (array) $template['steps'] : array();
-		$out  = array();
-		foreach ( $rows as $step ) {
-			if ( is_array( $step ) && ! empty( $step['title'] ) ) {
-				$out[] = $step['title'];
-			}
-		}
-							return implode( ' → ', $out );
-	}
-
-	/**
-	 * Wireframe icons used for step and template thumbnails.
-	 *
-	 * Every icon is an 80×104 portrait page drawing with thin 1.5 strokes
-	 * and no colour of its own: the wrapper SVG draws it with
-	 * `stroke="currentColor"` and no fill, so one icon is one colour and
-	 * scales with its container.
-	 *
-	 * @return array<string,string> Inner SVG markup keyed by icon name.
+	 * @return array<string,string> SVG shapes keyed by step or commerce action.
 	 */
 	protected static function wireframes() {
-		static $icons = null;
-		if ( null !== $icons ) {
-			return $icons;
-		}
-		$frame = '<rect x="8" y="5" width="64" height="94" rx="6"/><path d="M8 17h64"/><circle cx="14" cy="11" r="1.1" fill="currentColor" stroke="none"/><circle cx="18.5" cy="11" r="1.1" fill="currentColor" stroke="none"/><circle cx="23" cy="11" r="1.1" fill="currentColor" stroke="none"/><rect x="34" y="8.5" width="30" height="5" rx="2.5"/>';
-		$icons = array(
-			'cart'      => $frame . '<rect x="12" y="22" width="16" height="16" rx="2"/><path d="M15 34l4-8 3 4.5 2-2.5 3 6"/><path d="M34 26h22M34 31h14"/><rect x="34" y="36" width="26" height="7" rx="2"/><path d="M38 39.5h4M52 39.5h4M54 37.5v4"/><rect x="12" y="44" width="16" height="16" rx="2"/><path d="M15 56l4-8 3 4.5 2-2.5 3 6"/><path d="M34 48h22M34 53h14"/><rect x="34" y="58" width="26" height="7" rx="2"/><path d="M38 61.5h4M52 61.5h4M54 59.5v4"/><path d="M12 69h56"/><path d="M12 75h24M52 75h16M12 81h20M52 81h16"/><rect x="20" y="87" width="40" height="8" rx="3"/><path d="M35 91h10"/>',
-			'checkout'  => $frame . '<path d="M12 23h14M42 23h18"/><rect x="12" y="27" width="26" height="8" rx="2"/><rect x="42" y="27" width="26" height="8" rx="2"/><path d="M12 41h20"/><rect x="12" y="45" width="56" height="8" rx="2"/><rect x="12" y="58" width="26" height="8" rx="2"/><rect x="42" y="58" width="26" height="8" rx="2"/><rect x="12" y="71" width="34" height="14" rx="2"/><path d="M12 75h34M17 80h8"/><rect x="50" y="71" width="18" height="14" rx="2"/><path d="M54 75h10M54 79.5h7"/><rect x="12" y="89" width="56" height="8" rx="3"/><path d="M34 93h12"/>',
-			'thankyou'  => $frame . '<circle cx="40" cy="33" r="11"/><path d="M35 33l3.5 3.5L46 29.5"/><path d="M24 51h32M28 57h24"/><rect x="12" y="63" width="56" height="20" rx="2"/><path d="M17 68h20M52 68h11M17 73h16M52 73h11M17 78h22M52 78h11"/><rect x="22" y="88" width="36" height="8" rx="3"/><path d="M34 92h12"/>',
-			'offer'     => $frame . '<rect x="12" y="22" width="56" height="13" rx="2"/><path d="M17 26.5h16M17 31h10"/><circle cx="60" cy="28.5" r="2.5"/><rect x="12" y="40" width="24" height="24" rx="2"/><path d="M15 60l6-11 4 6 3-4 4 9"/><path d="M42 43h18M42 49h24M42 55h14"/><rect x="42" y="58" width="18" height="7" rx="2"/><rect x="12" y="70" width="26" height="10" rx="3"/><path d="M20 75l3 3 6-6"/><rect x="42" y="70" width="26" height="10" rx="3"/><path d="M52 75h8"/><circle cx="17" cy="92" r="3"/><path d="M17 90.5V92l1.5 1M25 92h28"/>',
-			'upsell'    => $frame . '<rect x="20" y="22" width="40" height="9" rx="4.5"/><path d="M31 26.5h18"/><rect x="16" y="36" width="48" height="30" rx="2"/><rect x="20" y="40" width="16" height="16" rx="1.5"/><path d="M23 52l3-6 2.5 3.5 2-2 2.5 4.5"/><path d="M40 43h20M40 49h14"/><rect x="40" y="54" width="14" height="7" rx="2"/><circle cx="62" cy="64" r="5"/><path d="M62 66.5v-5M59.5 63.5L62 61l2.5 2.5"/><rect x="12" y="74" width="34" height="9" rx="3"/><path d="M22 78.5h14"/><rect x="50" y="74" width="18" height="9" rx="3"/><path d="M56 78.5h6"/><path d="M24 92h32"/>',
-			'downsell'  => $frame . '<rect x="20" y="22" width="40" height="9" rx="4.5"/><path d="M32 26.5h16"/><rect x="16" y="36" width="48" height="30" rx="2"/><rect x="20" y="40" width="16" height="16" rx="1.5"/><path d="M23 52l3-6 2.5 3.5 2-2 2.5 4.5"/><path d="M40 43h20M40 49h14"/><path d="M40 54h10" stroke-dasharray="2 2"/><rect x="40" y="56" width="14" height="7" rx="2"/><circle cx="62" cy="64" r="5"/><path d="M62 61.5v5M59.5 64L62 66.5l2.5-2.5"/><rect x="12" y="74" width="34" height="9" rx="3"/><path d="M22 78.5h14"/><rect x="50" y="74" width="18" height="9" rx="3"/><path d="M56 78.5h6"/><path d="M22 92h36"/>',
-			'crosssell' => $frame . '<path d="M16 24h24"/><rect x="10" y="32" width="26" height="34" rx="2"/><rect x="13" y="35" width="20" height="16" rx="1.5"/><path d="M15.5 48l3.5-6 2.5 3.5 2-2.5 3 5"/><path d="M13 56h16M13 61h10"/><rect x="44" y="32" width="26" height="34" rx="2"/><rect x="47" y="35" width="20" height="16" rx="1.5"/><path d="M49.5 48l3.5-6 2.5 3.5 2-2.5 3 5"/><path d="M47 56h16M47 61h10"/><circle cx="40" cy="49" r="5"/><path d="M40 46.5v5M37.5 49h5"/><rect x="14" y="76" width="52" height="10" rx="3"/><path d="M32 81h16"/><path d="M20 93h40"/>',
-			'bump'      => $frame . '<path d="M14 24h20"/><rect x="10" y="30" width="60" height="26" rx="2"/><rect x="15" y="38" width="9" height="9" rx="2"/><path d="M17.2 42.2l2 2 3-3.2"/><rect x="29" y="35" width="16" height="16" rx="1.5"/><path d="M32 47l3-6 2.5 3.5 2-2 2.5 4.5"/><path d="M50 40h14M50 45h10M50 51h8"/><path d="M10 62h60"/><path d="M14 69h20M54 69h10"/><rect x="10" y="78" width="60" height="11" rx="3"/><path d="M29 83.5h6M32 80.5v6M43 83.5h9"/><path d="M24 95h32"/>',
-			'login'     => $frame . '<rect x="22" y="21" width="36" height="56" rx="6"/><path d="M35 26h10"/><rect x="32" y="35" width="16" height="13" rx="3"/><path d="M35.5 35v-2.8a4.5 4.5 0 0 1 9 0V35"/><circle cx="40" cy="41" r="1.5"/><path d="M40 42.5V45"/><rect x="24.5" y="55" width="6" height="8" rx="1.5"/><rect x="33" y="55" width="6" height="8" rx="1.5"/><rect x="41.5" y="55" width="6" height="8" rx="1.5"/><rect x="50" y="55" width="6" height="8" rx="1.5"/><path d="M35 68h10"/><path d="M27 84h26"/><rect x="26" y="89" width="28" height="7" rx="3.5"/>',
-			'landing'   => $frame . '<path d="M12 25h34M12 31h24"/><rect x="12" y="38" width="24" height="18" rx="2"/><path d="M15 52l5-7 3 4 3-3 4 6"/><circle cx="44" cy="42" r="1.5"/><path d="M49 42h18"/><circle cx="44" cy="48" r="1.5"/><path d="M49 48h14"/><circle cx="44" cy="54" r="1.5"/><path d="M49 54h16"/><rect x="12" y="63" width="56" height="8" rx="2"/><path d="M16 67h18"/><rect x="12" y="75" width="56" height="8" rx="2"/><path d="M16 79h24"/><rect x="12" y="87" width="26" height="8" rx="3"/><path d="M20 91h10"/><path d="M44 91h16"/>',
-			'custom'    => $frame . '<rect x="12" y="22" width="56" height="9" rx="2"/><path d="M16 26.5h16"/><circle cx="60" cy="26.5" r="1.5"/><path d="M14 38h30M14 43h44M14 48h36"/><rect x="12" y="55" width="26" height="18" rx="2"/><path d="M16 69l4-6 3 4 2-2 4 4"/><rect x="42" y="55" width="26" height="18" rx="2"/><path d="M46 69l4-6 3 4 2-2 4 4"/><rect x="12" y="79" width="56" height="10" rx="2"/><path d="M36 84h8"/><path d="M14 94h18M38 94h12"/>',
+		return array(
+			'cart'      => '<path d="M2 3h3l3 13h11l3-10H6M10 10h7"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/>',
+			'checkout'  => '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/>',
+			'thankyou'  => '<circle cx="12" cy="12" r="9.5"/><path d="m8 12 3 3 5.5-6"/>',
+			'offer'     => '<path d="M3 4a1 1 0 0 1 1-1h8l9 9-9 9-9-9Z"/><circle cx="8" cy="8" r="1"/>',
+			'upsell'    => '<path d="m3 17 7-7 4 4 7-8m-7 0h7v7"/>',
+			'downsell'  => '<path d="m3 7 7 7 4-4 7 8m-7 0h7v-7"/>',
+			'crosssell' => '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 17.5h7M17.5 14v7"/>',
+			'bump'      => '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 12h8m-4-4v8"/>',
+			'login'     => '<rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/>',
+			'landing'   => '<rect x="2" y="3" width="20" height="18" rx="3"/><path d="M2 8h20M7 12h10M7 16h5"/>',
+			'custom'    => '<path d="M5 3h9l5 5v13H5ZM13 3v6h6M9 13h6m-6 4h4"/>',
 		);
-		return $icons;
 	}
 
 	/**
@@ -1184,11 +1191,11 @@ class Checkflow_Admin {
 	protected static function wireframe_svg( $key ) {
 		$symbols = self::wireframes();
 		$key     = isset( $symbols[ $key ] ) ? (string) $key : 'custom';
-		return '<svg viewBox="0 0 80 104" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><use href="#checkflow-wire-' . esc_attr( $key ) . '"></use></svg>';
+		return '<svg viewBox="0 0 24 24" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#checkflow-wire-' . esc_attr( $key ) . '"></use></svg>';
 	}
 
 	/**
-	 * White-background wireframe tile.
+	 * Step icon with a type-specific colour.
 	 *
 	 * @param string $key         Icon key.
 	 * @param string $extra_class Extra CSS class.
@@ -1209,7 +1216,7 @@ class Checkflow_Admin {
 	protected static function wireframe_sprite() {
 		$out = '<svg class="checkflow-wireframes" xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" focusable="false">';
 		foreach ( self::wireframes() as $key => $markup ) {
-			$out .= '<symbol id="checkflow-wire-' . esc_attr( $key ) . '" viewBox="0 0 80 104">' . $markup . '</symbol>';
+			$out .= '<symbol id="checkflow-wire-' . esc_attr( $key ) . '" viewBox="0 0 24 24">' . $markup . '</symbol>';
 		}
 		return $out . '</svg>';
 	}
@@ -1228,55 +1235,41 @@ class Checkflow_Admin {
 	}
 
 	/**
-	 * Wireframe strip shown at the top of a template card.
+	 * Keep embedded offers with their parent step, outside the page sequence.
 	 *
-	 * Draws one tile per step in order, plus a tile for an order bump or offer
-	 * configured on the step, so templates using those pieces show them too.
-	 *
-	 * @param array $template Template definition.
+	 * @param array  $template Template definition.
+	 * @param string $id       Template id for signed preview links.
 	 * @return string
 	 */
-	protected static function template_thumbnail( $template ) {
-		$rows  = isset( $template['steps'] ) && is_array( $template['steps'] ) ? $template['steps'] : array();
+	protected static function template_thumbnail( $template, $id = '' ) {
 		$tiles = array();
-		foreach ( $rows as $step ) {
+		foreach ( (array) ( $template['steps'] ?? array() ) as $step ) {
 			if ( ! is_array( $step ) ) {
 				continue;
 			}
-			$type    = isset( $step['type'] ) ? (string) $step['type'] : 'custom';
-			$tiles[] = array(
-				'key'   => self::wireframe_key( $type ),
-				'label' => self::type_label( $type ),
-			);
-			$settings = isset( $step['settings'] ) && is_array( $step['settings'] ) ? $step['settings'] : array();
-			if ( ! empty( $settings['bumps'] ) && is_array( $settings['bumps'] ) ) {
-				$tiles[] = array(
-					'key'   => 'bump',
-					'label' => self::type_label( 'bump' ),
-				);
+			$type     = $step['type'] ?? 'custom';
+			$key      = self::wireframe_key( $type );
+			$label    = 'landing' === $key ? __( 'Landing page', 'checkflow' ) : self::type_label( $type );
+			$title    = ! empty( $step['title'] ) ? $step['title'] : $label;
+			$settings = $step['settings'] ?? array();
+			$extras   = empty( $settings['bumps'] ) ? array() : array( 'bump' );
+			foreach ( (array) ( $settings['offers'] ?? array() ) as $offer ) {
+				$kind     = self::wireframe_key( $offer['type'] ?? 'offer' );
+				$extras[] = in_array( $kind, array( 'upsell', 'downsell', 'crosssell' ), true ) ? $kind : 'offer';
 			}
-			if ( ! empty( $settings['offers'] ) && is_array( $settings['offers'] ) ) {
-				foreach ( array_slice( $settings['offers'], 0, 3 ) as $offer ) {
-					$offer_type = is_array( $offer ) && isset( $offer['type'] ) ? (string) $offer['type'] : '';
-					$key        = '' !== $offer_type ? self::wireframe_key( $offer_type ) : 'offer';
-					if ( ! in_array( $key, array( 'offer', 'upsell', 'downsell', 'crosssell' ), true ) ) {
-						$key = 'offer';
-					}
-					$tiles[] = array(
-						'key'   => $key,
-						'label' => self::type_label( $key ),
-					);
-				}
+			$content = self::wireframe( $key, 'checkflow-wireframe--mini' ) . '<span class="checkflow-wireframe-tile__label">' . esc_html( $label ) . '</span>';
+			if ( '' !== $id && ! empty( $step['key'] ) ) {
+				$url = Checkflow_Portability::preview_url( $id, $step['key'] );
+				/* translators: %s: title of a step in the template. */
+				$preview = sprintf( __( 'Preview %s in a new tab', 'checkflow' ), $title );
+				$content = '<a href="' . esc_url( $url ) . '" target="_blank" rel="noopener" aria-label="' . esc_attr( $preview ) . '" title="' . esc_attr( $title ) . '">' . $content . '</a>';
 			}
+			foreach ( array_unique( $extras ) as $extra ) {
+				$content .= '<small>' . self::wireframe( $extra, 'checkflow-wireframe--mini' ) . esc_html( self::type_label( $extra ) ) . '</small>';
+			}
+			$tiles[] = '<li data-step-title="' . esc_attr( $title ) . '">' . $content . '</li>';
 		}
-		if ( empty( $tiles ) ) {
-			return '';
-		}
-		$out = '<div class="checkflow-template-thumb">';
-		foreach ( $tiles as $tile ) {
-			$out .= '<span class="checkflow-wireframe-tile"><span class="checkflow-wireframe-tile__label">' . esc_html( $tile['label'] ) . '</span><span class="checkflow-wireframe checkflow-wireframe--template" title="' . esc_attr( $tile['label'] ) . '">' . self::wireframe_svg( $tile['key'] ) . '</span></span>';
-		}
-		return $out . '</div>';
+		return $tiles ? '<ol class="checkflow-template-thumb">' . implode( '', $tiles ) . '</ol>' : '';
 	}
 
 	/**
@@ -6192,17 +6185,19 @@ class Checkflow_Admin {
 		check_admin_referer( 'checkflow_import_funnel' );
 
 		if ( ! empty( $_POST['checkflow_template'] ) ) {
-			$result = Checkflow_Portability::create_from_template( sanitize_key( wp_unslash( $_POST['checkflow_template'] ) ) );
+			$name   = isset( $_POST['checkflow_draft_name'] ) ? sanitize_text_field( wp_unslash( $_POST['checkflow_draft_name'] ) ) : '';
+			$result = Checkflow_Portability::create_from_template( sanitize_key( wp_unslash( $_POST['checkflow_template'] ) ), $name );
 		} else {
-			$raw = '';
-			if ( ! empty( $_FILES['checkflow_file']['tmp_name'] ) && empty( $_FILES['checkflow_file']['error'] ) ) {
+			$raw = isset( $_POST['checkflow_json'] ) && is_string( $_POST['checkflow_json'] ) ? wp_unslash( $_POST['checkflow_json'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- JSON decoded and sanitized on import.
+			if ( isset( $_FILES['checkflow_file']['error'] ) && UPLOAD_ERR_NO_FILE !== $_FILES['checkflow_file']['error'] ) {
 				$file = $_FILES['checkflow_file']; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-				if ( (int) $file['size'] < 1048576 && is_uploaded_file( $file['tmp_name'] ) ) {
-					$raw = (string) file_get_contents( $file['tmp_name'] ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+				if ( '' !== trim( $raw ) ) {
+					self::redirect( 'error', __( 'Choose one source. Clear the pasted JSON or remove the file.', 'checkflow' ) );
 				}
-			}
-			if ( '' === trim( $raw ) && ! empty( $_POST['checkflow_json'] ) ) {
-				$raw = wp_unslash( $_POST['checkflow_json'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+				if ( ! empty( $file['error'] ) || (int) $file['size'] >= 1048576 || ! is_uploaded_file( $file['tmp_name'] ) ) {
+					self::redirect( 'error', __( 'Upload a readable JSON file smaller than 1 MB.', 'checkflow' ) );
+				}
+				$raw = (string) file_get_contents( $file['tmp_name'] ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 			}
 			$result = '' === trim( $raw )
 				? new WP_Error( 'checkflow_import_empty', __( 'Choose a file, paste JSON, or pick a starter template.', 'checkflow' ) )
@@ -6262,7 +6257,25 @@ class Checkflow_Admin {
 						<tr>
 							<td><strong><?php echo esc_html( $check['label'] ); ?></strong></td>
 							<td><span class="checkflow-pill checkflow-pill--<?php echo esc_attr( self::health_pill_class( $check['status'] ) ); ?>"><?php echo esc_html( isset( $labels[ $check['status'] ] ) ? $labels[ $check['status'] ] : $check['status'] ); ?></span></td>
-							<td><?php echo esc_html( $check['detail'] ); ?><?php if ( ! empty( $check['fix'] ) ) : ?><br><em><?php echo esc_html( $check['fix'] ); ?></em><?php endif; ?></td>
+							<td>
+								<?php echo esc_html( $check['detail'] ); ?>
+								<?php if ( ! empty( $check['fix'] ) ) : ?>
+									<br><em><?php echo esc_html( $check['fix'] ); ?></em>
+								<?php endif; ?>
+								<?php if ( ! empty( $check['affected'] ) ) : ?>
+									<details class="checkflow-more">
+										<summary><?php esc_html_e( 'Review affected funnels', 'checkflow' ); ?></summary>
+										<ul>
+											<?php foreach ( $check['affected'] as $id => $issue ) : ?>
+												<li>
+													<a href="<?php echo esc_url( checkflow_admin_url( array( 'view' => 'edit', 'id' => $id ) ) ); ?>"><?php echo esc_html( $issue['name'] ); ?></a>
+													<?php echo esc_html( $issue['detail'] ); ?>
+												</li>
+											<?php endforeach; ?>
+										</ul>
+									</details>
+								<?php endif; ?>
+							</td>
 						</tr>
 					<?php endforeach; ?>
 				</tbody>
@@ -6406,7 +6419,7 @@ class Checkflow_Admin {
 			'confirm_old' => __( 'Confirm old-row delete.', 'checkflow' ),
 			'purged_old' => __( 'Old rows deleted.', 'checkflow' ),
 			'cleared_old' => __( 'Old rows included again.', 'checkflow' ),
-			'imported'  => __( 'Imported. Review it, then activate when ready.', 'checkflow' ),
+			'imported'  => __( 'Draft created. Review the steps and settings before going live.', 'checkflow' ),
 			'removed'   => __( 'Stored failure removed.', 'checkflow' ),
 			'resent'    => __( 'Lead email resent.', 'checkflow' ),
 			'settled'   => __( 'Pending charges checked.', 'checkflow' ),

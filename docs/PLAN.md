@@ -5123,3 +5123,43 @@ Checkflow's own `init` hooks do not process POST data.
 ### Checked
 
 `php -l`, the POT generator and the full harness pass on `http://test-84.local`.
+
+## 151. Template library and draft imports (0.10.186)
+
+The old library repeated the same wireframes for four very different lead
+funnels. The JSON import form was below the entire funnel table. The new
+library helps managers choose a starter, check its steps and review the
+draft before making any change to the live store.
+
+* The five built-in starters have local SVG illustrations. Packs and
+  catalogues use a generic cover. The cover and individual steps open
+  signed previews. The preview links back to the matching library card.
+  Browsing the cards does not request the remote photos used by the
+  actual landing pages.
+* Templates, Funnels and the editor share a 24-unit icon sprite. The
+  ordered list shows pages, with embedded bumps and offers under their
+  owning step. Search still includes tags. Builder labels are visible.
+* Use this template opens a native dialog with step titles and an editable
+  draft name. The existing POST still works without JavaScript. Renaming
+  derives a new slug. Unchanged names preserve the template slug.
+  JSON import is available above the list on both screens. File and
+  pasted JSON inputs are mutually exclusive.
+* Checkflow_Template_Tools registers checkflow/list-templates and
+  checkflow/create-draft on the WordPress Abilities API hooks. Both
+  require manage_woocommerce. Agents must allow these tools. Discovery
+  returns summaries. Creation accepts a template id and optional name,
+  always uses the draft importer, and returns the editor URL. Repeating
+  the action creates a new draft. Neither tool publishes or changes
+  routing. WP-CLI commands use the same abilities where available and
+  call the same handlers on older WordPress versions.
+* Health groups broken step page assignments by funnel with links to
+  the editor. The forms regression now removes its temporary funnel
+  together with its temporary page to avoid leaving broken assignments.
+
+### Checks
+
+Exercise preview links, keyboard cancellation, named draft creation and
+malformed JSON in wp-admin. Run the Local harness for ability permissions,
+the WordPress AI Client resolver, template imports and step page reporting.
+The resolver tests use local function calls without contacting a model
+provider. The readme includes the WP-CLI commands.

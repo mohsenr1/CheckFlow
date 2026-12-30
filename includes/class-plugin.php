@@ -72,6 +72,7 @@ class Checkflow_Plugin {
 		Checkflow_Invoice::boot();
 		Checkflow_Assets::boot();
 		Checkflow_Rest::boot();
+		Checkflow_Template_Tools::boot();
 
 		if ( is_admin() ) {
 			Checkflow_Admin::boot();

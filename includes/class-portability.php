@@ -544,7 +544,7 @@ class Checkflow_Portability {
 				'label'       => __( 'Creator course checkout', 'checkflow' ),
 				'category'    => 'checkout',
 				'tags'        => array( __( 'course', 'checkflow' ), __( 'checkout', 'checkflow' ), __( 'creator', 'checkflow' ) ),
-				'description' => __( 'A full checkout journey for an online course: cart, checkout and a designed thank-you, with a coach hero photo and a student portrait.', 'checkflow' ),
+				'description' => __( 'Guide students from their course bundle through payment to an order confirmation.', 'checkflow' ),
 				'funnel'      => array(
 					'name'     => __( 'Creator course checkout', 'checkflow' ),
 					'slug'     => 'creator-course-checkout',
@@ -586,7 +586,7 @@ class Checkflow_Portability {
 				'label'       => __( 'Brand kit landing page', 'checkflow' ),
 				'category'    => 'lead-capture',
 				'tags'        => array( __( 'lead magnet', 'checkflow' ), __( 'design', 'checkflow' ), __( 'block design', 'checkflow' ) ),
-				'description' => __( 'A landing page for a free brand kit: split hero with a designer photo, benefit list and email form, then a designed confirmation.', 'checkflow' ),
+				'description' => __( 'Collect names and email addresses from visitors who want your free brand kit.', 'checkflow' ),
 				'funnel'      => array(
 					'name'     => __( 'Brand kit landing page', 'checkflow' ),
 					'slug'     => 'brand-kit-landing',
@@ -621,7 +621,7 @@ class Checkflow_Portability {
 				'label'       => __( 'Wellness coaching booking', 'checkflow' ),
 				'category'    => 'booking',
 				'tags'        => array( __( 'booking', 'checkflow' ), __( 'wellness', 'checkflow' ), __( 'block design', 'checkflow' ) ),
-				'description' => __( 'A booking request page with a calming coach photo, service picker and date field, then a warm confirmation.', 'checkflow' ),
+				'description' => __( 'Let clients choose a coaching service and request a preferred date.', 'checkflow' ),
 				'funnel'      => array(
 					'name'     => __( 'Wellness coaching booking', 'checkflow' ),
 					'slug'     => 'wellness-coaching-booking',
@@ -674,7 +674,7 @@ class Checkflow_Portability {
 				'label'       => __( 'Fitness challenge waitlist', 'checkflow' ),
 				'category'    => 'waitlist',
 				'tags'        => array( __( 'waitlist', 'checkflow' ), __( 'fitness', 'checkflow' ), __( 'block design', 'checkflow' ) ),
-				'description' => __( 'A bold launch waitlist for a fitness challenge, with a runner photo, goal picker and email form, then a bright confirmation.', 'checkflow' ),
+				'description' => __( 'Build a waitlist and ask each participant about their fitness goal.', 'checkflow' ),
 				'funnel'      => array(
 					'name'     => __( 'Fitness challenge waitlist', 'checkflow' ),
 					'slug'     => 'fitness-challenge-waitlist',
@@ -720,7 +720,7 @@ class Checkflow_Portability {
 				'label'       => __( 'Team workshop landing page', 'checkflow' ),
 				'category'    => 'lead-capture',
 				'tags'        => array( __( 'workshop', 'checkflow' ), __( 'b2b', 'checkflow' ), __( 'block design', 'checkflow' ) ),
-				'description' => __( 'A lead page for a team workshop: a wide team photo, clear outcomes and a short form with team size, then a confirmation.', 'checkflow' ),
+				'description' => __( 'Show workshop outcomes and collect team sizes before a discovery call.', 'checkflow' ),
 				'funnel'      => array(
 					'name'     => __( 'Team workshop landing page', 'checkflow' ),
 					'slug'     => 'team-workshop-landing',
@@ -1647,10 +1647,11 @@ CSS;
 	/**
 	 * Create a funnel from a starter template.
 	 *
-	 * @param string $id Template id.
+	 * @param string $id   Template id.
+	 * @param string $name Optional draft name.
 	 * @return int|WP_Error
 	 */
-	public static function create_from_template( $id ) {
+	public static function create_from_template( $id, $name = '' ) {
 		$templates = self::templates();
 		if ( ! isset( $templates[ $id ] ) ) {
 			return new WP_Error( 'checkflow_template', __( 'Unknown starter funnel.', 'checkflow' ) );
@@ -1667,6 +1668,12 @@ CSS;
 			$step['page_id']  = 0;
 			$step['variants'] = array( array( 'label' => __( 'Control', 'checkflow' ), 'weight' => 100, 'settings' => array() ) );
 			$steps[]          = $step;
+		}
+		$name = sanitize_text_field( $name );
+		if ( '' !== $name && $name !== ( $template['funnel']['name'] ?? '' ) ) {
+			$template['funnel']['name'] = $name;
+			// Leave room for a uniqueness suffix in the 120-byte slug.
+			$template['funnel']['slug'] = utf8_uri_encode( rawurldecode( sanitize_title( $name ) ), 110 );
 		}
 		return self::import_funnel(
 			array(

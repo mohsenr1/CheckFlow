@@ -163,9 +163,10 @@ class Checkflow_Health {
 	 * @return array
 	 */
 	protected static function pages() {
-		$problems = array();
+		$affected = array();
 		$count    = 0;
 		foreach ( Checkflow_Repository::all() as $funnel ) {
+			$problems = array();
 			foreach ( $funnel->steps as $step ) {
 				$step_label = $step->title ? $step->title : $step->key;
 				$entries    = array();
@@ -203,9 +204,20 @@ class Checkflow_Health {
 					}
 				}
 			}
+			if ( $problems ) {
+				$affected[ $funnel->id ] = array(
+					'name'   => $funnel->name,
+					'detail' => implode( ' ', $problems ),
+				);
+			}
 		}
-		if ( $problems ) {
-			return self::check( 'pages', __( 'Step pages', 'checkflow' ), 'fail', implode( ' ', $problems ) );
+		if ( $affected ) {
+			$detail = sprintf(
+				/* translators: %d: number of funnels with invalid page assignments. */
+				_n( '%d funnel has a missing, unpublished or incomplete step page.', '%d funnels have missing, unpublished or incomplete step pages.', count( $affected ), 'checkflow' ),
+				count( $affected )
+			);
+			return self::check( 'pages', __( 'Step pages', 'checkflow' ), 'fail', $detail ) + array( 'affected' => $affected );
 		}
 		if ( ! $count ) {
 			return self::check( 'pages', __( 'Step pages', 'checkflow' ), 'pass', __( 'Every step is rendered by Checkflow; no builder pages are assigned.', 'checkflow' ) );

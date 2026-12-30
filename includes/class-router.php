@@ -240,6 +240,7 @@ class Checkflow_Router {
 			'funnel'           => $funnel,
 			'step'             => $step,
 			'template_preview' => array(
+				'library_url'  => checkflow_admin_url( array( 'page' => 'checkflow-templates' ) ) . '#template-' . $id,
 				'label'        => $funnel->name,
 				'links'        => $links,
 				'layout'       => $layout,

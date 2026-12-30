@@ -425,7 +425,7 @@ cf_test_assert( 'unknown add-on step types fall back to the custom page wirefram
 $wire_svg_method = new ReflectionMethod( 'Checkflow_Admin', 'wireframe_svg' );
 $wire_svg_method->setAccessible( true );
 $wire_cart_svg = $wire_svg_method->invoke( null, 'cart' );
-cf_test_assert( 'a wireframe icon is one-colour inline SVG that scales from a viewBox', false !== strpos( $wire_cart_svg, 'viewBox="0 0 80 104"' ) && false !== strpos( $wire_cart_svg, 'stroke="currentColor"' ) && false !== strpos( $wire_cart_svg, 'stroke-width="1.5"' ) && false !== strpos( $wire_cart_svg, 'fill="none"' ) && false !== strpos( $wire_cart_svg, '#checkflow-wire-cart' ) && false === strpos( $wire_cart_svg, 'style=' ) );
+cf_test_assert( 'a wireframe icon is one-colour inline SVG that scales from a viewBox', false !== strpos( $wire_cart_svg, 'viewBox="0 0 24 24"' ) && false !== strpos( $wire_cart_svg, 'stroke="currentColor"' ) && false !== strpos( $wire_cart_svg, 'stroke-width="1.8"' ) && false !== strpos( $wire_cart_svg, 'fill="none"' ) && false !== strpos( $wire_cart_svg, '#checkflow-wire-cart' ) && false === strpos( $wire_cart_svg, 'style=' ) );
 $builder_icons_method = new ReflectionMethod( 'Checkflow_Admin', 'builder_icons' );
 $builder_icons_method->setAccessible( true );
 $builder_icons = $builder_icons_method->invoke( null );
@@ -466,9 +466,11 @@ $thumb_html = $thumb_method->invoke(
 	)
 );
 cf_test_assert(
-	'a template thumbnail shows its steps plus order bump, upsell, downsell and cross-sell tiles',
+	'the flow lists three pages and nests the order bump and offers within them',
 	false !== strpos( $thumb_html, 'class="checkflow-template-thumb"' )
 	&& false !== strpos( $thumb_html, 'class="checkflow-wireframe-tile__label">Cart<' )
+	&& 3 === substr_count( $thumb_html, '<li ' )
+	&& 4 === substr_count( $thumb_html, '<small>' )
 	&& false !== strpos( $thumb_html, '#checkflow-wire-cart' )
 	&& false !== strpos( $thumb_html, '#checkflow-wire-bump' )
 	&& false !== strpos( $thumb_html, '#checkflow-wire-checkout' )
@@ -6737,7 +6739,15 @@ set_query_var( 'cf_funnel', '' );
 set_query_var( 'cf_step', '' );
 if ( $cf_forms_page && ! is_wp_error( $cf_forms_page ) ) {
 	wp_delete_post( $cf_forms_page, true );
+	$cf_page_report = array_column( Checkflow_Health::checks(), null, 'id' );
+	cf_test_assert(
+		'Health identifies the affected funnel for a missing assigned page',
+		isset( $cf_page_report['pages']['affected'][ $cf_forms_id ] )
+			&& false !== strpos( $cf_page_report['pages']['affected'][ $cf_forms_id ]['detail'], '#' . $cf_forms_page )
+	);
 }
+Checkflow_Repository::delete( $cf_forms_id );
+Checkflow_Repository::flush_cache();
 $_GET    = $cf_forms_get_before;
 $_POST   = $cf_forms_post_before;
 $_COOKIE = $cf_forms_cookie_before;
@@ -10799,8 +10809,13 @@ foreach ( array( 'brand-kit-landing', 'wellness-coaching-booking', 'fitness-chal
 cf_test_assert( 'every landing template has a working form, button and lead email branch', $cf_des_forms_ok );
 
 wp_set_current_user( 0 );
-$cf_des_lead_id   = Checkflow_Portability::create_from_template( 'brand-kit-landing' );
+$cf_des_lead_id   = Checkflow_Portability::create_from_template( 'brand-kit-landing', 'Seasonal brand kit' );
 $cf_des_lead      = is_int( $cf_des_lead_id ) ? Checkflow_Repository::get( $cf_des_lead_id ) : null;
+cf_test_assert(
+	'a named template import creates a separate draft with its own slug and no WooCommerce overrides',
+	$cf_des_lead && 'Seasonal brand kit' === $cf_des_lead->name && 0 === strpos( $cf_des_lead->slug, 'seasonal-brand-kit' )
+		&& 'draft' === $cf_des_lead->status && ! $cf_des_lead->overrides( 'cart' ) && ! $cf_des_lead->overrides( 'checkout' )
+);
 $cf_des_lead_step = $cf_des_lead && isset( $cf_des_lead->steps['landing'] ) ? $cf_des_lead->steps['landing'] : null;
 $cf_des_lead_body = $cf_des_lead_step ? (string) $cf_des_lead_step->settings['body'] : '';
 $cf_des_lead_css  = $cf_des_lead_step ? (string) $cf_des_lead_step->settings['custom_css'] : '';
@@ -11049,10 +11064,71 @@ cf_test_assert(
 		&& false === strpos( $cf_des_html, 'checkflow-builder-badge--elementor' )
 		&& false !== strpos( $cf_des_html, 'checkflow_template_preview=brand-kit-landing' )
 		&& false !== strpos( $cf_des_html, '>Preview<' )
+		&& false !== strpos( $cf_des_html, 'assets/images/templates/brand-kit-landing.svg' )
+		&& false !== strpos( $cf_des_html, 'template_step=thankyou' )
+		&& false !== strpos( $cf_des_html, '<dialog class="checkflow-review"' )
+		&& false !== strpos( $cf_des_html, 'name="checkflow_draft_name"' )
 		&& false === strpos( $cf_des_html_elementor, 'Brand kit landing page' ),
 	substr( $cf_des_html, 0, 800 )
 );
 $_GET = $cf_des_get_before;
+
+// Exercise real registrations, including the WordPress AI Client resolver when present.
+// No prompts are sent to a provider.
+if ( function_exists( 'wp_get_ability' ) ) {
+	$cf_list_tool  = wp_get_ability( 'checkflow/list-templates' );
+	$cf_draft_tool = wp_get_ability( 'checkflow/create-draft' );
+	cf_test_assert( 'the template abilities are registered', $cf_list_tool && $cf_draft_tool );
+	if ( $cf_list_tool && $cf_draft_tool ) {
+		$cf_tool_input = array( 'template' => 'wellness-coaching-booking', 'name' => 'Harness coaching' );
+		wp_set_current_user( 0 );
+		cf_test_assert(
+			'guests cannot discover template details or create drafts',
+			is_wp_error( $cf_list_tool->execute( array( 'search' => 'brand kit' ) ) )
+				&& is_wp_error( $cf_draft_tool->execute( $cf_tool_input ) )
+		);
+		wp_set_current_user( 1 );
+		$cf_all_tools = $cf_list_tool->execute();
+		cf_test_assert( 'an empty tool call lists the library', is_array( $cf_all_tools ) && count( $cf_all_tools ) >= 5 );
+		cf_test_assert(
+			'the draft ability refuses unknown templates and additional publish fields',
+			is_wp_error( $cf_draft_tool->execute( array( 'template' => 'no-such-template-186' ) ) )
+				&& is_wp_error( $cf_draft_tool->execute( $cf_tool_input + array( 'status' => 'active' ) ) )
+		);
+		if ( class_exists( 'WP_AI_Client_Ability_Function_Resolver' ) && class_exists( 'WordPress\AiClient\Tools\DTO\FunctionCall' ) ) {
+			$cf_resolver = new WP_AI_Client_Ability_Function_Resolver( $cf_list_tool, $cf_draft_tool );
+			$cf_call = static function ( $tool, $input ) use ( $cf_resolver ) {
+				$function_name = WP_AI_Client_Ability_Function_Resolver::ability_name_to_function_name( $tool->get_name() );
+				$call = new WordPress\AiClient\Tools\DTO\FunctionCall( 'cf-tool-test', $function_name, $input );
+				return $cf_resolver->execute_ability( $call )->getResponse();
+			};
+			$cf_matches = $cf_call( $cf_list_tool, array( 'search' => 'wellness' ) );
+			$cf_created = $cf_call( $cf_draft_tool, $cf_tool_input );
+			cf_test_assert(
+				'the WordPress AI Client resolver returns Checkflow template and draft results',
+				! empty( $cf_matches[0]['id'] ) && ! empty( $cf_created['editor_url'] )
+			);
+		} else {
+			$cf_matches = $cf_list_tool->execute( array( 'search' => 'wellness' ) );
+			$cf_created = $cf_draft_tool->execute( $cf_tool_input );
+		}
+		cf_test_assert(
+			'an agent can find the booking template without receiving settings or form data',
+			is_array( $cf_matches ) && 'wellness-coaching-booking' === ( $cf_matches[0]['id'] ?? '' )
+				&& array( 'landing', 'thankyou' ) === $cf_matches[0]['steps'] && ! isset( $cf_matches[0]['funnel'] )
+		);
+		$cf_created_funnel = is_array( $cf_created ) && ! empty( $cf_created['id'] ) ? Checkflow_Repository::get( $cf_created['id'] ) : null;
+		cf_test_assert(
+			'an agent can create a named draft, receive its editor URL and keep both steps',
+			$cf_created_funnel && 'draft' === $cf_created_funnel->status && 'Harness coaching' === $cf_created_funnel->name
+				&& 2 === count( $cf_created_funnel->steps ) && false !== strpos( $cf_created['editor_url'], 'view=edit' ),
+			wp_json_encode( $cf_created )
+		);
+		if ( $cf_created_funnel ) {
+			Checkflow_Repository::delete( $cf_created_funnel->id );
+		}
+	}
+}
 wp_set_current_user( $cf_des_user_before );
 
 // ---------------------------------------------------------------------------

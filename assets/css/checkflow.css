@@ -1211,6 +1211,53 @@
 	gap: 8px;
 }
 
+.checkflow-previewbar.checkflow-library-preview {
+	background: #fff;
+	color: #344054;
+	border-color: #dde3eb;
+	padding: 14px 18px;
+	gap: 12px 28px;
+	overflow-wrap: anywhere;
+}
+
+.checkflow-library-preview__top {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-wrap: wrap;
+	width: 100%;
+	gap: 8px 18px;
+}
+
+.checkflow-library-preview strong {
+	background: #e7efff;
+	color: #174499;
+	text-transform: none;
+	font-size: 13px;
+	letter-spacing: normal;
+	padding: 4px 9px;
+	border-radius: 6px;
+}
+
+.checkflow-library-preview__top strong {
+	background: none;
+	color: #16233c;
+	font-size: 15px;
+	padding: 0;
+}
+
+.checkflow-library-preview a {
+	color: #214eaf;
+	text-underline-offset: 3px;
+}
+
+.checkflow-library-preview .checkflow-previewbar__links,
+.checkflow-library-preview .checkflow-previewbar__layouts {
+	justify-content: center;
+	align-items: center;
+	gap: 8px 14px;
+}
+
 /* Template preview page layouts: the page spans the full width. */
 .checkflow-template-layout--full .checkflow,
 .checkflow-template-layout--full-no-header .checkflow,

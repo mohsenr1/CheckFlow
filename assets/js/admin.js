@@ -1,6 +1,107 @@
 ( function () {
 	'use strict';
 
+	// Keep the normal form POST as the fallback for browsers without dialogs.
+	function setupTemplateReview() {
+		var grid = document.querySelector( '.checkflow-template-grid' );
+		var dialog = document.querySelector( '.checkflow-review' );
+		if ( ! grid || ! dialog || ! dialog.showModal ) {
+			return;
+		}
+
+		var input = dialog.querySelector( 'input' );
+		var submit = dialog.querySelector( '[type="submit"]' );
+		var list = dialog.querySelector( 'ol' );
+		var label = submit.textContent;
+		grid.querySelectorAll( '[name="checkflow_template"]' ).forEach( function ( button ) {
+			button.setAttribute( 'aria-haspopup', 'dialog' );
+			button.addEventListener( 'click', function ( event ) {
+				event.preventDefault();
+				var card = button.closest( 'article' );
+				dialog.querySelector( '[data-review-template]' ).textContent = card.querySelector( 'h2' ).textContent;
+				list.textContent = '';
+				card.querySelectorAll( '.checkflow-template-thumb li' ).forEach( function ( step ) {
+					var item = step.cloneNode( true );
+					var type = item.querySelector( '.checkflow-wireframe-tile__label' );
+					var title = step.dataset.stepTitle;
+					if ( title !== type.textContent ) {
+						type.textContent = title + ' · ' + type.textContent;
+					}
+					list.appendChild( item );
+				} );
+				input.disabled = false;
+				input.value = button.dataset.name;
+				submit.disabled = false;
+				submit.value = button.value;
+				dialog.showModal();
+				input.select();
+			} );
+		} );
+		dialog.querySelectorAll( '[data-cancel]' ).forEach( function ( button ) {
+			button.addEventListener( 'click', function () {
+				dialog.close();
+			} );
+		} );
+		dialog.closest( 'form' ).addEventListener( 'submit', function ( event ) {
+			if ( dialog.hasAttribute( 'aria-busy' ) ) {
+				event.preventDefault();
+				return;
+			}
+			dialog.setAttribute( 'aria-busy', 'true' );
+			submit.textContent = submit.dataset.busy;
+		} );
+		window.addEventListener( 'pageshow', function () {
+			dialog.removeAttribute( 'aria-busy' );
+			submit.textContent = label;
+			if ( dialog.open ) {
+				dialog.close();
+			}
+		} );
+	}
+
+	function setupImport() {
+		var form = document.querySelector( '.checkflow-import form' );
+		if ( ! form ) {
+			return;
+		}
+		var file = form.querySelector( 'input[type="file"]' );
+		var json = form.querySelector( 'textarea' );
+		var error = form.querySelector( '[role="alert"]' );
+		form.addEventListener( 'input', function () {
+			error.hidden = true;
+		} );
+		form.addEventListener( 'submit', function ( event ) {
+			var text = json.value.trim();
+			var selected = file.files[ 0 ];
+			var message = '';
+			if ( selected && text ) {
+				message = CheckflowAdmin.importBoth;
+			} else if ( selected && selected.size >= 1048576 ) {
+				message = CheckflowAdmin.importLarge;
+			} else if ( ! selected && ! text ) {
+				message = CheckflowAdmin.importEmpty;
+			} else if ( text ) {
+				try {
+					var data = JSON.parse( text );
+					if ( ! data || ! data.funnel || typeof data.funnel !== 'object' ) {
+						message = CheckflowAdmin.importShape;
+					}
+				} catch ( e ) {
+					message = CheckflowAdmin.importInvalid;
+				}
+			}
+			if ( message ) {
+				event.preventDefault();
+				error.hidden = false;
+				error.textContent = message;
+				( text ? json : file ).focus();
+			}
+		} );
+	}
+
+	setupTemplateReview();
+	setupImport();
+
 	var uid = 0;
 	var dragging = null;
 	var palette = [ '#0b5cff', '#12b76a', '#f79009', '#7a5af8', '#06aed4', '#f04438' ];
